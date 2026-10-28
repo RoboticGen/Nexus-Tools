@@ -21,8 +21,22 @@ export function OboGuide() {
   const tip = useStore((s) => s.tip);
   const run = useStore((s) => s.run);
   const danger = useStore((s) => s.warnings.some((w) => w.level === 'danger'));
+  const celebrate = useStore((s) => s.celebrate);
   const [wave, setWave] = useState(false);
+  const [cheer, setCheer] = useState(false);
   const [n, setN] = useState(0);
+
+  // the circuit came alive: Obo jumps, cheers and says so
+  useEffect(() => {
+    if (!celebrate) return;
+    setCheer(true);
+    useStore.setState({tip: {text: 'It works! 🎉 You made it light up.', mood: 'cheer'}});
+    const t = setTimeout(() => {
+      setCheer(false);
+      if (useStore.getState().tip?.mood === 'cheer') useStore.setState({tip: null});
+    }, 3600);
+    return () => clearTimeout(t);
+  }, [celebrate]);
 
   useEffect(() => {
     if (run !== 'running') return;
@@ -31,12 +45,12 @@ export function OboGuide() {
     return () => clearTimeout(t);
   }, [run]);
 
-  const mood: OboMood = tip?.mood === 'oops' ? 'oops' : danger ? 'think' : wave ? 'wave' : tip ? 'wave' : 'idle';
+  const mood: OboMood = cheer ? 'cheer' : tip?.mood === 'oops' ? 'oops' : danger ? 'think' : wave ? 'wave' : tip ? 'wave' : 'idle';
 
   return (
     <div className="guide">
       {tip && (
-        <div className={`guide-bubble ${tip.mood === 'oops' ? 'is-oops' : ''}`} key={tip.text}>
+        <div className={`guide-bubble ${tip.mood === 'oops' ? 'is-oops' : ''} ${tip.mood === 'cheer' ? 'is-cheer' : ''}`} key={tip.text}>
           <span>{tip.text}</span>
           <button className="warn-x" aria-label="Close" onClick={() => useStore.setState({tip: null})}>
             {Icon.close}
@@ -44,7 +58,7 @@ export function OboGuide() {
         </div>
       )}
       <button
-        className="guide-obo"
+        className={`guide-obo ${cheer ? 'is-cheer' : ''}`}
         aria-label="Ask Obo for a tip"
         onClick={() => {
           useStore.setState({tip: tip ? null : {text: TIPS[n % TIPS.length], mood: 'wave'}});

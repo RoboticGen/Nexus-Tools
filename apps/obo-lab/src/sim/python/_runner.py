@@ -40,9 +40,33 @@ for _m in ("time", "utime"):
         pass
 
 
+_G = {}
+
+
+def _vars():
+    # MicroPython frames only expose globals, so the debugger shows main.py's top-level names
+    out = []
+    for k in sorted(_G):
+        if k.startswith("_"):
+            continue
+        v = _G[k]
+        t = type(v).__name__
+        if t in ("module", "function", "type", "bound_method", "closure", "generator"):
+            continue
+        try:
+            r = repr(v)
+        except Exception:
+            r = "?"
+        if len(r) > 60:
+            r = r[:57] + "..."
+        out.append(k + "\t" + r.replace("\n", " ").replace("\t", " "))
+    return "\n".join(out[:40])
+
+
 def _trace(frame, event, arg):
     if frame.f_code.co_filename == "main.py":
-        _hw.line(frame.f_lineno)
+        if event == "line" and _hw.line(frame.f_lineno):
+            _hw.paused(frame.f_lineno, _vars())
         return _trace
     return None
 
@@ -51,6 +75,8 @@ def _run():
     src = open("/main.py").read()
     code = compile(src, "main.py", "exec")
     g = {"__name__": "__main__"}
+    global _G
+    _G = g
     if _hw.tracing():
         sys.settrace(_trace)
     try:

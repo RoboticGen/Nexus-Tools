@@ -140,7 +140,7 @@ while True:
     summary: 'Read a button on GPIO4 with the internal pull-up. Hold it down in 3D.',
     ...circuit((c) => {
       c.power();
-      c.part('button', 'e10');
+      c.part('button', 'd10');
       c.wire('h1:D4', 'a10');
       c.wire('a12', c.rail('T-', 12), BLACK);
     }),
@@ -169,11 +169,11 @@ while True:
     group: 'Basics',
     summary: 'Turn the knob: GPIO34 reads 0–4095 and the OLED draws a bar.',
     ...circuit((c) => {
-      c.power(true);
-      c.part('pot', 'c20', {pos: 0.4});
-      c.wire(c.rail('T+', 20), 'a20', RED);
-      c.wire('a21', 'h2:D34');
-      c.wire('a22', c.rail('T-', 22), BLACK);
+      // the module's board covers the top half; its pins are in row f, wired from below
+      c.part('pot', 'f20', {pos: 0.4});
+      c.wire('h1:GND', 'j20', BLACK);
+      c.wire('h2:D34', 'j21');
+      c.wire('h1:3V3', 'j22', RED);
     }),
     code: `"""
 Read a potentiometer on GPIO34 (an ADC pin) and show it on the OLED.
@@ -337,7 +337,7 @@ while True:
     summary: 'Play notes with PWM on GPIO25 (turn your sound on).',
     ...circuit((c) => {
       c.power();
-      c.part('buzzer', 'c15');
+      c.part('buzzer', 'e15');
       c.wire('h2:D25', 'a15');
       c.wire('a18', c.rail('T-', 18), BLACK);
     }),
@@ -370,10 +370,10 @@ print("Done!")
     ...circuit((c) => {
       c.power(true);
       c.part('ldr', 'c3', {light: 0.8});
-      c.part('resistor', 'd5', {ohms: 10000});
+      c.part('resistor', 'd4', {ohms: 10000});
       c.wire(c.rail('T+', 3), 'a3', RED);
-      c.wire('a5', 'h2:D35');
-      c.wire('a9', c.rail('T-', 9), BLACK);
+      c.wire('a4', 'h2:D35');
+      c.wire('a8', c.rail('T-', 8), BLACK);
       c.led('h1:D2', 14, 'yellow');
     }),
     code: `"""
@@ -450,16 +450,16 @@ while True:
     id: 'alarm',
     title: 'Motion alarm',
     group: 'Projects',
-    summary: 'A PIR sensor on GPIO27 sounds the buzzer when it sees movement.',
+    summary: 'A PIR motion module on GPIO27 sounds the buzzer when it sees movement.',
     ...circuit((c) => {
       c.power();
-      c.part('pir', 'j18');
-      c.wire('h2:VIN', 'f18', RED);
-      c.wire('h2:D27', 'f19');
-      c.wire('h2:GND', 'f20', BLACK);
-      c.part('buzzer', 'c24');
-      c.wire('h2:D25', 'a24', '#0a84ff');
-      c.wire('a27', c.rail('T-', 27), BLACK);
+      c.part('pir', 'f16');
+      c.wire('h2:GND', 'j16', BLACK);
+      c.wire('h2:D27', 'j17');
+      c.wire('h2:VIN', 'j18', RED);
+      c.part('buzzer', 'e26');
+      c.wire('h2:D25', 'a26', '#0a84ff');
+      c.wire('a29', c.rail('T-', 29), BLACK);
     }),
     code: `"""
 Motion alarm: when the PIR sensor sees movement, beep.

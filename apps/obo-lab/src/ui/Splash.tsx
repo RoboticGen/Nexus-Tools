@@ -17,7 +17,8 @@ export function Splash() {
   return (
     <div className={`splash ${done ? 'out' : ''}`} aria-busy={!done}>
       <Obo mood="wave" size={150} />
-      <img src="/brand/academy-logo.png" alt="RoboticGen Academy" width={260} height={83} />
+      <img className="only-light" src="/brand/academy-logo.png" alt="RoboticGen Academy" width={260} height={83} />
+      <img className="only-dark" src="/brand/academy-logo-dark.png" alt="RoboticGen Academy" width={260} height={83} />
       <div className="splash-title">OBO PLAY Simulator</div>
       <div className="splash-bar">
         <i style={{transform: `scaleX(${Math.max(0.06, progress / 100)})`}} />

@@ -9,7 +9,8 @@ import {legCentre, PARTS} from '../circuit/parts';
 import {buildNets} from '../circuit/solve';
 import {SOCKETS, SOCKET_BY_ID, nearestSocket, socketAt} from '../circuit/sockets';
 import {Spring} from '../motion';
-import {actions, autoColor, fits, occupancy, toast, useStore} from '../store';
+import {actions, autoColor, blocked, coveringPart, occupancy, toast, useStore} from '../store';
+import {PARTS as PART_DEFS} from '../circuit/parts';
 import {ix} from './ix';
 import {PartBody} from './Parts';
 
@@ -42,14 +43,16 @@ export function Interaction() {
           const s = snapPart(part.type, part.rot, x, z, d.offX, d.offZ);
           d.x = s.x;
           d.z = s.z;
-          d.ok = s.snapped && fits({...part, x: s.x, z: s.z}, part.id);
+          d.reason = s.snapped ? blocked({...part, x: s.x, z: s.z}, part.id) : 'Drop it on the breadboard';
+          d.ok = !d.reason;
         }
       }
     }
     if (st.placing) {
       const [cx, cz] = legCentre(st.placing.type, st.placing.rot);
       const s = snapPart(st.placing.type, st.placing.rot, x, z, -cx, -cz);
-      ix.ghost = {...st.placing, x: s.x, z: s.z, ok: s.snapped && fits({type: st.placing.type, x: s.x, z: s.z, rot: st.placing.rot}), visible: true};
+      const reason = s.snapped ? blocked({type: st.placing.type, x: s.x, z: s.z, rot: st.placing.rot}) : 'Drop it on the breadboard';
+      ix.ghost = {...st.placing, x: s.x, z: s.z, ok: !reason, reason, visible: true};
     }
     invalidate();
   };
@@ -77,6 +80,11 @@ export function Interaction() {
         toast('That hole is already in use');
         return;
       }
+      const under = coveringPart(sock.id);
+      if (under) {
+        toast(`That hole is under the ${PART_DEFS[under.type].name.toLowerCase()}`);
+        return;
+      }
       useStore.setState({wiringFrom: sock.id, selection: null});
     }
   };
@@ -91,7 +99,7 @@ export function Interaction() {
         const part = st.parts.find((p) => p.id === d.id);
         if (part && d.moved) {
           if (d.ok && (d.x !== part.x || d.z !== part.z)) actions.movePart(part.id, d.x, d.z);
-          else if (!d.ok) toast('It doesn’t fit there: every leg needs a free hole');
+          else if (!d.ok) toast(d.reason ?? 'It doesn’t fit there');
         }
         invalidate();
         return;
@@ -102,7 +110,7 @@ export function Interaction() {
           actions.addPart(g.type, g.x, g.z, g.rot, g.props);
           useStore.setState({placing: null});
           ix.ghost = null;
-        } else if (g.visible) toast('Drop it so every leg lands in a free hole');
+        } else if (g.visible) toast(g.reason ?? 'It doesn’t fit there');
         invalidate();
         return;
       }
@@ -110,6 +118,11 @@ export function Interaction() {
         const used = occupancy(st.parts, st.wires);
         if (used.has(st.hoverSocket)) {
           toast('That hole is already in use');
+          return;
+        }
+        const under = coveringPart(st.hoverSocket);
+        if (under) {
+          toast(`That hole is under the ${PART_DEFS[under.type].name.toLowerCase()}`);
           return;
         }
         const from = SOCKET_BY_ID.get(st.wiringFrom)!;

@@ -75,6 +75,7 @@ function runSolve() {
 
 useStore.subscribe((s, p) => {
   if (s.parts !== p.parts || s.wires !== p.wires || s.pressed !== p.pressed) resolve();
+  if (s.projectName !== p.projectName) celebrated = false;
 });
 
 // ---------------------------------------------------------------------------------- worker messages
@@ -91,7 +92,20 @@ function applyPins(updates: PinUpdate[]) {
   }
 }
 
-let firstLightCelebrated = false;
+let celebrated = false;
+/** the first time a run makes something happen (a light, a sound, a move, a picture), cheer */
+function maybeCelebrate() {
+  if (celebrated) return;
+  const alive =
+    Object.values(out.leds).some((b) => b > 0.2) ||
+    Object.values(out.rgb).some((c) => Math.max(...c) > 0.2) ||
+    Object.values(out.buzzers).some((f) => f > 0) ||
+    Object.values(out.servos).some((a) => a != null && a > 5) ||
+    (out.oled.on && out.oled.fb.some((b) => b !== 0));
+  if (!alive) return;
+  celebrated = true;
+  useStore.setState((s) => ({celebrate: s.celebrate + 1}));
+}
 function onMessage(m: FromWorker) {
   switch (m.t) {
     case 'started':
@@ -105,22 +119,26 @@ function onMessage(m: FromWorker) {
       runSolve();
       Atomics.store(shared.view.ctrl, CTRL.ACK, m.seq);
       Atomics.notify(shared.view.ctrl, CTRL.ACK);
-      if (!firstLightCelebrated && Object.values(out.leds).some((b) => b > 0.2)) {
-        firstLightCelebrated = true;
-        useStore.setState((s) => ({celebrate: s.celebrate + 1}));
-      }
+      maybeCelebrate();
       break;
     case 'oled':
       out.oled = {fb: m.fb, on: m.on, invert: m.invert, contrast: m.contrast, version: out.oled.version + 1};
+      maybeCelebrate();
       invalidate();
       break;
+    case 'paused':
+      useStore.setState({paused: {line: m.line, vars: m.vars}, currentLine: m.line});
+      break;
+    case 'resumed':
+      useStore.setState({paused: null});
+      break;
     case 'done':
-      useStore.setState({run: 'done', currentLine: null});
+      useStore.setState({run: 'done', currentLine: null, paused: null});
       actions.print('sys', 'Program finished.');
       break;
     case 'error': {
       const tip = friendly(m.kind, m.text);
-      useStore.setState({run: 'error', errorLine: m.line, currentLine: null, tip: {text: tip, mood: 'oops'}});
+      useStore.setState({run: 'error', errorLine: m.line, currentLine: null, paused: null, tip: {text: tip, mood: 'oops'}});
       actions.print('err', m.text);
       actions.print('sys', `Obo’s tip: ${tip}`);
       break;
@@ -150,8 +168,46 @@ function hint(kind: string, text: string): string {
 
 // ---------------------------------------------------------------------------------- run / stop
 
+// ---------------------------------------------------------------------------------- debugger
+
+function syncBreakpoints() {
+  const b = shared.view.breaks;
+  b.fill(0);
+  for (const l of useStore.getState().breakpoints) if (l > 0 && l < b.length) b[l] = 1;
+}
+useStore.subscribe((s, p) => {
+  if (s.breakpoints !== p.breakpoints) syncBreakpoints();
+});
+
+function resume(mode: 0 | 1) {
+  Atomics.store(shared.view.ctrl, CTRL.MODE, mode);
+  Atomics.add(shared.view.ctrl, CTRL.RESUME, 1);
+  Atomics.notify(shared.view.ctrl, CTRL.RESUME);
+}
+
+export const debug = {
+  /** keep going until the next breakpoint */
+  continue: () => resume(0),
+  /** run one line, then stop again; starts the program paused on line 1 if it isn't running */
+  step() {
+    const s = useStore.getState().run;
+    if (s === 'running' || s === 'booting') resume(1);
+    else run(true);
+  },
+  /** stop at the next line that runs */
+  pause() {
+    Atomics.store(shared.view.ctrl, CTRL.MODE, 2);
+    Atomics.add(shared.view.ctrl, CTRL.WAKE, 1);
+    Atomics.notify(shared.view.ctrl, CTRL.WAKE);
+  },
+  toggleBreakpoint(line: number) {
+    const b = useStore.getState().breakpoints;
+    useStore.setState({breakpoints: b.includes(line) ? b.filter((l) => l !== line) : [...b, line].sort((x, y) => x - y)});
+  },
+};
+
 let linePoll = 0;
-export function run() {
+export function run(stepping = false) {
   const st = useStore.getState();
   if (!canIsolate) {
     actions.print('err', 'This page must be served with cross-origin isolation (COOP/COEP headers) to run code. Use `npm run dev` or the provided vercel.json.');
@@ -159,7 +215,7 @@ export function run() {
   }
   stop(true);
   ensureAudio();
-  useStore.setState({run: 'booting', errorLine: null, currentLine: null, console: [], tip: null});
+  useStore.setState({run: 'booting', errorLine: null, currentLine: null, console: [], tip: null, ranCode: st.code});
   actions.print('sys', `▶ Running ${st.projectName}…`);
   worker = spare ?? spawn();
   spare = null;
@@ -171,6 +227,9 @@ export function run() {
   for (const k of Object.keys(pins)) delete pins[+k];
   Atomics.store(shared.view.ctrl, CTRL.ACK, 0);
   Atomics.store(shared.view.ctrl, CTRL.LINE, 0);
+  Atomics.store(shared.view.ctrl, CTRL.MODE, stepping ? 1 : 0);
+  syncBreakpoints();
+  useStore.setState({paused: null});
   runSolve();
   worker.postMessage({t: 'run', code: st.code, trace: true, buffers: shared.buffers});
   prewarm();
@@ -184,6 +243,8 @@ export function stop(silent = false) {
     if (!silent) actions.print('sys', '■ Stopped.');
   }
   cancelAnimationFrame(linePoll);
+  Atomics.store(shared.view.ctrl, CTRL.MODE, 0);
+  useStore.setState({paused: null});
   for (const k of Object.keys(pins)) delete pins[+k];
   out.oled = {fb: new Uint8Array(1024), on: false, invert: false, contrast: 255, version: out.oled.version + 1};
   const s = useStore.getState();

@@ -2,9 +2,11 @@
 // themselves in from end to end.
 
 import {useFrame, type ThreeEvent} from '@react-three/fiber';
-import {memo, useMemo, useRef} from 'react';
+import {memo, useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
+import {PARTS, keepoutWorld, legPositions, type Part} from '../circuit/parts';
 import type {Wire} from '../circuit/solve';
+import {SOCKET_Y} from './partKit';
 import {SOCKET_BY_ID} from '../circuit/sockets';
 import {prefersReducedMotion} from '../motion';
 import {occupancy, useStore} from '../store';
@@ -20,21 +22,44 @@ function hash(s: string) {
   return ((h >>> 0) % 1000) / 1000;
 }
 
-export function wireCurve(a: THREE.Vector3, b: THREE.Vector3, seed = 0.5) {
-  const dist = a.distanceTo(b);
-  const lift = Math.min(28, 4 + dist * 0.2) + (seed - 0.5) * 4;
-  const top = Math.max(a.y, b.y) + lift;
-  return new THREE.CubicBezierCurve3(a, new THREE.Vector3(a.x, top, a.z), new THREE.Vector3(b.x, top, b.z), b);
+export type Obstacle = {x0: number; x1: number; z0: number; z1: number; top: number};
+
+/** parts a wire must clear: big bodies by their keepout, small parts by their legs */
+export function obstacles(parts: Part[]): Obstacle[] {
+  return parts.map((p) => {
+    const k = keepoutWorld(p);
+    if (k) return {...k, top: SOCKET_Y + k.top};
+    const legs = legPositions(p.type, p.x, p.z, p.rot);
+    const xs = legs.map((l) => l[0]);
+    const zs = legs.map((l) => l[1]);
+    return {x0: Math.min(...xs) - 2.6, x1: Math.max(...xs) + 2.6, z0: Math.min(...zs) - 2.6, z1: Math.max(...zs) + 2.6, top: SOCKET_Y + PARTS[p.type].height};
+  });
 }
 
-const WireView = memo(function WireView({wire}: {wire: Wire}) {
+/** an arch between two plugs, raised enough to pass over any part on the way */
+export function wireCurve(a: THREE.Vector3, b: THREE.Vector3, seed = 0.5, obs: Obstacle[] = []) {
+  const dist = a.distanceTo(b);
+  let peak = Math.max(a.y, b.y) + Math.min(28, 4 + dist * 0.2) + (seed - 0.5) * 4;
+  for (let i = 1; i < 24; i++) {
+    const t = i / 24;
+    const x = a.x + (b.x - a.x) * t;
+    const z = a.z + (b.z - a.z) * t;
+    for (const o of obs) if (x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) peak = Math.max(peak, o.top + 4);
+  }
+  // a cubic with both handles at height h peaks at 3/4 of the way from the ends to h
+  const h = Math.max(a.y, b.y) + (peak - Math.max(a.y, b.y)) / 0.75;
+  return new THREE.CubicBezierCurve3(a, new THREE.Vector3(a.x, h, a.z), new THREE.Vector3(b.x, h, b.z), b);
+}
+
+const WireView = memo(function WireView({wire, obs}: {wire: Wire; obs: Obstacle[]}) {
   const selected = useStore((s) => s.selection?.kind === 'wire' && s.selection.id === wire.id);
   const a = SOCKET_BY_ID.get(wire.a)!;
   const b = SOCKET_BY_ID.get(wire.b)!;
   const geo = useMemo(() => {
-    const curve = wireCurve(new THREE.Vector3(a.x, a.y + PLUG_H, a.z), new THREE.Vector3(b.x, b.y + PLUG_H, b.z), hash(wire.id));
+    const curve = wireCurve(new THREE.Vector3(a.x, a.y + PLUG_H, a.z), new THREE.Vector3(b.x, b.y + PLUG_H, b.z), hash(wire.id), obs);
     return new THREE.TubeGeometry(curve, SEGMENTS, 0.62, RADIAL);
-  }, [a, b, wire.id]);
+  }, [a, b, wire.id, obs]);
+  useEffect(() => () => geo.dispose(), [geo]);
   const mesh = useRef<THREE.Mesh>(null);
   const grow = useRef(prefersReducedMotion() ? 1 : 0);
   useFrame((state, dt) => {
@@ -84,10 +109,12 @@ const WireView = memo(function WireView({wire}: {wire: Wire}) {
 
 export function Wires() {
   const wires = useStore((s) => s.wires);
+  const parts = useStore((s) => s.parts);
+  const obs = useMemo(() => obstacles(parts), [parts]);
   return (
     <group>
       {wires.map((w) => (
-        <WireView key={w.id} wire={w} />
+        <WireView key={w.id} wire={w} obs={obs} />
       ))}
     </group>
   );

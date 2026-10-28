@@ -34,6 +34,9 @@ export type PartProps = {
   cm?: number;
 };
 
+/** area a part's body covers, relative to leg 0 before rotation (mm): nothing else may sit there */
+export type Keepout = {x0: number; z0: number; x1: number; z1: number; top: number};
+
 export type PartDef = {
   type: PartType;
   name: string;
@@ -42,6 +45,10 @@ export type PartDef = {
   /** legs shorted together inside the part */
   buses?: string[][];
   defaults: PartProps;
+  /** body footprint for collisions; small parts (LEDs, resistors) only occupy their holes */
+  keepout?: Keepout;
+  /** height of the tallest point above the breadboard, for routing wires over it */
+  height: number;
 };
 
 export const LED_COLORS: Record<LedColor, {hex: string; vf: number}> = {
@@ -63,6 +70,7 @@ export const PARTS: Record<PartType, PartDef> = {
       {name: 'A', dc: 0, dr: 0, hint: 'anode (+, long leg)'},
       {name: 'K', dc: 1, dr: 0, hint: 'cathode (−, short leg)'},
     ],
+    height: 11,
     defaults: {color: 'red'},
   },
   rgbled: {
@@ -75,6 +83,7 @@ export const PARTS: Record<PartType, PartDef> = {
       {name: 'G', dc: 2, dr: 0, hint: 'green'},
       {name: 'B', dc: 3, dr: 0, hint: 'blue'},
     ],
+    height: 11,
     defaults: {},
   },
   resistor: {
@@ -85,33 +94,39 @@ export const PARTS: Record<PartType, PartDef> = {
       {name: '1', dc: 0, dr: 0, hint: 'leg'},
       {name: '2', dc: 4, dr: 0, hint: 'leg'},
     ],
+    height: 4,
     defaults: {ohms: 220},
   },
   button: {
     type: 'button',
     name: 'Push button',
-    blurb: 'Connects its left and right legs while you hold it down. Straddle the middle gap.',
+    blurb: 'Connects its left and right legs while you hold it down. It sits across the middle gap.',
     legs: [
       {name: '1', dc: 0, dr: 0, hint: 'left'},
       {name: '2', dc: 2, dr: 0, hint: 'right'},
-      {name: '3', dc: 0, dr: 3, hint: 'left'},
-      {name: '4', dc: 2, dr: 3, hint: 'right'},
+      {name: '3', dc: 0, dr: 5, hint: 'left'},
+      {name: '4', dc: 2, dr: 5, hint: 'right'},
     ],
     buses: [
       ['1', '3'],
       ['2', '4'],
     ],
+    keepout: {x0: -3.5, z0: 0.3, x1: 8.6, z1: 12.4, top: 10.5},
+    height: 10.5,
     defaults: {},
   },
   pot: {
     type: 'pot',
-    name: 'Potentiometer',
-    blurb: 'A knob. The middle leg gives a voltage between the two outer legs.',
+    name: 'Knob',
+    blurb: 'A knob module. SIG gives a voltage between GND and VCC: turn right for more.',
     legs: [
-      {name: 'A', dc: 0, dr: 0, hint: 'end'},
-      {name: 'W', dc: 1, dr: 0, hint: 'wiper (middle)'},
-      {name: 'B', dc: 2, dr: 0, hint: 'end'},
+      {name: 'A', dc: 0, dr: 0, hint: 'GND'},
+      {name: 'W', dc: 1, dr: 0, hint: 'SIG (signal)'},
+      {name: 'B', dc: 2, dr: 0, hint: 'VCC (3V3)'},
     ],
+    // module board over the top half, pins in row f: wire it from rows g to j
+    keepout: {x0: -7.5, z0: -24.6, x1: 12.6, z1: 1.4, top: 16},
+    height: 16,
     defaults: {pos: 0.5},
   },
   buzzer: {
@@ -122,6 +137,8 @@ export const PARTS: Record<PartType, PartDef> = {
       {name: '+', dc: 0, dr: 0, hint: '+'},
       {name: '-', dc: 3, dr: 0, hint: '−'},
     ],
+    keepout: {x0: -2.2, z0: -6.1, x1: 9.8, z1: 6.1, top: 9.6},
+    height: 9.6,
     defaults: {},
   },
   ldr: {
@@ -130,19 +147,22 @@ export const PARTS: Record<PartType, PartDef> = {
     blurb: 'An LDR: its resistance drops in bright light. Pair it with a 10 kΩ resistor.',
     legs: [
       {name: '1', dc: 0, dr: 0, hint: 'leg'},
-      {name: '2', dc: 2, dr: 0, hint: 'leg'},
+      {name: '2', dc: 1, dr: 0, hint: 'leg'},
     ],
+    height: 6,
     defaults: {light: 0.7},
   },
   pir: {
     type: 'pir',
     name: 'Motion sensor',
-    blurb: 'HC-SR501 PIR. OUT goes high when it sees movement.',
+    blurb: 'PIR motion module. D (OUT) goes high when it sees movement.',
     legs: [
-      {name: 'VCC', dc: 0, dr: 0, hint: 'VCC (5 V)'},
-      {name: 'OUT', dc: 1, dr: 0, hint: 'OUT'},
-      {name: 'GND', dc: 2, dr: 0, hint: 'GND'},
+      {name: 'GND', dc: 0, dr: 0, hint: '− (GND)'},
+      {name: 'OUT', dc: 1, dr: 0, hint: 'D (signal out)'},
+      {name: 'VCC', dc: 2, dr: 0, hint: '+ (3V3 or VIN)'},
     ],
+    keepout: {x0: -9.5, z0: -25, x1: 14.6, z1: 1.4, top: 17},
+    height: 17,
     defaults: {motion: false},
   },
   ultrasonic: {
@@ -155,6 +175,8 @@ export const PARTS: Record<PartType, PartDef> = {
       {name: 'ECHO', dc: 2, dr: 0, hint: 'ECHO'},
       {name: 'GND', dc: 3, dr: 0, hint: 'GND'},
     ],
+    keepout: {x0: -18.7, z0: -1.4, x1: 26.3, z1: 18, top: 27},
+    height: 27,
     defaults: {cm: 30},
   },
   servo: {
@@ -166,6 +188,8 @@ export const PARTS: Record<PartType, PartDef> = {
       {name: 'V+', dc: 1, dr: 0, hint: '5 V (red)'},
       {name: 'SIG', dc: 2, dr: 0, hint: 'signal (orange)'},
     ],
+    keepout: {x0: -1.4, z0: -1.4, x1: 6.5, z1: 1.4, top: 14},
+    height: 14,
     defaults: {},
   },
 };
@@ -217,3 +241,29 @@ export function formatOhms(r: number) {
   if (r >= 1e3) return `${+(r / 1e3).toFixed(1)} kΩ`;
   return `${r} Ω`;
 }
+
+/** a part's keepout in world coordinates (axis-aligned after its quarter-turn rotation) */
+export function keepoutWorld(p: Pick<Part, 'type' | 'x' | 'z' | 'rot'>) {
+  const k = PARTS[p.type].keepout;
+  if (!k) return null;
+  const corners = [
+    [k.x0, k.z0],
+    [k.x1, k.z1],
+  ].map(([x, z]) => {
+    let [a, b] = [x, z];
+    for (let i = 0; i < ((p.rot % 4) + 4) % 4; i++) [a, b] = [-b, a];
+    return [p.x + a, p.z + b];
+  });
+  return {
+    x0: Math.min(corners[0][0], corners[1][0]),
+    x1: Math.max(corners[0][0], corners[1][0]),
+    z0: Math.min(corners[0][1], corners[1][1]),
+    z1: Math.max(corners[0][1], corners[1][1]),
+    top: k.top,
+  };
+}
+
+export type Rect = {x0: number; x1: number; z0: number; z1: number};
+const EPS = 0.3;
+export const rectsOverlap = (a: Rect, b: Rect) => a.x0 + EPS < b.x1 && b.x0 + EPS < a.x1 && a.z0 + EPS < b.z1 && b.z0 + EPS < a.z1;
+export const inRect = (r: Rect, x: number, z: number) => x > r.x0 + EPS && x < r.x1 - EPS && z > r.z0 + EPS && z < r.z1 - EPS;

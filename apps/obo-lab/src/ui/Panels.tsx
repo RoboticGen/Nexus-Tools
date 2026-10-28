@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {GPIO_INFO} from '../board/layout';
-import {LED_COLORS, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatOhms, type LedColor, type PartType} from '../circuit/parts';
+import {LED_COLORS, PARTS, RESISTOR_VALUES, formatOhms, type LedColor, type PartType} from '../circuit/parts';
 import {SOCKET_BY_ID} from '../circuit/sockets';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
@@ -10,6 +10,13 @@ import {Icon, PART_ICONS} from './icons';
 // ---------------------------------------------------------------------------------- parts tray
 
 const WIRE_COLORS = ['auto', '#ff3b30', '#1c1c1e', '#ffcc00', '#34c759', '#0a84ff', '#ff9f0a', '#bf5af2', '#f2f2f7'];
+
+const GROUPS: {title: string; parts: PartType[]}[] = [
+  {title: 'Lights', parts: ['led', 'rgbled']},
+  {title: 'Basics', parts: ['resistor', 'button', 'pot', 'buzzer']},
+  {title: 'Sensors', parts: ['ldr', 'pir', 'ultrasonic']},
+  {title: 'Movement', parts: ['servo']},
+];
 
 export function Tray() {
   const placing = useStore((s) => s.placing);
@@ -22,41 +29,50 @@ export function Tray() {
     }
     useStore.setState({placing: {type, props: {}, rot: 0}, selection: null, wiringFrom: null});
   };
+  let n = 0;
   return (
     <aside className="tray" aria-label="Parts">
-      <div className="tray-title">Parts</div>
-      <div className="tray-grid">
-        {TRAY_ORDER.map((t, i) => (
-          <button
-            key={t}
-            className={`tray-item ${placing?.type === t ? 'on' : ''}`}
-            style={{animationDelay: `${120 + i * 35}ms`}}
-            onPointerDown={(e) => {
-              if (e.button === 0) pick(t);
-            }}
-            title={PARTS[t].blurb}
-          >
-            {PART_ICONS[t]}
-            <span>{PARTS[t].name}</span>
-          </button>
+      <div className="tray-scroll">
+        {GROUPS.map((g) => (
+          <section className="tray-group" key={g.title}>
+            <h3 className="tray-title">{g.title}</h3>
+            <div className="tray-grid">
+              {g.parts.map((t) => (
+                <button
+                  key={t}
+                  className={`tray-item ${placing?.type === t ? 'on' : ''}`}
+                  style={{animationDelay: `${120 + n++ * 30}ms`}}
+                  onPointerDown={(e) => {
+                    if (e.button === 0) pick(t);
+                  }}
+                  title={PARTS[t].blurb}
+                >
+                  <span className="tray-icon">{PART_ICONS[t]}</span>
+                  <span className="tray-label">{PARTS[t].name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
-      <div className="tray-title">Wire</div>
-      <div className="swatches" role="radiogroup" aria-label="Wire colour">
-        {WIRE_COLORS.map((c) => (
-          <button
-            key={c}
-            role="radio"
-            aria-checked={wireColor === c}
-            className={`swatch ${wireColor === c ? 'on' : ''} ${c === 'auto' ? 'auto' : ''}`}
-            style={c === 'auto' ? undefined : {background: c}}
-            onClick={() => useStore.setState({wireColor: c})}
-            title={c === 'auto' ? 'Automatic: black for GND, red for power' : c}
-          >
-            {c === 'auto' ? 'A' : ''}
-          </button>
-        ))}
-      </div>
+      <section className="tray-group tray-wires">
+        <h3 className="tray-title">Wire colour</h3>
+        <div className="swatches" role="radiogroup" aria-label="Wire colour">
+          {WIRE_COLORS.map((c) => (
+            <button
+              key={c}
+              role="radio"
+              aria-checked={wireColor === c}
+              className={`swatch ${wireColor === c ? 'on' : ''} ${c === 'auto' ? 'auto' : ''}`}
+              style={c === 'auto' ? undefined : {background: c}}
+              onClick={() => useStore.setState({wireColor: c})}
+              title={c === 'auto' ? 'Automatic: black for GND, red for power' : c}
+            >
+              {c === 'auto' ? 'A' : ''}
+            </button>
+          ))}
+        </div>
+      </section>
     </aside>
   );
 }
@@ -268,11 +284,16 @@ export function Console() {
   }, [lines, open]);
   return (
     <section className={`console ${open ? 'open' : ''}`}>
-      <button className="console-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span>Serial monitor</span>
+      <div className="console-head">
+        <button className="console-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span className="chev" />
+          <span>Serial monitor</span>
+        </button>
         <span className="muted">{lines.length ? `${lines.length} lines` : ''}</span>
-        <span className="chev" />
-      </button>
+        <button className="console-clear" onClick={() => useStore.setState({console: []})} disabled={!lines.length}>
+          Clear
+        </button>
+      </div>
       <div className="console-body" ref={box}>
         {lines.length === 0 && <div className="muted">Output from print() shows up here.</div>}
         {lines.map((l, i) => (

@@ -3,14 +3,63 @@
 
 import {autocompletion, completeFromList, type Completion} from '@codemirror/autocomplete';
 import {python} from '@codemirror/lang-python';
-import {EditorState, StateEffect, StateField, type Extension} from '@codemirror/state';
-import {Decoration, EditorView, keymap, type DecorationSet} from '@codemirror/view';
+import {EditorState, RangeSet, StateEffect, StateField, type Extension} from '@codemirror/state';
+import {HighlightStyle, syntaxHighlighting} from '@codemirror/language';
+import {Decoration, EditorView, GutterMarker, gutter, keymap, type DecorationSet} from '@codemirror/view';
+import {tags as t} from '@lezer/highlight';
 import {basicSetup} from 'codemirror';
 import {useEffect, useRef} from 'react';
-import {run} from '../sim/engine';
+import {debug, run} from '../sim/engine';
 import {useStore} from '../store';
 
-const setLines = StateEffect.define<{current: number | null; error: number | null}>();
+const setLines = StateEffect.define<{current: number | null; error: number | null; paused: boolean}>();
+const setBreaks = StateEffect.define<number[]>();
+
+class BreakMarker extends GutterMarker {
+  toDOM() {
+    const d = document.createElement('span');
+    d.className = 'cm-bp';
+    return d;
+  }
+}
+const breakMarker = new BreakMarker();
+
+const breakField = StateField.define<number[]>({
+  create: () => useStore.getState().breakpoints,
+  update(v, tr) {
+    for (const e of tr.effects) if (e.is(setBreaks)) return e.value;
+    return v;
+  },
+});
+
+/** click in this gutter to stop the program at that line */
+const breakGutter = gutter({
+  class: 'cm-bp-gutter',
+  markers: (view) => {
+    const lines = view.state.field(breakField);
+    const doc = view.state.doc;
+    return RangeSet.of(lines.filter((l) => l <= doc.lines).map((l) => breakMarker.range(doc.line(l).from)));
+  },
+  initialSpacer: () => breakMarker,
+  domEventHandlers: {
+    mousedown(view, block) {
+      debug.toggleBreakpoint(view.state.doc.lineAt(block.from).number);
+      return true;
+    },
+  },
+});
+
+/** syntax colours from CSS variables, so the editor follows light and dark mode */
+const highlight = HighlightStyle.define([
+  {tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.moduleKeyword, t.operatorKeyword], color: 'var(--syn-keyword)', fontWeight: '600'},
+  {tag: [t.string, t.special(t.string)], color: 'var(--syn-string)'},
+  {tag: [t.number, t.bool, t.null], color: 'var(--syn-number)'},
+  {tag: [t.comment, t.lineComment], color: 'var(--syn-comment)', fontStyle: 'italic'},
+  {tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--syn-function)'},
+  {tag: [t.definition(t.variableName), t.className], color: 'var(--syn-def)'},
+  {tag: [t.propertyName], color: 'var(--syn-prop)'},
+  {tag: [t.operator, t.punctuation, t.bracket], color: 'var(--syn-punct)'},
+]);
 
 const lineField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -19,9 +68,9 @@ const lineField = StateField.define<DecorationSet>({
       if (!e.is(setLines)) continue;
       const out = [];
       const doc = tr.state.doc;
-      const {current, error} = e.value;
+      const {current, error, paused} = e.value;
       if (error && error <= doc.lines) out.push(Decoration.line({class: 'cm-error-line'}).range(doc.line(error).from));
-      if (current && current <= doc.lines && current !== error) out.push(Decoration.line({class: 'cm-run-line'}).range(doc.line(current).from));
+      if (current && current <= doc.lines && current !== error) out.push(Decoration.line({class: paused ? 'cm-pause-line' : 'cm-run-line'}).range(doc.line(current).from));
       return Decoration.set(out.sort((a, b) => a.from - b.from));
     }
     return tr.docChanged ? deco.map(tr.changes) : deco;
@@ -61,16 +110,23 @@ const COMPLETIONS: Completion[] = [
 ];
 
 const theme = EditorView.theme({
-  '&': {height: '100%', fontSize: '13.5px', background: 'transparent'},
+  '&': {height: '100%', fontSize: '13.5px', background: 'transparent', color: 'var(--text)'},
   '.cm-scroller': {fontFamily: '"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace', lineHeight: '1.65'},
-  '.cm-gutters': {background: 'transparent', border: 'none', color: '#a3b1bd'},
-  '.cm-activeLineGutter': {background: 'transparent', color: '#022f49'},
-  '.cm-activeLine': {background: 'rgba(33,156,188,0.05)'},
-  '.cm-content': {caretColor: '#219cbc'},
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': {background: 'rgba(33,156,188,0.18) !important'},
+  '.cm-gutters': {background: 'transparent', border: 'none', color: 'var(--gutter)'},
+  '.cm-activeLineGutter': {background: 'transparent', color: 'var(--heading)'},
+  '.cm-activeLine': {background: 'var(--active-line)'},
+  '.cm-content': {caretColor: 'var(--cyan)'},
+  '.cm-cursor': {borderLeftColor: 'var(--cyan)'},
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': {background: 'rgba(33,156,188,0.24) !important'},
   '.cm-run-line': {background: 'rgba(33,156,188,0.16)', boxShadow: 'inset 3px 0 0 #219cbc', transition: 'background 160ms'},
-  '.cm-error-line': {background: 'rgba(255,69,58,0.12)', boxShadow: 'inset 3px 0 0 #ff453a'},
-  '.cm-tooltip-autocomplete': {borderRadius: '10px', border: '1px solid #d8e0e6', overflow: 'hidden'},
+  '.cm-pause-line': {background: 'rgba(253,183,19,0.22)', boxShadow: 'inset 3px 0 0 #fdb713'},
+  '.cm-error-line': {background: 'rgba(255,69,58,0.14)', boxShadow: 'inset 3px 0 0 #ff453a'},
+  '.cm-tooltip': {background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--hair)'},
+  '.cm-tooltip-autocomplete': {borderRadius: '10px', overflow: 'hidden'},
+  '.cm-tooltip-autocomplete ul li[aria-selected]': {background: 'var(--cyan)', color: '#fff'},
+  '.cm-bp-gutter': {width: '16px', cursor: 'pointer'},
+  '.cm-bp-gutter .cm-gutterElement': {display: 'flex', alignItems: 'center', justifyContent: 'center'},
+  '.cm-foldGutter': {color: 'var(--gutter)'},
 });
 
 export function CodePanel() {
@@ -79,8 +135,11 @@ export function CodePanel() {
 
   useEffect(() => {
     const ext: Extension[] = [
+      breakField,
+      breakGutter,
       basicSetup,
       python(),
+      syntaxHighlighting(highlight),
       autocompletion({override: [completeFromList(COMPLETIONS)], activateOnTyping: true}),
       lineField,
       theme,
@@ -102,8 +161,10 @@ export function CodePanel() {
     const unsub = useStore.subscribe((s, p) => {
       const v = view.current!;
       if (s.code !== p.code && s.code !== v.state.doc.toString()) v.dispatch({changes: {from: 0, to: v.state.doc.length, insert: s.code}});
-      if (s.currentLine !== p.currentLine || s.errorLine !== p.errorLine) {
-        v.dispatch({effects: setLines.of({current: s.currentLine, error: s.errorLine})});
+      if (s.breakpoints !== p.breakpoints) v.dispatch({effects: setBreaks.of(s.breakpoints)});
+      if (s.currentLine !== p.currentLine || s.errorLine !== p.errorLine || s.paused !== p.paused) {
+        v.dispatch({effects: setLines.of({current: s.currentLine, error: s.errorLine, paused: !!s.paused})});
+        if (s.paused && s.paused.line <= v.state.doc.lines) v.dispatch({effects: EditorView.scrollIntoView(v.state.doc.line(s.paused.line).from, {y: 'nearest'})});
         if (s.errorLine && s.errorLine <= v.state.doc.lines) v.dispatch({effects: EditorView.scrollIntoView(v.state.doc.line(s.errorLine).from, {y: 'center'})});
       }
     });
@@ -114,4 +175,52 @@ export function CodePanel() {
   }, []);
 
   return <div className="editor" ref={host} />;
+}
+
+/** step / continue / pause, and the program's variables while it is stopped */
+export function DebugBar() {
+  const run = useStore((s) => s.run);
+  const paused = useStore((s) => s.paused);
+  const bps = useStore((s) => s.breakpoints.length);
+  const running = run === 'running' || run === 'booting';
+  return (
+    <div className={`debugbar ${paused ? 'is-paused' : ''}`}>
+      <div className="debug-actions">
+        {paused ? (
+          <>
+            <button className="dbg-btn primary" onClick={debug.continue} title="Continue (F8)">
+              ▶ Continue
+            </button>
+            <button className="dbg-btn" onClick={debug.step} title="Run one line (F10)">
+              ⤵ Step
+            </button>
+            <span className="dbg-status">Stopped on line {paused.line}</span>
+          </>
+        ) : (
+          <>
+            <button className="dbg-btn" onClick={debug.step} title="Run one line at a time (F10)">
+              ⤵ Step
+            </button>
+            {running && (
+              <button className="dbg-btn" onClick={debug.pause} title="Stop at the next line (F8)">
+                ⏸ Pause
+              </button>
+            )}
+            <span className="dbg-status muted">{bps ? `${bps} breakpoint${bps > 1 ? 's' : ''}` : 'Click left of a line number to add a breakpoint'}</span>
+          </>
+        )}
+      </div>
+      {paused && (
+        <div className="vars" role="table" aria-label="Variables">
+          {paused.vars.length === 0 && <div className="muted">No variables yet.</div>}
+          {paused.vars.map(([k, v]) => (
+            <div className="var" role="row" key={k}>
+              <span className="var-k">{k}</span>
+              <span className="var-v">{v}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

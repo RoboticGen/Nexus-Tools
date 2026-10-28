@@ -1,5 +1,6 @@
 import {create} from 'zustand';
-import {legSockets, PARTS, type Part, type PartProps, type PartType} from './circuit/parts';
+import {inRect, keepoutWorld, legSockets, PARTS, rectsOverlap, type Part, type PartProps, type PartType} from './circuit/parts';
+import {SOCKET_BY_ID} from './circuit/sockets';
 import type {Warning, Wire} from './circuit/solve';
 import {EXAMPLES} from './examples';
 
@@ -31,6 +32,15 @@ export type State = Circuit & {
   celebrate: number;
   /** what Obo is saying in the corner */
   tip: {text: string; mood: 'wave' | 'oops' | 'think' | 'cheer'} | null;
+  /** debugger: lines with a breakpoint, and where the program is stopped */
+  breakpoints: number[];
+  /** the code the current run started with */
+  ranCode: string | null;
+  paused: {line: number; vars: [string, string][]} | null;
+  theme: 'light' | 'dark';
+  /** a how-to video to show (topic id), and which ones the student has already seen */
+  video: string | null;
+  seenVideos: string[];
 };
 
 const SAVE_KEY = 'obo-play-sim:v1';
@@ -76,7 +86,37 @@ export const useStore = create<State>(() => ({
   toast: null,
   celebrate: 0,
   tip: null,
+  breakpoints: [],
+  ranCode: null,
+  paused: null,
+  theme: initialTheme(),
+  video: null,
+  seenVideos: readJSON('obo-play-sim:seen', [] as string[]),
 }));
+
+function readJSON<T>(key: string, fallback: T): T {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? (JSON.parse(v) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function initialTheme(): 'light' | 'dark' {
+  const saved = readJSON<string | null>('obo-play-sim:theme', null);
+  if (saved === 'light' || saved === 'dark') return saved;
+  return typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+useStore.subscribe((s, p) => {
+  try {
+    if (s.theme !== p.theme) localStorage.setItem('obo-play-sim:theme', JSON.stringify(s.theme));
+    if (s.seenVideos !== p.seenVideos) localStorage.setItem('obo-play-sim:seen', JSON.stringify(s.seenVideos));
+  } catch {
+    /* storage blocked: preferences last for this visit only */
+  }
+});
 
 const get = useStore.getState;
 const set = useStore.setState;
@@ -113,11 +153,44 @@ export function occupancy(parts: Part[], wires: Wire[], skip?: string) {
   return used;
 }
 
-/** can this part sit here? every leg in a free socket */
-export function fits(p: Pick<Part, 'type' | 'x' | 'z' | 'rot'>, skip?: string) {
-  const used = occupancy(get().parts, get().wires, skip);
+/** why a part can't sit here, or null if it can: every leg in a free hole, and its body clear of
+ *  other bodies, legs and wire plugs (so nothing ends up inside anything else) */
+export function blocked(p: Pick<Part, 'type' | 'x' | 'z' | 'rot'>, skip?: string): string | null {
+  const {parts, wires} = get();
+  const used = occupancy(parts, wires, skip);
   const socks = legSockets(p);
-  return socks.every((s) => s && !used.has(s.id));
+  if (socks.some((s) => !s)) return 'Every leg needs a hole to go in';
+  if (socks.some((s) => used.has(s!.id))) return 'Something is already in one of those holes';
+  const mine = keepoutWorld(p);
+  for (const o of parts) {
+    if (o.id === skip) continue;
+    const theirs = keepoutWorld(o);
+    if (mine && theirs && rectsOverlap(mine, theirs)) return `It would bump into the ${PARTS[o.type].name.toLowerCase()}`;
+    if (mine && legSockets(o).some((s) => s && inRect(mine, s.x, s.z))) return `It would sit on top of the ${PARTS[o.type].name.toLowerCase()}`;
+    if (theirs && socks.some((s) => inRect(theirs, s!.x, s!.z))) return `Those holes are under the ${PARTS[o.type].name.toLowerCase()}`;
+  }
+  if (mine) {
+    for (const w of wires) {
+      if (w.id === skip) continue;
+      for (const end of [w.a, w.b]) {
+        const s = SOCKET_BY_ID.get(end);
+        if (s && inRect(mine, s.x, s.z)) return 'A wire is in the way';
+      }
+    }
+  }
+  return null;
+}
+
+export const fits = (p: Pick<Part, 'type' | 'x' | 'z' | 'rot'>, skip?: string) => blocked(p, skip) === null;
+
+/** the part whose body covers this hole, if any (wires can't go under parts) */
+export function coveringPart(socketId: string) {
+  const s = SOCKET_BY_ID.get(socketId);
+  if (!s) return undefined;
+  return get().parts.find((p) => {
+    const k = keepoutWorld(p);
+    return k && inRect(k, s.x, s.z) && !legSockets(p).some((l) => l?.id === socketId);
+  });
 }
 
 // ---------------------------------------------------------------------------------- edits (undoable)
@@ -144,6 +217,7 @@ export const actions = {
     const id = newId(type.slice(0, 3));
     commit({parts: [...get().parts, {id, type, x, z, rot, props: {...PARTS[type].defaults, ...props}}]});
     set({selection: {kind: 'part', id}});
+    import('./ui/Videos').then((m) => m.offerVideoFor(type));
     return id;
   },
   movePart(id: string, x: number, z: number, rot?: number) {

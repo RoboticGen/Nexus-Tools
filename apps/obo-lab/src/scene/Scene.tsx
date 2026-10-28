@@ -1,6 +1,6 @@
 import {CameraControls, ContactShadows, Environment, Lightformer, PerformanceMonitor} from '@react-three/drei';
 import {Canvas, useFrame, useThree} from '@react-three/fiber';
-import {Suspense, useEffect, useRef, useState} from 'react';
+import {Suspense, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {useStore, type CameraView} from '../store';
 import {prefersReducedMotion} from '../motion';
@@ -34,6 +34,7 @@ function CameraRig() {
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
+    if (import.meta.env.DEV) Object.assign(window, {__cam: c});
     const [x, y, z, tx, ty, tz] = framed('angle', aspect);
     if (prefersReducedMotion()) {
       c.setLookAt(x, y, z, tx, ty, tz, false);
@@ -79,8 +80,32 @@ function CameraRig() {
   );
 }
 
+/** moves the DOM sensor chips to their 3D anchors whenever a frame renders */
+function ChipMover() {
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+  const invalidate = useThree((s) => s.invalidate);
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useEffect(() => {
+    ix.repositionChips = invalidate;
+    return () => {
+      ix.repositionChips = null;
+    };
+  }, [invalidate]);
+  useFrame(() => {
+    for (const {el, at} of ix.chips.values()) {
+      v.copy(at).project(camera);
+      const hidden = v.z > 1;
+      el.style.transform = `translate(-50%, -50%) translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`;
+      el.style.visibility = hidden ? 'hidden' : 'visible';
+    }
+  });
+  return null;
+}
+
 export function Scene() {
   const [dpr, setDpr] = useState(Math.min(2, window.devicePixelRatio));
+  const dark = useStore((s) => s.theme === 'dark');
   const shadowKey = useStore((s) => s.parts.length + s.wires.length);
   return (
     <Canvas
@@ -94,8 +119,8 @@ export function Scene() {
       }}
     >
       <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(Math.min(2, window.devicePixelRatio))} />
-      <hemisphereLight args={['#ffffff', '#c9d6e2', 0.6]} />
-      <directionalLight position={[-80, 220, 120]} intensity={1.6} />
+      <hemisphereLight args={dark ? ['#cfe3f2', '#0b1620', 0.45] : ['#ffffff', '#c9d6e2', 0.6]} />
+      <directionalLight position={[-80, 220, 120]} intensity={dark ? 1.35 : 1.6} />
       <directionalLight position={[160, 90, -120]} intensity={0.45} color="#cfe8ff" />
       <Suspense fallback={null}>
         <Environment resolution={128} frames={1}>
@@ -108,17 +133,18 @@ export function Scene() {
       <group>
         <Suspense fallback={null}>
           <Board />
+          <Parts />
+          <Wires />
+          <Interaction />
         </Suspense>
-        <Parts />
-        <Wires />
-        <Interaction />
       </group>
       <mesh position-y={-0.05} rotation-x={-Math.PI / 2} receiveShadow>
         <circleGeometry args={[900, 64]} />
-        <meshStandardMaterial color="#e8eef3" roughness={0.95} />
+        <meshStandardMaterial color={dark ? '#13212c' : '#e8eef3'} roughness={0.95} />
       </mesh>
-      <ContactShadows key={shadowKey} position={[0, 0, 0]} scale={300} resolution={512} blur={2.6} opacity={0.42} far={60} frames={1} color="#0b2a40" />
+      <ContactShadows key={`${shadowKey}-${dark}`} position={[0, 0, 0]} scale={300} resolution={512} blur={2.6} opacity={dark ? 0.7 : 0.42} far={60} frames={1} color={dark ? '#000000' : '#0b2a40'} />
       <CameraRig />
+      <ChipMover />
     </Canvas>
   );
 }

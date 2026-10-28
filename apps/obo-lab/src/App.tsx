@@ -1,9 +1,12 @@
 import {Suspense, lazy, useEffect, useState} from 'react';
 import {Scene} from './scene/Scene';
 import {ix} from './scene/ix';
-import {run, stop} from './sim/engine';
+import {debug, run, stop} from './sim/engine';
+import {openSharedLink} from './share';
 import {actions, useStore} from './store';
-import {CodePanel} from './ui/CodePanel';
+import {CodePanel, DebugBar} from './ui/CodePanel';
+import {VideoCard} from './ui/Videos';
+import {SensorChips} from './ui/SensorChips';
 import {Console, Inspector, SocketTooltip, Toast, Tray, Warnings} from './ui/Panels';
 import {OboGuide} from './ui/OboGuide';
 import {Splash} from './ui/Splash';
@@ -19,6 +22,17 @@ function useShortcuts() {
       if (mod && e.key === 'Enter') {
         e.preventDefault();
         run();
+        return;
+      }
+      if (e.key === 'F8') {
+        e.preventDefault();
+        if (useStore.getState().paused) debug.continue();
+        else debug.pause();
+        return;
+      }
+      if (e.key === 'F10') {
+        e.preventDefault();
+        debug.step();
         return;
       }
       if (typing) return;
@@ -49,8 +63,20 @@ function useShortcuts() {
   }, []);
 }
 
+function useTheme() {
+  const theme = useStore((s) => s.theme);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b1620' : '#ffffff');
+  }, [theme]);
+}
+
 export default function App() {
   useShortcuts();
+  useTheme();
+  useEffect(() => {
+    openSharedLink();
+  }, []);
   const [codeOpen, setCodeOpen] = useState(() => window.innerWidth > 900);
   const [width, setWidth] = useState(440);
   const celebrate = useStore((s) => s.celebrate);
@@ -79,12 +105,14 @@ export default function App() {
       <main className={`workspace ${codeOpen ? 'with-code' : ''}`}>
         <section className="stage">
           <Scene />
+          <SensorChips />
           <Tray />
           <Warnings />
           <div className="dock">
             <Inspector />
           </div>
           <OboGuide />
+          <VideoCard />
           <Splash />
           <SocketTooltip />
           <Toast />
@@ -101,6 +129,7 @@ export default function App() {
             <span className="muted">MicroPython · ESP32</span>
           </div>
           <CodePanel />
+          <DebugBar />
           <Console />
         </aside>
       </main>

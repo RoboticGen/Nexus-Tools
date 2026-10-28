@@ -13,8 +13,14 @@ export const CTRL = {
   LINE: 2,
   /** 1 = report lines for the editor */
   TRACE: 3,
+  /** debugger: 0 run, 1 step (pause at the next line), 2 pause as soon as possible */
+  MODE: 4,
+  /** bumped by the page to let a paused program continue */
+  RESUME: 5,
   SIZE: 8,
 } as const;
+
+export const MAX_LINES = 4096;
 
 export type Shared = {
   ctrl: Int32Array;
@@ -22,19 +28,23 @@ export type Shared = {
   volts: Float64Array;
   /** echo pulse (µs) an HC-SR04 would return on each GPIO */
   echo: Float64Array;
+  /** 1 where main.py has a breakpoint */
+  breaks: Uint8Array;
 };
 
 export function makeShared(): {buffers: SharedArrayBuffer[]; view: Shared} {
   const a = new SharedArrayBuffer(CTRL.SIZE * 4);
   const b = new SharedArrayBuffer(40 * 8);
   const c = new SharedArrayBuffer(40 * 8);
-  return {buffers: [a, b, c], view: viewShared([a, b, c])};
+  const d = new SharedArrayBuffer(MAX_LINES);
+  return {buffers: [a, b, c, d], view: viewShared([a, b, c, d])};
 }
 
-export const viewShared = ([a, b, c]: SharedArrayBuffer[]): Shared => ({
+export const viewShared = ([a, b, c, d]: SharedArrayBuffer[]): Shared => ({
   ctrl: new Int32Array(a),
   volts: new Float64Array(b),
   echo: new Float64Array(c),
+  breaks: new Uint8Array(d),
 });
 
 export type PinUpdate = {
@@ -53,5 +63,7 @@ export type FromWorker =
   | {t: 'stdout'; text: string}
   | {t: 'pins'; seq: number; updates: PinUpdate[]}
   | {t: 'oled'; fb: Uint8Array; on: boolean; invert: boolean; contrast: number}
+  | {t: 'paused'; line: number; vars: [string, string][]}
+  | {t: 'resumed'}
   | {t: 'done'}
   | {t: 'error'; text: string; line: number | null; kind: string};

@@ -1,5 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {EXAMPLES} from '../examples';
+import {shareLink} from '../share';
+import {useVideos} from './Videos';
 import {run, setMuted, sound$, stop} from '../sim/engine';
 import {actions, toast, useStore} from '../store';
 import {Icon} from './icons';
@@ -12,11 +14,15 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
   const canRedo = useStore((s) => s.future.length > 0);
   const [muted, setMute] = useState(sound$.muted);
   const running = state === 'running' || state === 'booting';
+  const paused = useStore((s) => s.paused);
+  // the code was edited since this run started
+  const stale = useStore((s) => (s.run === 'running' || s.run === 'booting') && s.ranCode !== null && s.code !== s.ranCode);
 
   return (
     <header className="topbar">
       <div className="brand">
-        <img className="brand-logo" src="/brand/academy-logo.png" alt="RoboticGen Academy" width={120} height={38} />
+        <img className="brand-logo only-light" src="/brand/academy-logo.png" alt="RoboticGen Academy" width={120} height={38} />
+        <img className="brand-logo only-dark" src="/brand/academy-logo-dark.png" alt="RoboticGen Academy" width={120} height={38} />
         <div className="brand-text">
           <span className="brand-name">OBO PLAY</span>
           <span className="brand-sub">Simulator</span>
@@ -35,18 +41,24 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
           <span className="run-icon">{running ? Icon.stop : Icon.play}</span>
           {running ? 'Stop' : 'Run'}
         </button>
-        <span className={`status status-${state}`} aria-live="polite">
+        <span className={`status status-${paused ? 'paused' : state}`} aria-live="polite">
           <i />
           {state === 'booting' && 'Starting…'}
-          {state === 'running' && (line ? `Running · line ${line}` : 'Running')}
+          {state === 'running' && (paused ? `Paused · line ${paused.line}` : line ? `Running · line ${line}` : 'Running')}
           {state === 'idle' && 'Ready'}
           {state === 'done' && 'Finished'}
           {state === 'error' && 'Error'}
         </span>
+        {stale && (
+          <button className="rerun" onClick={() => run()} title="Your code changed since you pressed Run">
+            {Icon.play} Run again
+          </button>
+        )}
       </div>
 
       <div className="tools">
         <ExamplesMenu />
+        <LearnMenu />
         <div className="seg" role="group" aria-label="History">
           <button className="icon-btn" onClick={actions.undo} disabled={!canUndo} title="Undo (⌘/Ctrl + Z)">
             {Icon.undo}
@@ -73,6 +85,7 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
         >
           {muted ? Icon.mute : Icon.sound}
         </button>
+        <ThemeToggle />
         <FileMenu />
         <button className={`icon-btn code-toggle ${codeOpen ? 'on' : ''}`} onClick={onToggleCode} title="Show code">
           {Icon.code}
@@ -137,6 +150,55 @@ function ExamplesMenu() {
   );
 }
 
+function ThemeToggle() {
+  const theme = useStore((s) => s.theme);
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return (
+    <button className="icon-btn theme-btn" onClick={() => useStore.setState({theme: next})} title={`Switch to ${next} mode`} aria-label={`Switch to ${next} mode`}>
+      <span key={theme} className="theme-icon">
+        {theme === 'dark' ? Icon.moon : Icon.sun}
+      </span>
+    </button>
+  );
+}
+
+function LearnMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useClickAway(open, () => setOpen(false));
+  const videos = useVideos();
+  if (!videos.length) return null;
+  return (
+    <div className="menu" ref={ref}>
+      <button className="pill-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {Icon.learn}
+        Learn
+      </button>
+      {open && (
+        <div className="menu-pop learn-pop">
+          <div className="menu-label">Videos with Obo</div>
+          {videos.map((v, i) => (
+            <button
+              key={v.id}
+              className="menu-item video-item"
+              style={{animationDelay: `${i * 30}ms`}}
+              onClick={() => {
+                useStore.setState({video: v.id});
+                setOpen(false);
+              }}
+            >
+              <img src={`/videos/${v.id}.jpg`} alt="" width={88} height={50} />
+              <span>
+                <strong>{v.title}</strong>
+                <span>{v.caption}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FileMenu() {
   const [open, setOpen] = useState(false);
   const ref = useClickAway(open, () => setOpen(false));
@@ -169,6 +231,15 @@ function FileMenu() {
       </button>
       {open && (
         <div className="menu-pop file-pop">
+          <button
+            className="menu-item compact"
+            onClick={() => {
+              shareLink();
+              setOpen(false);
+            }}
+          >
+            Copy a share link
+          </button>
           <button className="menu-item compact" onClick={save}>
             Save project to a file
           </button>
