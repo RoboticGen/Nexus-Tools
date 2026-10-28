@@ -1,0 +1,485 @@
+// Ready-wired lessons: the OBO PLAY SDK examples (RoboticGen/obo-play-sdk) plus projects from the
+// Academy curriculum. Each one is a circuit and a program that already work, so students can
+// press Run first and take things apart second.
+
+import {RAIL_COUNT, holeX, railX} from './board/layout';
+import type {Part, PartProps, PartType} from './circuit/parts';
+import type {Wire} from './circuit/solve';
+import {SOCKET_BY_ID} from './circuit/sockets';
+
+export type Example = {
+  id: string;
+  title: string;
+  group: 'Basics' | 'Projects';
+  summary: string;
+  parts: Part[];
+  wires: Wire[];
+  code: string;
+};
+
+const RED = '#ff3b30';
+const BLACK = '#1c1c1e';
+const COLORS = ['#ffcc00', '#34c759', '#0a84ff', '#ff9f0a', '#bf5af2'];
+
+/** tiny builder so lesson circuits read like wiring instructions */
+function circuit(build: (c: Builder) => void) {
+  const c = new Builder();
+  build(c);
+  return {parts: c.parts, wires: c.wires};
+}
+
+class Builder {
+  parts: Part[] = [];
+  wires: Wire[] = [];
+  private used = new Set<string>();
+  private n = 0;
+
+  private sock(ref: string) {
+    const id = ref.includes(':') ? ref : `bb:${ref}`;
+    if (!SOCKET_BY_ID.has(id)) throw new Error(`no socket ${id}`);
+    return id;
+  }
+  part(type: PartType, hole: string, props: PartProps = {}, rot = 0) {
+    const s = SOCKET_BY_ID.get(this.sock(hole))!;
+    const id = `${type}${this.parts.length + 1}`;
+    this.parts.push({id, type, x: s.x, z: s.z, rot, props});
+    return id;
+  }
+  wire(a: string, b: string, color = COLORS[this.n++ % COLORS.length]) {
+    const [sa, sb] = [this.sock(a), this.sock(b)];
+    this.used.add(sa).add(sb);
+    this.wires.push({id: `w${this.wires.length + 1}`, a: sa, b: sb, color});
+  }
+  /** a free hole on a rail close to a column */
+  rail(rail: 'T+' | 'T-' | 'B+' | 'B-', col: number) {
+    let best = '';
+    let bestD = Infinity;
+    for (let n = 0; n < RAIL_COUNT; n++) {
+      const id = `bb:${rail}${n}`;
+      const d = Math.abs(railX(n) - holeX(col));
+      if (!this.used.has(id) && d < bestD) [best, bestD] = [id, d];
+    }
+    return best;
+  }
+  /** GND (and optionally 3V3) on the top rails */
+  power(with33 = false) {
+    this.wire('h1:GND', this.rail('T-', 1), BLACK);
+    if (with33) this.wire('h1:3V3', this.rail('T+', 1), RED);
+  }
+  /** pin -> LED -> 220 Ω -> GND rail, using columns col..col+5 */
+  led(pin: string, col: number, color: PartProps['color'] = 'red') {
+    this.wire(pin, `a${col}`);
+    this.part('led', `e${col}`, {color});
+    this.part('resistor', `d${col + 1}`, {ohms: 220});
+    this.wire(`a${col + 5}`, this.rail('T-', col + 5), BLACK);
+  }
+}
+
+const OLED_SETUP = `from machine import Pin, SoftI2C
+import ssd1306
+
+i2c = SoftI2C(scl=Pin(22), sda=Pin(21))
+oled = ssd1306.SSD1306_I2C(128, 64, i2c)`;
+
+export const EXAMPLES: Example[] = [
+  {
+    id: 'blink',
+    title: 'Blink an LED',
+    group: 'Basics',
+    summary: 'GPIO2 drives the DevKit’s blue LED and an LED on the breadboard.',
+    ...circuit((c) => {
+      c.power();
+      c.led('h1:D2', 3, 'red');
+    }),
+    code: `"""
+Blink an LED on the OBO PLAY.
+GPIO2 is wired to the DevKit's blue LED and to the red LED on the breadboard.
+"""
+import machine
+import time
+
+led = machine.Pin(2, machine.Pin.OUT)
+
+while True:
+    led.value(1)   # LED on
+    time.sleep(1)
+    led.value(0)   # LED off
+    time.sleep(1)
+`,
+  },
+  {
+    id: 'fade',
+    title: 'LED fade (PWM)',
+    group: 'Basics',
+    summary: 'PWM on GPIO15 makes an LED breathe.',
+    ...circuit((c) => {
+      c.power();
+      c.led('h1:D15', 6, 'blue');
+    }),
+    code: `"""
+Fade an LED with PWM on GPIO15.
+"""
+import machine
+import time
+
+pwm = machine.PWM(machine.Pin(15), freq=5000)
+
+while True:
+    for duty in range(0, 1024, 16):       # fade up
+        pwm.duty(duty)
+        time.sleep(0.01)
+    for duty in range(1023, -1, -16):     # fade down
+        pwm.duty(duty)
+        time.sleep(0.01)
+`,
+  },
+  {
+    id: 'button',
+    title: 'Push button',
+    group: 'Basics',
+    summary: 'Read a button on GPIO4 with the internal pull-up. Hold it down in 3D.',
+    ...circuit((c) => {
+      c.power();
+      c.part('button', 'e10');
+      c.wire('h1:D4', 'a10');
+      c.wire('a12', c.rail('T-', 12), BLACK);
+    }),
+    code: `"""
+Read a push button on GPIO4 with an internal pull-up.
+Pressed = 0, released = 1. Click and hold the button on the breadboard.
+"""
+import machine
+import time
+
+button = machine.Pin(4, machine.Pin.IN, machine.Pin.PULL_UP)
+led = machine.Pin(2, machine.Pin.OUT)
+
+while True:
+    if button.value() == 0:
+        print("Button Pressed!")
+        led.on()
+    else:
+        led.off()
+    time.sleep(0.1)
+`,
+  },
+  {
+    id: 'pot',
+    title: 'Potentiometer',
+    group: 'Basics',
+    summary: 'Turn the knob: GPIO34 reads 0–4095 and the OLED draws a bar.',
+    ...circuit((c) => {
+      c.power(true);
+      c.part('pot', 'c20', {pos: 0.4});
+      c.wire(c.rail('T+', 20), 'a20', RED);
+      c.wire('a21', 'h2:D34');
+      c.wire('a22', c.rail('T-', 22), BLACK);
+    }),
+    code: `"""
+Read a potentiometer on GPIO34 (an ADC pin) and show it on the OLED.
+Drag the knob on the breadboard to turn it.
+"""
+import machine
+import time
+${OLED_SETUP}
+
+pot = machine.ADC(machine.Pin(34))
+pot.atten(machine.ADC.ATTN_11DB)   # read the full 0-3.3 V range
+
+while True:
+    value = pot.read()             # 0 - 4095
+    volts = value / 4095 * 3.3
+    oled.fill(0)
+    oled.text("Potentiometer", 0, 0)
+    oled.text("raw  %d" % value, 0, 20)
+    oled.text("volt %.2f V" % volts, 0, 32)
+    oled.rect(0, 50, 128, 10, 1)
+    oled.fill_rect(0, 50, int(value / 4095 * 128), 10, 1)
+    oled.show()
+    time.sleep(0.05)
+`,
+  },
+  {
+    id: 'oled',
+    title: 'Hello OLED',
+    group: 'Basics',
+    summary: 'Draw text and a bouncing ball on the built-in 0.96" OLED.',
+    parts: [],
+    wires: [],
+    code: `"""
+The OLED is already wired to the I2C pins: SDA = GPIO21, SCL = GPIO22.
+"""
+import time
+${OLED_SETUP}
+
+x, y, dx, dy = 10, 30, 3, 2
+while True:
+    oled.fill(0)
+    oled.text("Hello, OBO!", 20, 4)
+    oled.hline(0, 16, 128, 1)
+    oled.fill_rect(x, y, 6, 6, 1)
+    oled.show()
+    x += dx
+    y += dy
+    if x <= 0 or x >= 122:
+        dx = -dx
+    if y <= 18 or y >= 58:
+        dy = -dy
+    time.sleep(0.03)
+`,
+  },
+  {
+    id: 'traffic',
+    title: 'Traffic light',
+    group: 'Projects',
+    summary: 'Red, yellow and green LEDs on GPIO 25, 26 and 27.',
+    ...circuit((c) => {
+      c.power();
+      c.led('h2:D25', 4, 'red');
+      c.led('h2:D26', 12, 'yellow');
+      c.led('h2:D27', 20, 'green');
+    }),
+    code: `"""
+Traffic light: red -> green -> yellow -> red.
+"""
+from machine import Pin
+import time
+
+red = Pin(25, Pin.OUT)
+yellow = Pin(26, Pin.OUT)
+green = Pin(27, Pin.OUT)
+
+def light(r, y, g, seconds):
+    red.value(r)
+    yellow.value(y)
+    green.value(g)
+    time.sleep(seconds)
+
+while True:
+    light(1, 0, 0, 3)   # stop
+    light(1, 1, 0, 1)   # get ready
+    light(0, 0, 1, 3)   # go
+    light(0, 1, 0, 1)   # slow down
+`,
+  },
+  {
+    id: 'knight',
+    title: 'Knight Rider',
+    group: 'Projects',
+    summary: 'Four LEDs chase back and forth on GPIO 12, 13, 14 and 15.',
+    ...circuit((c) => {
+      c.power();
+      c.led('h2:D12', 1, 'red');
+      c.led('h2:D13', 7, 'red');
+      c.led('h2:D14', 13, 'red');
+      c.led('h1:D15', 19, 'red');
+    }),
+    code: `"""
+Knight Rider: an LED chase, forward and back.
+"""
+import machine
+import time
+
+leds = [machine.Pin(n, machine.Pin.OUT) for n in (12, 13, 14, 15)]
+delay = 0.15
+
+while True:
+    for led in leds:
+        led.on()
+        time.sleep(delay)
+        led.off()
+    for led in reversed(leds):
+        led.on()
+        time.sleep(delay)
+        led.off()
+`,
+  },
+  {
+    id: 'mood',
+    title: 'Mood lamp',
+    group: 'Projects',
+    summary: 'Mix colours on an RGB LED with three PWM pins.',
+    ...circuit((c) => {
+      c.power();
+      c.part('rgbled', 'e10');
+      c.part('resistor', 'c10', {ohms: 220}, 2);
+      c.part('resistor', 'b12', {ohms: 220});
+      c.part('resistor', 'd13', {ohms: 220});
+      c.wire('h2:D25', 'a6', RED);
+      c.wire('h2:D26', 'a16', '#34c759');
+      c.wire('h2:D27', 'a17', '#0a84ff');
+      c.wire('a11', c.rail('T-', 11), BLACK);
+    }),
+    code: `"""
+Mood lamp: an RGB LED slowly cycles through colours.
+"""
+from machine import Pin, PWM
+import math
+import time
+
+red = PWM(Pin(25), freq=1000)
+green = PWM(Pin(26), freq=1000)
+blue = PWM(Pin(27), freq=1000)
+
+t = 0
+while True:
+    red.duty(int((math.sin(t) + 1) * 511))
+    green.duty(int((math.sin(t + 2.1) + 1) * 511))
+    blue.duty(int((math.sin(t + 4.2) + 1) * 511))
+    t += 0.05
+    time.sleep(0.03)
+`,
+  },
+  {
+    id: 'melody',
+    title: 'Buzzer melody',
+    group: 'Projects',
+    summary: 'Play notes with PWM on GPIO25 (turn your sound on).',
+    ...circuit((c) => {
+      c.power();
+      c.part('buzzer', 'c15');
+      c.wire('h2:D25', 'a15');
+      c.wire('a18', c.rail('T-', 18), BLACK);
+    }),
+    code: `"""
+Play a tune on the buzzer. The PWM frequency is the note.
+"""
+from machine import Pin, PWM
+import time
+
+buzzer = PWM(Pin(25), freq=440, duty=0)
+C, D, E, F, G, A = 262, 294, 330, 349, 392, 440
+song = [C, C, G, G, A, A, G, 0, F, F, E, E, D, D, C]
+
+for note in song:
+    if note:
+        buzzer.freq(note)
+        buzzer.duty(512)
+    time.sleep(0.3)
+    buzzer.duty(0)
+    time.sleep(0.05)
+
+print("Done!")
+`,
+  },
+  {
+    id: 'night',
+    title: 'Night light',
+    group: 'Projects',
+    summary: 'An LDR on GPIO35 switches an LED on when it gets dark.',
+    ...circuit((c) => {
+      c.power(true);
+      c.part('ldr', 'c3', {light: 0.8});
+      c.part('resistor', 'd5', {ohms: 10000});
+      c.wire(c.rail('T+', 3), 'a3', RED);
+      c.wire('a5', 'h2:D35');
+      c.wire('a9', c.rail('T-', 9), BLACK);
+      c.led('h1:D2', 14, 'yellow');
+    }),
+    code: `"""
+Night light: the light sensor and a 10 kΩ resistor make a voltage on GPIO35.
+Dark = low reading. Use the light slider to make it night.
+"""
+import machine
+import time
+
+sensor = machine.ADC(machine.Pin(35))
+sensor.atten(machine.ADC.ATTN_11DB)
+lamp = machine.Pin(2, machine.Pin.OUT)
+
+while True:
+    light = sensor.read()
+    print("light level:", light)
+    lamp.value(1 if light < 1500 else 0)
+    time.sleep(0.3)
+`,
+  },
+  {
+    id: 'smartbin',
+    title: 'Smart bin',
+    group: 'Projects',
+    summary: 'Ultrasonic sensor opens a servo lid when a hand comes close.',
+    ...circuit((c) => {
+      c.part('ultrasonic', 'j8', {cm: 40});
+      c.wire('h2:VIN', 'f8', RED);
+      c.wire('h1:D5', 'f9');
+      c.wire('h1:D18', 'f10', '#34c759');
+      c.wire('h1:GND', 'f11', BLACK);
+      c.part('servo', 'j23');
+      c.wire('h2:GND', 'f23', BLACK);
+      c.wire('bb:g8', 'bb:g24', RED);
+      c.wire('h2:D13', 'f25', '#ff9f0a');
+    }),
+    code: `"""
+Smart bin: measure distance with the HC-SR04 and open the lid (servo)
+when something is closer than 15 cm. Move the distance slider to test it.
+"""
+from machine import Pin, PWM, time_pulse_us
+import time
+${OLED_SETUP}
+
+trig = Pin(5, Pin.OUT)
+echo = Pin(18, Pin.IN)
+lid = PWM(Pin(13), freq=50)
+
+def distance_cm():
+    trig.off()
+    time.sleep_us(2)
+    trig.on()
+    time.sleep_us(10)
+    trig.off()
+    t = time_pulse_us(echo, 1, 30000)
+    return t / 58 if t > 0 else -1
+
+def angle(deg):
+    lid.duty(int(26 + deg / 180 * 102))
+
+while True:
+    d = distance_cm()
+    open_lid = 0 < d < 15
+    angle(110 if open_lid else 0)
+    oled.fill(0)
+    oled.text("Smart bin", 0, 0)
+    oled.text("%d cm" % d, 0, 24)
+    oled.text("OPEN" if open_lid else "closed", 0, 44)
+    oled.show()
+    time.sleep(0.2)
+`,
+  },
+  {
+    id: 'alarm',
+    title: 'Motion alarm',
+    group: 'Projects',
+    summary: 'A PIR sensor on GPIO27 sounds the buzzer when it sees movement.',
+    ...circuit((c) => {
+      c.power();
+      c.part('pir', 'j18');
+      c.wire('h2:VIN', 'f18', RED);
+      c.wire('h2:D27', 'f19');
+      c.wire('h2:GND', 'f20', BLACK);
+      c.part('buzzer', 'c24');
+      c.wire('h2:D25', 'a24', '#0a84ff');
+      c.wire('a27', c.rail('T-', 27), BLACK);
+    }),
+    code: `"""
+Motion alarm: when the PIR sensor sees movement, beep.
+Toggle "motion" on the sensor to walk past it.
+"""
+from machine import Pin, PWM
+import time
+
+pir = Pin(27, Pin.IN)
+buzzer = PWM(Pin(25), freq=880, duty=0)
+
+while True:
+    if pir.value():
+        print("Movement!")
+        for _ in range(3):
+            buzzer.duty(512)
+            time.sleep(0.1)
+            buzzer.duty(0)
+            time.sleep(0.1)
+    time.sleep(0.2)
+`,
+  },
+];

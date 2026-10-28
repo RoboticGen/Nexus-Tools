@@ -1,0 +1,185 @@
+// Small hand-drawn icons for the parts tray and toolbar (inline SVG, no icon font).
+
+import type {ReactElement} from 'react';
+import type {PartType} from '../circuit/parts';
+
+const S = {width: 34, height: 34, viewBox: '0 0 34 34', fill: 'none', 'aria-hidden': true} as const;
+const leg = '#9aa3ad';
+
+export const PART_ICONS: Record<PartType, ReactElement> = {
+  led: (
+    <svg {...S}>
+      <path d="M14 22v9M20 22v6" stroke={leg} strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M10 22h14v-1H10z" fill="#d6332a" />
+      <path d="M11 21V13a6 6 0 0 1 12 0v8z" fill="#ff3b30" />
+      <path d="M14 11a3 3 0 0 1 3-3" stroke="#fff" strokeOpacity=".7" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  ),
+  rgbled: (
+    <svg {...S}>
+      <path d="M11 22v9M15 22v10M19 22v9M23 22v8" stroke={leg} strokeWidth="1.4" strokeLinecap="round" />
+      <defs>
+        <linearGradient id="rgbg" x1="0" x2="1">
+          <stop offset="0" stopColor="#ff3b30" />
+          <stop offset=".5" stopColor="#30d158" />
+          <stop offset="1" stopColor="#2f7dff" />
+        </linearGradient>
+      </defs>
+      <path d="M10 22V13a7 7 0 0 1 14 0v9z" fill="url(#rgbg)" opacity=".9" />
+    </svg>
+  ),
+  resistor: (
+    <svg {...S}>
+      <path d="M2 17h30" stroke={leg} strokeWidth="1.6" />
+      <rect x="9" y="12" width="16" height="10" rx="5" fill="#e6cfa2" />
+      <path d="M13 12v10M16.5 12v10M20 12v10" stroke="#e03131" strokeWidth="1.6" />
+      <path d="M23 12.5v9" stroke="#c8a24a" strokeWidth="1.6" />
+    </svg>
+  ),
+  button: (
+    <svg {...S}>
+      <rect x="7" y="9" width="20" height="18" rx="2" fill="#26272b" />
+      <rect x="6" y="8" width="22" height="2" rx="1" fill="#c9ced6" />
+      <circle cx="17" cy="18" r="6" fill="#25b864" />
+      <circle cx="15.5" cy="16.5" r="2" fill="#fff" opacity=".35" />
+    </svg>
+  ),
+  pot: (
+    <svg {...S}>
+      <rect x="6" y="8" width="22" height="20" rx="3" fill="#2357c9" />
+      <circle cx="17" cy="18" r="7" fill="#f4f1ea" />
+      <path d="M17 18l-4-4" stroke="#5b5f66" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  ),
+  buzzer: (
+    <svg {...S}>
+      <circle cx="17" cy="17" r="12" fill="#1c1d20" />
+      <circle cx="17" cy="17" r="2.6" fill="#000" stroke="#3a3b40" />
+      <path d="M28 9c2 2 3 5 3 8s-1 6-3 8" stroke="#219cbc" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  ),
+  ldr: (
+    <svg {...S}>
+      <path d="M14 22v9M20 22v9" stroke={leg} strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="17" cy="15" r="8" fill="#d8d2c6" />
+      <path d="M12 11h10v2.6H12v2.6h10v2.6H12" stroke="#b5512c" strokeWidth="1.4" />
+      <path d="M27 4l-3 3M31 9l-4 1" stroke="#ffb020" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  ),
+  pir: (
+    <svg {...S}>
+      <rect x="4" y="20" width="26" height="10" rx="1.5" fill="#1f6b3a" />
+      <path d="M7 21a10 10 0 0 1 20 0z" fill="#f2f2ee" stroke="#d6d6d0" />
+      <path d="M12 16l2 2M17 13v3M22 16l-2 2" stroke="#c9c9c2" strokeWidth="1.2" />
+    </svg>
+  ),
+  ultrasonic: (
+    <svg {...S}>
+      <rect x="2" y="9" width="30" height="16" rx="1.5" fill="#1d5fbf" />
+      <circle cx="10" cy="17" r="6" fill="#c9ced6" />
+      <circle cx="24" cy="17" r="6" fill="#c9ced6" />
+      <circle cx="10" cy="17" r="4" fill="#2a2c30" />
+      <circle cx="24" cy="17" r="4" fill="#2a2c30" />
+    </svg>
+  ),
+  servo: (
+    <svg {...S}>
+      <rect x="6" y="12" width="20" height="17" rx="2" fill="#2f7dff" opacity=".9" />
+      <rect x="3" y="15" width="26" height="3" rx="1" fill="#2f7dff" />
+      <circle cx="12" cy="10" r="3" fill="#e9ecf1" />
+      <path d="M12 10l13-4" stroke="#f5f6f8" strokeWidth="3.2" strokeLinecap="round" />
+    </svg>
+  ),
+};
+
+const I = {width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true} as const;
+
+export const Icon = {
+  play: (
+    <svg {...I} fill="currentColor" stroke="none">
+      <path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l12-7.2a1 1 0 0 0 0-1.72l-12-7.2A1 1 0 0 0 7 4.8z" />
+    </svg>
+  ),
+  stop: (
+    <svg {...I} fill="currentColor" stroke="none">
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+    </svg>
+  ),
+  undo: (
+    <svg {...I}>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h11a5 5 0 0 1 0 10h-3" />
+    </svg>
+  ),
+  redo: (
+    <svg {...I}>
+      <path d="m15 14 5-5-5-5" />
+      <path d="M20 9H9a5 5 0 0 0 0 10h3" />
+    </svg>
+  ),
+  rotate: (
+    <svg {...I}>
+      <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+      <path d="M21 3v5h-5" />
+    </svg>
+  ),
+  trash: (
+    <svg {...I}>
+      <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+    </svg>
+  ),
+  cube: (
+    <svg {...I}>
+      <path d="M12 2 3 7v10l9 5 9-5V7z" />
+      <path d="m3 7 9 5 9-5M12 12v10" />
+    </svg>
+  ),
+  top: (
+    <svg {...I}>
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+      <path d="M4 12h16" />
+    </svg>
+  ),
+  sound: (
+    <svg {...I}>
+      <path d="M11 5 6 9H3v6h3l5 4z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+    </svg>
+  ),
+  mute: (
+    <svg {...I}>
+      <path d="M11 5 6 9H3v6h3l5 4z" />
+      <path d="m22 9-6 6M16 9l6 6" />
+    </svg>
+  ),
+  book: (
+    <svg {...I}>
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" />
+      <path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
+    </svg>
+  ),
+  more: (
+    <svg {...I}>
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+    </svg>
+  ),
+  code: (
+    <svg {...I}>
+      <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />
+    </svg>
+  ),
+  close: (
+    <svg {...I}>
+      <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+  ),
+  wire: (
+    <svg {...I}>
+      <path d="M4 18c0-8 16-4 16-12" />
+      <circle cx="4" cy="19" r="1.5" />
+      <circle cx="20" cy="5" r="1.5" />
+    </svg>
+  ),
+};
