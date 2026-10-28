@@ -2,3 +2,5 @@ node_modules
 dist
 _refs
 .DS_Store
+.vercel
+.env*
