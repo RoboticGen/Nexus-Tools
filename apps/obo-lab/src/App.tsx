@@ -18,7 +18,8 @@ const DiagramView = lazy(() => import('./ui/Diagram'));
 function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement)?.closest('input, textarea, .cm-editor');
+      // sliders and buttons keep shortcuts working; only text fields and the editor swallow them
+      const typing = (e.target as HTMLElement)?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, .cm-editor, [contenteditable]');
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key === 'Enter') {
         e.preventDefault();

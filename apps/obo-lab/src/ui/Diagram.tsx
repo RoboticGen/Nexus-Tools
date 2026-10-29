@@ -2,7 +2,7 @@
 // Built from the same nets the simulator solves, so what it shows is what will run; while the
 // code runs, LEDs glow, the buzzer sings and the button can be pressed right here.
 
-import {useEffect, useMemo, useState, type ReactNode} from 'react';
+import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {LED_COLORS, PARTS, formatOhms, type Part} from '../circuit/parts';
 import {TWO_LEG, layoutDiagram, type DNode, type Term} from '../circuit/diagram';
 import {out} from '../sim/engine';
@@ -265,14 +265,71 @@ function Board({node}: {node: DNode}) {
 // ---------------------------------------------------------------------------------- the view
 
 const LEGEND: {key: string; label: string; sym: ReactNode}[] = [
-  {key: 'line', label: 'A connection: a jumper wire or a breadboard row', sym: <path d="M2 12h30" stroke="var(--cyan)" strokeWidth={2.6} strokeLinecap="round" />},
-  {key: 'dot', label: 'A dot: lines joined together', sym: <><path d="M2 12h30M17 12v10" stroke={INK} strokeWidth={2} /><circle cx={17} cy={12} r={3.6} fill={INK} /></>},
-  {key: 'gnd', label: 'GND: where electricity goes back', sym: <path d="M17 2v8M8 10h18M11 15h12M14 20h6" stroke={INK} strokeWidth={2} strokeLinecap="round" />},
+  {key: 'line', label: 'Line: one connection', sym: <path d="M2 12h30" stroke="var(--cyan)" strokeWidth={2.6} strokeLinecap="round" />},
+  {key: 'dot', label: 'Dot: lines joined here', sym: <><path d="M2 12h30M17 12v10" stroke={INK} strokeWidth={2} /><circle cx={17} cy={12} r={3.6} fill={INK} /></>},
+  {key: 'gnd', label: 'GND: electricity goes back', sym: <path d="M17 2v8M8 10h18M11 15h12M14 20h6" stroke={INK} strokeWidth={2} strokeLinecap="round" />},
   {key: 'pwr', label: 'Power: 3.3 V or 5 V', sym: <path d="M17 22V8M9 8h16" stroke="var(--danger)" strokeWidth={2} strokeLinecap="round" />},
-  {key: 'res', label: 'Resistor: slows the current', sym: <path d="M2 12h6l2-4 4 8 4-8 4 8 4-8 2 4h6" stroke={INK} strokeWidth={2} fill="none" strokeLinejoin="round" />},
-  {key: 'led', label: 'LED: lights when current flows + to −', sym: <><path d="M2 12h30" stroke={INK} strokeWidth={2} /><path d="M11 4l10 8-10 8z" fill="var(--dia-fill)" stroke={INK} strokeWidth={2} strokeLinejoin="round" /><path d="M21 4v16" stroke={INK} strokeWidth={2.4} /></>},
-  {key: 'sw', label: 'Switch: joins the line when pressed', sym: <><path d="M2 14h9M23 14h9M9 8h16" stroke={INK} strokeWidth={2} strokeLinecap="round" /><circle cx={11} cy={14} r={2.6} fill={INK} /><circle cx={23} cy={14} r={2.6} fill={INK} /></>},
+  {key: 'res', label: 'Resistor: slows current', sym: <path d="M2 12h6l2-4 4 8 4-8 4 8 4-8 2 4h6" stroke={INK} strokeWidth={2} fill="none" strokeLinejoin="round" />},
+  {key: 'led', label: 'LED: lights up from + to −', sym: <><path d="M2 12h30" stroke={INK} strokeWidth={2} /><path d="M11 4l10 8-10 8z" fill="var(--dia-fill)" stroke={INK} strokeWidth={2} strokeLinejoin="round" /><path d="M21 4v16" stroke={INK} strokeWidth={2.4} /></>},
+  {key: 'sw', label: 'Switch: joins when pressed', sym: <><path d="M2 14h9M23 14h9M9 8h16" stroke={INK} strokeWidth={2} strokeLinecap="round" /><circle cx={11} cy={14} r={2.6} fill={INK} /><circle cx={23} cy={14} r={2.6} fill={INK} /></>},
 ];
+
+/** a one-line verdict on the wiring, from the diagram and the simulator's own warnings */
+function WiringCheck({open}: {open: number}) {
+  const warn = out.result?.warnings.find((w) => w.level !== 'info');
+  if (warn) return <span className="dia-check bad">⚠ {warn.text}</span>;
+  if (open) return <span className="dia-check warn">{open === 1 ? '1 leg isn’t connected' : `${open} legs aren’t connected`}: look for the red ?</span>;
+  return <span className="dia-check ok">✓ Every leg is connected</span>;
+}
+
+type View = {k: number; x: number; y: number};
+const FIT: View = {k: 1, x: 0, y: 0};
+
+/** wheel or pinch to zoom around the pointer, drag empty space to pan */
+function usePanZoom(svg: React.RefObject<SVGSVGElement | null>) {
+  const [view, setView] = useState<View>(FIT);
+  const toSvg = (cx: number, cy: number) => {
+    const m = svg.current?.getScreenCTM();
+    if (!m) return {x: 0, y: 0};
+    const p = new DOMPoint(cx, cy).matrixTransform(m.inverse());
+    return {x: p.x, y: p.y};
+  };
+  const zoomAt = (factor: number, cx?: number, cy?: number) =>
+    setView((v) => {
+      const k = Math.min(3, Math.max(0.5, v.k * factor));
+      const r = svg.current?.getBoundingClientRect();
+      const p = toSvg(cx ?? (r ? r.left + r.width / 2 : 0), cy ?? (r ? r.top + r.height / 2 : 0));
+      // keep the point under the pointer still while the scale changes
+      return {k, x: p.x - ((p.x - v.x) * k) / v.k, y: p.y - ((p.y - v.y) * k) / v.k};
+    });
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX, e.clientY);
+    };
+    el.addEventListener('wheel', wheel, {passive: false});
+    return () => el.removeEventListener('wheel', wheel);
+  });
+  const drag = useRef<{px: number; py: number; v: View; id: number} | null>(null);
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if ((e.target as Element).closest('.dia-part, .dia-line')) return;
+      drag.current = {px: e.clientX, py: e.clientY, v: view, id: e.pointerId};
+      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const g = drag.current;
+      if (!g || g.id !== e.pointerId) return;
+      const a = toSvg(g.px, g.py);
+      const b = toSvg(e.clientX, e.clientY);
+      setView({...g.v, x: g.v.x + (b.x - a.x), y: g.v.y + (b.y - a.y)});
+    },
+    onPointerUp: () => (drag.current = null),
+  };
+  return {view, setView, zoomAt, handlers, moved: view.k !== 1 || view.x !== 0 || view.y !== 0};
+}
 
 export default function DiagramView() {
   const parts = useStore((s) => s.parts);
@@ -284,6 +341,10 @@ export default function DiagramView() {
   useStore((s) => s.pressed); // redraw switches as they are pressed
   useLive();
   const byId = new Map(parts.map((p) => [p.id, p]));
+  const svg = useRef<SVGSVGElement>(null);
+  const pz = usePanZoom(svg);
+  const running = useStore((s) => s.run === 'running');
+  const open = d.nodes.reduce((n, node) => n + node.terms.filter((t) => t.kind === 'open').length, 0);
   const hotNets = hot?.part ? new Set(d.nodes.find((n) => n.id === hot.part)?.terms.map((t) => t.net)) : hot?.net ? new Set([hot.net]) : null;
 
   const press = (id: string, down: boolean) =>
@@ -297,9 +358,21 @@ export default function DiagramView() {
   return (
     <div className="diagram" aria-label="Circuit diagram">
       <div className="diagram-head">
-        <div>
+        <div className="dia-title">
           <strong>Circuit diagram</strong>
           <span>Each line is one connection. Its colour matches your wire, so you can check them one by one.</span>
+          {!d.empty && <WiringCheck open={open} />}
+        </div>
+        <div className="dia-zoom" role="group" aria-label="Zoom">
+          <button className="icon-btn" onClick={() => pz.zoomAt(1 / 1.25)} aria-label="Zoom out">
+            −
+          </button>
+          <button className="icon-btn" onClick={() => pz.setView({k: 1, x: 0, y: 0})} aria-label="Fit to screen" disabled={!pz.moved}>
+            {Icon.fit}
+          </button>
+          <button className="icon-btn" onClick={() => pz.zoomAt(1.25)} aria-label="Zoom in">
+            +
+          </button>
         </div>
         <button className={`chip ${legend ? 'on' : ''}`} onClick={() => setLegend(!legend)}>
           {Icon.learn} Symbols
@@ -312,7 +385,16 @@ export default function DiagramView() {
         </div>
       ) : (
         <div className="diagram-scroll">
-          <svg viewBox={`-30 0 ${d.w + 30} ${d.h}`} style={{maxWidth: (d.w + 30) * 1.7, maxHeight: d.h * 1.7}} role="img" aria-label="Circuit diagram of your project">
+          <svg
+            ref={svg}
+            viewBox={`-30 0 ${d.w + 30} ${d.h}`}
+            style={{maxWidth: (d.w + 30) * 1.7, maxHeight: d.h * 1.7}}
+            role="img"
+            aria-label="Circuit diagram of your project"
+            className={pz.moved ? 'zoomed' : ''}
+            {...pz.handlers}
+          >
+            <g transform={`translate(${pz.view.x} ${pz.view.y}) scale(${pz.view.k})`}>
             <g className={`dia-lines ${hotNets ? 'dim' : ''}`}>
               {d.lines.map((l) => (
                 <g
@@ -325,9 +407,11 @@ export default function DiagramView() {
                   {l.segs.map((s, i) => (
                     <path key={i} d={`M${s[0]} ${s[1]}L${s[2]} ${s[3]}`} className="dia-hitline" />
                   ))}
-                  {l.segs.map((s, i) => (
-                    <path key={`v${i}`} d={`M${s[0]} ${s[1]}L${s[2]} ${s[3]}`} />
+                  {l.paths.map((p, i) => (
+                    <path key={`v${i}`} d={p} />
                   ))}
+                  {/* while the code runs, a powered line shows electricity moving along it */}
+                  {running && (out.result?.volts(l.net) ?? 0) > 1.6 && l.paths.map((p, i) => <path key={`f${i}`} d={p} className="dia-flow" />)}
                   {l.dots.map(([x, y], i) => (
                     <circle key={i} cx={x} cy={y} r={4.2} />
                   ))}
@@ -361,6 +445,7 @@ export default function DiagramView() {
                 </g>
               );
             })}
+            </g>
           </svg>
         </div>
       )}

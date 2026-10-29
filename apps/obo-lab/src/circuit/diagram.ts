@@ -12,7 +12,7 @@ import {SOCKET_BY_ID} from './sockets';
 export type NetKind = 'gnd' | 'power' | 'signal' | 'open';
 export type Term = {part: string; leg: string; hint: string; x: number; y: number; side: 'l' | 'r'; net: string; kind: NetKind};
 export type DNode = {id: string; type: PartType | 'board'; x: number; y: number; w: number; h: number; terms: Term[]};
-export type DLine = {net: string; color: string | null; label: string; segs: [number, number, number, number][]; dots: [number, number][]};
+export type DLine = {net: string; color: string | null; label: string; segs: [number, number, number, number][]; dots: [number, number][]; paths: string[]};
 export type Diagram = {nodes: DNode[]; lines: DLine[]; w: number; h: number; empty: boolean};
 
 /** parts drawn as a two-legged symbol (the button's four legs are two pairs) */
@@ -194,7 +194,23 @@ export function layoutDiagram(parts: Part[], wires: Wire[]): Diagram {
     if (y1 > y0) segs.push([tx, y0, tx, y1]);
     const dots = ts.filter((t) => t.y > y0 && t.y < y1).map((t) => [tx, t.y] as [number, number]);
     if (ts.length > 2) for (const y of [y0, y1]) if (ts.filter((t) => t.y === y).length > 1) dots.push([tx, y]);
-    lines.push({net, color: colour.get(net) ?? null, label: ts.map(name).join(' · '), segs, dots});
+    // drawn with rounded corners where a line turns onto the trunk (T-joins stay square, with a dot)
+    const paths: string[] = [];
+    const corner = {top: 0, bottom: 0};
+    for (const t of ts) {
+      const turns = y1 > y0 && (t.y === y0 || t.y === y1) && ts.filter((u) => u.y === t.y).length === 1;
+      if (!turns) {
+        paths.push(`M${t.x} ${t.y}H${tx}`);
+        continue;
+      }
+      const dir = Math.sign(tx - t.x) || 1;
+      const down = t.y === y0 ? 1 : -1;
+      const r = Math.min(10, Math.abs(tx - t.x), (y1 - y0) / 2);
+      corner[down > 0 ? 'top' : 'bottom'] = r;
+      paths.push(`M${t.x} ${t.y}H${tx - dir * r}Q${tx} ${t.y} ${tx} ${t.y + down * r}`);
+    }
+    if (y1 > y0) paths.push(`M${tx} ${y0 + corner.top}V${y1 - corner.bottom}`);
+    lines.push({net, color: colour.get(net) ?? null, label: ts.map(name).join(' · '), segs, dots, paths});
   }
 
   const w = Math.max(...nodes.map((n) => n.x + n.w)) + 90;

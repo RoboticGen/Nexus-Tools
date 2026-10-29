@@ -142,6 +142,11 @@ export const Icon = {
       <path d="M2 7v10h6M8 17l3-3 3 3-3 3z" />
     </svg>
   ),
+  fit: (
+    <svg {...I}>
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    </svg>
+  ),
   top: (
     <svg {...I}>
       <rect x="4" y="4" width="16" height="16" rx="2" />

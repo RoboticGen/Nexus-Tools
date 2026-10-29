@@ -35,7 +35,15 @@ function Chip({part}: {part: Part}) {
   }, [part]);
   const p = part.props;
   return (
-    <div className="sensor-chip" ref={el} onPointerDown={(e) => e.stopPropagation()}>
+    <div
+      className="sensor-chip"
+      ref={el}
+      onPointerDown={(e) => {
+        // using a sensor's control also selects it, so the inspector (and Delete) apply to it
+        e.stopPropagation();
+        useStore.setState({selection: {kind: 'part', id: part.id}, wiringFrom: null});
+      }}
+    >
       {part.type === 'ldr' && (
         <>
           <span aria-hidden>☀</span>

@@ -158,6 +158,9 @@ export function occupancy(parts: Part[], wires: Wire[], skip?: string) {
 
 /** why a part can't sit here, or null if it can: every leg in a free hole, and its body clear of
  *  other bodies, legs and wire plugs (so nothing ends up inside anything else) */
+/** a part's name inside a sentence: "the buzzer", but "the LED" */
+const called = (t: PartType) => (/[A-Z]{2}/.test(PARTS[t].name) ? PARTS[t].name : PARTS[t].name.toLowerCase());
+
 export function blocked(p: Pick<Part, 'type' | 'x' | 'z' | 'rot'>, skip?: string): string | null {
   const {parts, wires} = get();
   const used = occupancy(parts, wires, skip);
@@ -169,9 +172,9 @@ export function blocked(p: Pick<Part, 'type' | 'x' | 'z' | 'rot'>, skip?: string
   for (const o of parts) {
     if (o.id === skip) continue;
     const theirs = keepoutWorld(o);
-    if (mine && theirs && rectsOverlap(mine, theirs)) return `It would bump into the ${PARTS[o.type].name.toLowerCase()}`;
-    if (mine && legSockets(o).some((s) => s && inRect(mine, s.x, s.z))) return `It would sit on top of the ${PARTS[o.type].name.toLowerCase()}`;
-    if (theirs && socks.some((s) => inRect(theirs, s!.x, s!.z))) return `Those holes are under the ${PARTS[o.type].name.toLowerCase()}`;
+    if (mine && theirs && rectsOverlap(mine, theirs)) return `It would bump into the ${called(o.type)}`;
+    if (mine && legSockets(o).some((s) => s && inRect(mine, s.x, s.z))) return `It would sit on top of the ${called(o.type)}`;
+    if (theirs && socks.some((s) => inRect(theirs, s!.x, s!.z))) return `Those holes are under the ${called(o.type)}`;
   }
   if (mine) {
     for (const w of wires) {

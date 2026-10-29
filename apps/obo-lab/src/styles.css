@@ -1671,10 +1671,11 @@ input[type='range'] {
   gap: 14px;
   padding: 16px 22px 6px;
 }
-.diagram-head > div {
+.diagram-head .dia-title {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 .diagram-head strong {
   font-size: 17px;
@@ -1708,6 +1709,8 @@ input[type='range'] {
 .diagram-scroll svg {
   width: 100%;
   height: 100%;
+  touch-action: none;
+  cursor: grab;
   overflow: visible;
   font-family: var(--font);
 }
@@ -1883,17 +1886,21 @@ input[type='range'] {
   transform: translate(-50%, 0);
 }
 .diagram-legend {
+  /* sits on Obo's baseline at Obo's height, ending just before him */
   position: absolute;
   left: 18px;
-  bottom: 18px;
-  max-width: calc(100% - 150px);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
+  right: 124px;
+  bottom: 12px;
+  min-height: 81px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  align-content: center;
+  gap: 4px 14px;
   margin: 0;
-  padding: 10px 14px;
+  padding: 8px 16px;
   list-style: none;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--glass);
   border: 1px solid var(--hair);
   box-shadow: var(--shadow);
@@ -1919,7 +1926,80 @@ input[type='range'] {
   }
   .diagram-legend {
     left: 10px;
-    right: 10px;
-    max-width: none;
+    right: 104px;
+  }
+}
+
+.diagram-scroll svg.zoomed {
+  overflow: hidden;
+}
+.diagram-scroll svg:active {
+  cursor: grabbing;
+}
+.diagram-head .dia-zoom {
+  display: flex;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.dia-zoom .icon-btn {
+  width: 32px;
+  height: 32px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.dia-zoom .icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+.diagram-head .dia-check {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.dia-check.ok {
+  background: rgba(48, 209, 88, 0.14);
+  color: #1f9d4a;
+}
+.dia-check.warn {
+  background: rgba(255, 159, 10, 0.16);
+  color: #b86e00;
+}
+.dia-check.bad {
+  background: rgba(255, 69, 58, 0.14);
+  color: #d1342b;
+}
+:root[data-theme='dark'] .dia-check.ok {
+  color: #5fe08a;
+}
+:root[data-theme='dark'] .dia-check.warn {
+  color: #ffb340;
+}
+:root[data-theme='dark'] .dia-check.bad {
+  color: #ff7a72;
+}
+/* electricity moving along a powered line while the code runs */
+.dia-line .dia-flow {
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-dasharray: 1.5 9;
+  stroke-linecap: round;
+  filter: none;
+  opacity: 0.9;
+  animation: dia-flow 0.7s linear infinite;
+  pointer-events: none;
+}
+@keyframes dia-flow {
+  to {
+    stroke-dashoffset: -10.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dia-line .dia-flow {
+    animation: none;
   }
 }

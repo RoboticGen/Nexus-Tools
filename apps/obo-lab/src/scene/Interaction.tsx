@@ -146,6 +146,9 @@ export function Interaction() {
         onPointerDown={down}
         onPointerLeave={leave}
         onClick={(e) => {
+          // the plane sits at breadboard height, so it is hit before anything on the table (the
+          // servo): only a click on nothing else clears the selection
+          if (e.intersections.some((i) => i.eventObject !== e.eventObject)) return;
           const st = useStore.getState();
           if (!st.placing && !st.wiringFrom && !socketAt(e.point.x, e.point.z, 1.35) && st.selection) useStore.setState({selection: null});
         }}

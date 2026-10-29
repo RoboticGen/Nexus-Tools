@@ -207,6 +207,8 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
     <group
       ref={group}
       onPointerDown={down}
+      // the table under the part deselects on click; this click belongs to the part
+      onClick={(e) => e.stopPropagation()}
       onPointerOver={(e) => {
         e.stopPropagation();
         ix.overInteractive = true;

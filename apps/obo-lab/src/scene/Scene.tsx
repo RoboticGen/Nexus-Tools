@@ -17,25 +17,70 @@ const VIEWS: Record<CameraView, [number, number, number, number, number, number]
   code: [-28, 150, 165, -6, 0, 6],
 };
 
-/** a view preset, pulled back on narrow (portrait) screens so the whole board fits */
-function framed(name: CameraView, aspect: number) {
+const FOV = 32;
+
+/** the part of the stage nothing covers: right of the parts tray (or above it on phones) and
+ *  above the hint dock, in pixels */
+function freeArea(canvas: HTMLCanvasElement) {
+  const stage = canvas.closest('.stage')?.getBoundingClientRect();
+  if (!stage || !stage.width) return null;
+  let left = 0;
+  let bottom = 0;
+  const tray = document.querySelector('.stage:not(.show-diagram) .tray')?.getBoundingClientRect();
+  if (tray && tray.width) {
+    if (tray.height > stage.height / 2) left = tray.right - stage.left;
+    else bottom = stage.bottom - tray.top;
+  }
+  const dock = document.querySelector('.dock')?.getBoundingClientRect();
+  if (dock && dock.height) bottom = Math.max(bottom, stage.bottom - dock.top);
+  return {left, bottom, w: stage.width - left, h: stage.height - bottom, H: stage.height};
+}
+
+/** a view preset, moved in or out so the whole board fills the free area */
+function framed(name: CameraView, canvas: HTMLCanvasElement) {
   const [x, y, z, tx, ty, tz] = VIEWS[name];
-  const k = aspect < 1.25 ? Math.min(2.6, 1.25 / aspect) : 1;
+  const free = freeArea(canvas);
+  let k = 1;
+  if (free) {
+    const span = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const [needW, needH] = name === 'top' ? [112, 104] : [112, 92];
+    const d = Math.max((needW * free.H) / (0.9 * free.w * span), (needH * free.H) / (0.9 * free.h * span));
+    k = THREE.MathUtils.clamp(d / Math.hypot(x - tx, y - ty, z - tz), 0.8, 3);
+  }
   return [tx + (x - tx) * k, ty + (y - ty) * k, tz + (z - tz) * k, tx, ty, tz] as const;
+}
+
+/** slide the view with a focal offset so the board sits in the middle of the free area */
+function centreInFreeArea(c: CameraControls, canvas: HTMLCanvasElement, distance: number) {
+  const free = freeArea(canvas);
+  if (!free) return;
+  const perPx = (2 * distance * Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / free.H;
+  c.setFocalOffset((-free.left / 2) * perPx, (-free.bottom / 2) * perPx, 0, false);
 }
 
 function CameraRig() {
   const ref = useRef<CameraControls>(null);
   const view = useStore((s) => s.view);
   const invalidate = useThree((s) => s.invalidate);
-  const aspect = useThree((s) => s.size.width / Math.max(1, s.size.height));
+  const size = useThree((s) => s.size);
+  const canvas = useThree((s) => s.gl.domElement);
+  const centre = (name: CameraView) => {
+    const [x, y, z, tx, ty, tz] = framed(name, canvas);
+    if (ref.current) centreInFreeArea(ref.current, canvas, Math.hypot(x - tx, y - ty, z - tz));
+  };
+  // keep the board in the middle of the free area when the window or the code panel resizes
+  useEffect(() => {
+    centre(useStore.getState().view.name);
+    invalidate();
+  }, [size.width, size.height]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // fly in on first load
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
     if (import.meta.env.DEV) Object.assign(window, {__cam: c});
-    const [x, y, z, tx, ty, tz] = framed('angle', aspect);
+    const [x, y, z, tx, ty, tz] = framed('angle', canvas);
+    centre('angle');
     if (prefersReducedMotion()) {
       c.setLookAt(x, y, z, tx, ty, tz, false);
       return;
@@ -49,7 +94,8 @@ function CameraRig() {
 
   useEffect(() => {
     if (!view.nonce || !ref.current) return;
-    const [x, y, z, tx, ty, tz] = framed(view.name, aspect);
+    const [x, y, z, tx, ty, tz] = framed(view.name, canvas);
+    centre(view.name);
     ref.current.setLookAt(x, y, z, tx, ty, tz, true);
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -111,7 +157,7 @@ export function Scene() {
     <Canvas
       frameloop="demand"
       dpr={dpr}
-      camera={{fov: 32, near: 2, far: 3000, position: [150, 320, 330]}}
+      camera={{fov: FOV, near: 2, far: 3000, position: [150, 320, 330]}}
       gl={{antialias: true, powerPreference: 'high-performance', alpha: true}}
       onCreated={({gl}) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
