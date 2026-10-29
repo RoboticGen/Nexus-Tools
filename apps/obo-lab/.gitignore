@@ -5,3 +5,4 @@ _refs
 .vercel
 .env*
 .claude/*.lock
+*.tsbuildinfo
