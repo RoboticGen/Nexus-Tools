@@ -41,6 +41,8 @@ export type State = Circuit & {
   /** a how-to video to show (topic id), and which ones the student has already seen */
   video: string | null;
   seenVideos: string[];
+  /** show the circuit as a 2D diagram instead of the 3D board */
+  diagram: boolean;
 };
 
 const SAVE_KEY = 'obo-play-sim:v1';
@@ -92,6 +94,7 @@ export const useStore = create<State>(() => ({
   theme: initialTheme(),
   video: null,
   seenVideos: readJSON('obo-play-sim:seen', [] as string[]),
+  diagram: false,
 }));
 
 function readJSON<T>(key: string, fallback: T): T {
@@ -271,7 +274,7 @@ export const actions = {
     set({code: data.code, projectName: data.projectName ?? 'Imported project', selection: null, errorLine: null});
   },
   setView(name: CameraView) {
-    set({view: {name, nonce: get().view.nonce + 1}});
+    set({view: {name, nonce: get().view.nonce + 1}, diagram: false});
   },
   print(kind: ConsoleLine['kind'], text: string) {
     const lines = text.replace(/\n$/, '').split('\n').map((t) => ({kind, text: t}));

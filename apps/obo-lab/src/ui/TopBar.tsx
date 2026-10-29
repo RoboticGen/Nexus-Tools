@@ -15,6 +15,7 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
   const [muted, setMute] = useState(sound$.muted);
   const running = state === 'running' || state === 'booting';
   const paused = useStore((s) => s.paused);
+  const diagram = useStore((s) => s.diagram);
   // the code was edited since this run started
   const stale = useStore((s) => (s.run === 'running' || s.run === 'booting') && s.ranCode !== null && s.code !== s.ranCode);
 
@@ -75,6 +76,10 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
             {Icon.top}
           </button>
         </div>
+        <button className={`icon-btn diagram-btn ${diagram ? 'on' : ''}`} onClick={() => useStore.setState({diagram: !diagram})} title="Circuit diagram (4)" aria-pressed={diagram}>
+          {Icon.diagram}
+          <span>Diagram</span>
+        </button>
         <button
           className="icon-btn"
           onClick={() => {
@@ -119,7 +124,7 @@ function ExamplesMenu() {
     <div className="menu" ref={ref}>
       <button className="pill-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
         {Icon.book}
-        Examples
+        <span className="pill-label">Examples</span>
       </button>
       {open && (
         <div className="menu-pop examples-pop">
@@ -171,7 +176,7 @@ function LearnMenu() {
     <div className="menu" ref={ref}>
       <button className="pill-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
         {Icon.learn}
-        Learn
+        <span className="pill-label">Learn</span>
       </button>
       {open && (
         <div className="menu-pop learn-pop">

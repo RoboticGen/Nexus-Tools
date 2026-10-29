@@ -13,6 +13,7 @@ import {Splash} from './ui/Splash';
 import {TopBar} from './ui/TopBar';
 
 const Celebrate = lazy(() => import('./ui/Celebrate'));
+const DiagramView = lazy(() => import('./ui/Diagram'));
 
 function useShortcuts() {
   useEffect(() => {
@@ -57,6 +58,7 @@ function useShortcuts() {
       } else if (e.key === '1') actions.setView('angle');
       else if (e.key === '2') actions.setView('top');
       else if (e.key === '3') actions.setView('front');
+      else if (e.key === '4') useStore.setState({diagram: !st.diagram});
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -80,6 +82,7 @@ export default function App() {
   const [codeOpen, setCodeOpen] = useState(() => window.innerWidth > 900);
   const [width, setWidth] = useState(440);
   const celebrate = useStore((s) => s.celebrate);
+  const diagram = useStore((s) => s.diagram);
   const [party, setParty] = useState(0);
   useEffect(() => {
     if (celebrate) setParty(celebrate);
@@ -103,9 +106,14 @@ export default function App() {
     <div className="app" style={{['--code-w' as string]: `${width}px`}}>
       <TopBar codeOpen={codeOpen} onToggleCode={() => setCodeOpen(!codeOpen)} />
       <main className={`workspace ${codeOpen ? 'with-code' : ''}`}>
-        <section className="stage">
+        <section className={`stage ${diagram ? 'show-diagram' : ''}`}>
           <Scene />
           <SensorChips />
+          {diagram && (
+            <Suspense fallback={null}>
+              <DiagramView />
+            </Suspense>
+          )}
           <Tray />
           <Warnings />
           <div className="dock">

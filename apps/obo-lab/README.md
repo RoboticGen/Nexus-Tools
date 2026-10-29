@@ -26,6 +26,10 @@ npm run build      # static site in dist/
   KiCad 10 library models; the HC-SR04 is obo-pcbs' own model; the knob and PIR modules and the
   SG90 servo match the kit. Big parts block the holes under them, parts can't be dropped on top
   of each other or on wires, and wires arch over parts in their way.
+- **Circuit diagram** (top bar, or key 4). The same circuit as a friendly 2D diagram: the DevKit
+  with the pins in use, simple symbols for every part, and one line per connection in the colour
+  of its wire, so students can check their wiring and learn how diagrams work. Legs that aren't
+  connected show a red “?”. While the code runs, LEDs glow and the button can be pressed there.
 - **Debug.** Click left of a line number for a breakpoint, then Step (F10), Continue/Pause (F8)
   and watch `main.py`'s variables while it is stopped.
 - **Learn with Obo.** Short videos from the Academy's Learn with Obo series pop up the first time

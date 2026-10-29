@@ -135,6 +135,13 @@ export const Icon = {
       <path d="m3 7 9 5 9-5M12 12v10" />
     </svg>
   ),
+  diagram: (
+    <svg {...I}>
+      <path d="M2 7h4M11 7h3l1.5-2.5 2 5 2-5L21 7h1M22 7v10H17" />
+      <path d="M6 4v6M8.5 5.5v3" />
+      <path d="M2 7v10h6M8 17l3-3 3 3-3 3z" />
+    </svg>
+  ),
   top: (
     <svg {...I}>
       <rect x="4" y="4" width="16" height="16" rx="2" />
