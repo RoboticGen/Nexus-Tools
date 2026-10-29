@@ -77,6 +77,7 @@ function CameraRig() {
   const invalidate = useThree((s) => s.invalidate);
   const size = useThree((s) => s.size);
   const canvas = useThree((s) => s.gl.domElement);
+  const scene = useThree((s) => s.scene);
   const centre = (name: CameraView) => {
     const [x, y, z, tx, ty, tz] = framed(name, canvas);
     if (ref.current) centreInFreeArea(ref.current, canvas, Math.hypot(x - tx, y - ty, z - tz));
@@ -105,7 +106,7 @@ function CameraRig() {
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    if (import.meta.env.DEV) Object.assign(window, {__cam: c});
+    if (import.meta.env.DEV) Object.assign(window, {__cam: c, __scene: scene});
     const [x, y, z, tx, ty, tz] = framed('angle', canvas);
     centre('angle');
     if (prefersReducedMotion()) {

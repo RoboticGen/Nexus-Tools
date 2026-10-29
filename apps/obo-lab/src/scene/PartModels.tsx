@@ -24,7 +24,8 @@ const BOARD_TOP = 1.595; // kicad-cli puts components on a 1.6 mm board
 
 type ModelName = 'BUZZER' | 'BUTTON' | 'LDR' | 'HDR3' | 'HDR4' | 'SOCK3' | 'ULTRASONIC';
 
-/** one part from parts.glb, in mm; `rot` turns it about y, `at` moves its pin 1 */
+/** one part from parts.glb, in mm; `rot` turns it about y, `at` moves it. Models are centred on
+ *  their own bounding box (the 3-pin headers on their middle pin), not on pin 1 */
 function Model({name, rot = 0, at = [0, 0, 0], kicad = true}: {name: ModelName; rot?: number; at?: [number, number, number]; kicad?: boolean}) {
   const {scene} = useGLTF(PARTS_MODEL, false, true);
   const obj = useMemo(() => {
@@ -317,7 +318,7 @@ export function KnobModule({id, props}: {id?: string; props: PartProps}) {
   const pcbY = 2.54;
   return (
     <group>
-      <Model name="HDR3" rot={90} />
+      <Model name="HDR3" rot={90} at={[P, 0, 0]} />
       <group position={[P, pcbY, -10.73]}>
         <mesh position-y={0.8} castShadow receiveShadow>
           <boxGeometry args={[20, 1.6, 24]} />
@@ -377,7 +378,7 @@ export function PirModule({id, props}: {id?: string; props: PartProps}) {
   });
   return (
     <group>
-      <Model name="HDR3" rot={90} />
+      <Model name="HDR3" rot={90} at={[P, 0, 0]} />
       <group position={[P, 2.54, -10.73]}>
         <mesh position-y={0.8} castShadow receiveShadow scale={[1.2, 1, 1]}>
           <boxGeometry args={[20, 1.6, 24]} />
@@ -492,12 +493,16 @@ export function Ultrasonic({id}: {id?: string}) {
 
 // ---------------------------------------------------------------------------------- SG90 servo
 
+/** height of the top of the servo's connector above the breadboard (SOCK3 is 11.6 mm tall,
+ *  centred 2.54 mm up, less the KiCad board thickness) */
+const PLUG_TOP = 2.54 - BOARD_TOP + 5.8;
+
 /** the servo's plug on the breadboard: a 3-pin male header with the servo's female connector on top */
 export function ServoPlug() {
   return (
     <group>
-      <Model name="HDR3" rot={90} />
-      <Model name="SOCK3" rot={90} at={[0, 2.54, 0]} />
+      <Model name="HDR3" rot={90} at={[P, 0, 0]} />
+      <Model name="SOCK3" rot={90} at={[P, 2.54, 0]} />
     </group>
   );
 }
@@ -573,7 +578,8 @@ export function ServoBody({part}: {part: Part}) {
         }
       }
     return colors.map((c, i) => {
-      const local = new THREE.Vector3(i * P, 11.2, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+      // each strand comes out of its hole in the top of the servo's connector
+      const local = new THREE.Vector3(i * P, PLUG_TOP - 0.4, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
       const start = new THREE.Vector3(part.x, SOCKET_Y, part.z).add(local);
       const x = body.x + (i - 1) * 1.05; // strands side by side once they leave the plug
       const pts = [start, new THREE.Vector3(start.x, start.y + 2, start.z + 2), new THREE.Vector3((start.x + x) / 2, Math.max(over, start.y - 3), start.z + 5)];
