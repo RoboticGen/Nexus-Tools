@@ -8,13 +8,15 @@ import {useGLTF} from '@react-three/drei';
 import {useFrame, type ThreeEvent} from '@react-three/fiber';
 import {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
-import {BB, BB_TOP, BOARD, P} from '../board/layout';
+import {BB, BB_TOP, BOARD, P, TOP} from '../board/layout';
 import type {Part, PartProps} from '../circuit/parts';
+import {SOCKET_BY_ID} from '../circuit/sockets';
 import {Spring} from '../motion';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
 import {ix} from './ix';
 import {SOCKET_Y} from './partKit';
+import {PLUG_H, obstacles} from './wireRoute';
 import {resistorBands} from './textures';
 
 export const PARTS_MODEL = '/models/parts.glb';
@@ -523,35 +525,54 @@ export function ServoBody({part}: {part: Part}) {
     if (Math.abs(d) > 0.001) state.invalidate();
   });
   const body = servoBodyAt(part);
-  // cable: up out of the plug, over the breadboard's front edge, down onto the table and
-  // into the bottom of the servo's case, the way a real SG90 lead drapes
+  // cable: out of the top of the plug, lying on the breadboard (lifted only over what's in its
+  // way), bent over the front edge, down the side, along the table and into the case's bottom
+  const parts = useStore((s) => s.parts);
+  const wires = useStore((s) => s.wires);
   const cable = useMemo(() => {
     const rot = (-part.rot * Math.PI) / 2;
     const colors = ['#6b3f22', '#e03131', '#f08c00'];
     const edge = BB.cz + BB.d / 2;
+    const lie = BB_TOP + 0.6;
+    const mid = new THREE.Vector3(P, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot).add(new THREE.Vector3(part.x, 0, part.z));
+    // what stands between the plug and the front edge: other parts and wire plugs
+    let over = lie;
+    let past = mid.z;
+    for (const o of obstacles(parts.filter((q) => q.id !== part.id)))
+      if (mid.x > o.x0 - 3 && mid.x < o.x1 + 3 && o.z1 > mid.z + 1.5 && o.z0 < edge) {
+        over = Math.max(over, o.top + 1.5);
+        past = Math.max(past, o.z1);
+      }
+    for (const w of wires)
+      for (const id of [w.a, w.b]) {
+        const s = SOCKET_BY_ID.get(id);
+        if (s && Math.abs(s.x - mid.x) < 3.5 && s.z > mid.z + 1.5 && s.z < edge) {
+          over = Math.max(over, s.y + PLUG_H + 1.5);
+          past = Math.max(past, s.z + 1.5);
+        }
+      }
     return colors.map((c, i) => {
       const local = new THREE.Vector3(i * P, 11.2, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
       const start = new THREE.Vector3(part.x, SOCKET_Y, part.z).add(local);
       const side = (i - 1) * 1.05; // strands sit side by side once they leave the plug
-      const lip = new THREE.Vector3(start.x + side * 0.5, BB_TOP + 2.2, edge + 1);
-      const floor = new THREE.Vector3(lip.x + (body.x - 24 - lip.x) * 0.25, 0.5, BOARD.d / 2 + 7 + side);
-      const curve = new THREE.CatmullRomCurve3(
-        [
-          start,
-          new THREE.Vector3(start.x, start.y + 5, start.z + 1.5),
-          new THREE.Vector3(start.x + side * 0.5, start.y + 4, (start.z + edge) / 2 + 2),
-          lip,
-          new THREE.Vector3(lip.x, 3, BOARD.d / 2 + 3),
-          floor,
-          new THREE.Vector3(body.x - 22, 0.5, body.z + side),
-          new THREE.Vector3(body.x - 11.6, 2.2, body.z + side),
-        ],
-        false,
-        'centripetal',
+      const x = mid.x + side;
+      const pts = [start, new THREE.Vector3(start.x, start.y + 2.5, start.z + 2), new THREE.Vector3(x, Math.max(over, start.y - 2), start.z + 4.5)];
+      if (over > lie) pts.push(new THREE.Vector3(x, over, past + 1.5), new THREE.Vector3(x, lie + 1, Math.min(past + 6, edge - 3)));
+      else pts.push(new THREE.Vector3(x, lie + 1.2, Math.min(start.z + 8, edge - 3)));
+      pts.push(
+        new THREE.Vector3(x, lie, edge - 1.2),
+        new THREE.Vector3(x, BB_TOP - 1.2, edge + 0.9),
+        new THREE.Vector3(x, (BB_TOP + TOP) / 2, edge + 1.1),
+        new THREE.Vector3(x, TOP + 0.6, BOARD.d / 2 - 0.2),
+        new THREE.Vector3(x, 0.55, BOARD.d / 2 + 3),
+        new THREE.Vector3(x + (body.x - 24 - x) * 0.5, 0.55, BOARD.d / 2 + 6 + (body.z - BOARD.d / 2 - 6) * 0.6 + side),
+        new THREE.Vector3(body.x - 21, 0.55, body.z + side),
+        new THREE.Vector3(body.x - 11.6, 2.2, body.z + side),
       );
-      return {c, geo: new THREE.TubeGeometry(curve, 96, 0.48, 6)};
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+      return {c, geo: new THREE.TubeGeometry(curve, 140, 0.48, 6)};
     });
-  }, [part.x, part.z, part.rot, body.x, body.z]);
+  }, [part.x, part.z, part.rot, body.x, body.z, parts, wires]);
   useEffect(() => () => cable.forEach(({geo}) => geo.dispose()), [cable]);
   // the body is in world space, outside the part's own group, so it selects the servo itself
   const select = (e: ThreeEvent<PointerEvent>) => {
