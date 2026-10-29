@@ -471,9 +471,11 @@ export function Ultrasonic({id}: {id?: string}) {
   });
   return (
     <group>
-      {/* obo-pcbs HC-SR04: pins centred on x, transducers turned to face the student */}
-      <Model name="ULTRASONIC" kicad={false} rot={180} at={[1.5 * P, -1.2, 0]} />
-      <group ref={waves} position={[1.5 * P + 13, 15.7, 0]} visible={false}>
+      {/* obo-pcbs HC-SR04, transducers turned to face the student: the model is centred on its
+          bounding box, so lift it until the board's bottom edge rests on the breadboard and move
+          it back until its header pins (8.6 mm behind centre) are in leg 0's row */}
+      <Model name="ULTRASONIC" kicad={false} rot={180} at={[1.5 * P, 7.2, 8.6]} />
+      <group ref={waves} position={[1.5 * P + 13, 10.2, 0]} visible={false}>
         {[0, 1, 2].map((i) => (
           <mesh key={i}>
             <ringGeometry args={[6, 6.6, 40, 1, Math.PI * 0.15, Math.PI * 0.7]} />

@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import {inRect, keepoutWorld, legSockets, PARTS, rectsOverlap, type Part, type PartProps, type PartType} from './circuit/parts';
+import {inRect, keepoutWorld, legSockets, clearOfHeaders, PARTS, rectsOverlap, type Part, type PartProps, type PartType} from './circuit/parts';
 import {SOCKET_BY_ID} from './circuit/sockets';
 import type {Warning, Wire} from './circuit/solve';
 import {EXAMPLES} from './examples';
@@ -162,6 +162,7 @@ export function blocked(p: Pick<Part, 'type' | 'x' | 'z' | 'rot'>, skip?: string
   if (socks.some((s) => !s)) return 'Every leg needs a hole to go in';
   if (socks.some((s) => used.has(s!.id))) return 'Something is already in one of those holes';
   const mine = keepoutWorld(p);
+  if (mine && !clearOfHeaders(mine)) return 'It would bump into the DevKit’s headers';
   for (const o of parts) {
     if (o.id === skip) continue;
     const theirs = keepoutWorld(o);

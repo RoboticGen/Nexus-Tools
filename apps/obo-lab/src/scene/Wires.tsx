@@ -36,29 +36,44 @@ export function obstacles(parts: Part[]): Obstacle[] {
   });
 }
 
-/** an arch between two plugs, raised enough to pass over any part on the way */
-export function wireCurve(a: THREE.Vector3, b: THREE.Vector3, seed = 0.5, obs: Obstacle[] = []) {
-  const dist = a.distanceTo(b);
-  let peak = Math.max(a.y, b.y) + Math.min(28, 4 + dist * 0.2) + (seed - 0.5) * 4;
-  for (let i = 1; i < 24; i++) {
-    const t = i / 24;
-    const x = a.x + (b.x - a.x) * t;
-    const z = a.z + (b.z - a.z) * t;
-    for (const o of obs) if (x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) peak = Math.max(peak, o.top + 4);
-  }
+const RADIUS = 0.62;
+const CLEAR = 2.5; // air between a cable and the part under it
+const APART = 2 * RADIUS + 0.6; // closest two cables may come
+const SAMPLES = 32;
+
+const arch = (a: THREE.Vector3, b: THREE.Vector3, h: number) =>
+  new THREE.CubicBezierCurve3(a, new THREE.Vector3(a.x, h, a.z), new THREE.Vector3(b.x, h, b.z), b);
+
+const inside = (o: Obstacle, x: number, z: number, m: number) => x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m;
+
+/** an arch between two plugs that stays clear of every part on the way and of the cables
+ *  already laid (`laid`, as sampled points): the whole cable is checked, not just its peak,
+ *  and the arch rises until nothing is in the way */
+export function wireCurve(a: THREE.Vector3, b: THREE.Vector3, seed = 0.5, obs: Obstacle[] = [], laid: THREE.Vector3[][] = []) {
+  const top = Math.max(a.y, b.y);
+  const peak = top + Math.min(28, 4 + a.distanceTo(b) * 0.2) + (seed - 0.5) * 4;
   // a cubic with both handles at height h peaks at 3/4 of the way from the ends to h
-  const h = Math.max(a.y, b.y) + (peak - Math.max(a.y, b.y)) / 0.75;
-  return new THREE.CubicBezierCurve3(a, new THREE.Vector3(a.x, h, a.z), new THREE.Vector3(b.x, h, b.z), b);
+  let h = top + (peak - top) / 0.75;
+  // parts the plugs stand next to can't be cleared at the plug itself: the cable rises out of it
+  const over = obs.filter((o) => !inside(o, a.x, a.z, 0.5) && !inside(o, b.x, b.z, 0.5));
+  const near = laid.filter((pts) => pts.some((p) => Math.abs(p.x - (a.x + b.x) / 2) <= Math.abs(a.x - b.x) / 2 + 30 && Math.abs(p.z - (a.z + b.z) / 2) <= Math.abs(a.z - b.z) / 2 + 30));
+  let curve = arch(a, b, h);
+  for (let tries = 0; tries < 30; tries++) {
+    const pts = curve.getPoints(SAMPLES);
+    const hitsPart = pts.some((p, i) => i > 0 && i < SAMPLES && over.some((o) => inside(o, p.x, p.z, RADIUS) && p.y < o.top + CLEAR));
+    const hitsWire = !hitsPart && near.some((other) => pts.some((p, i) => i > 1 && i < SAMPLES - 1 && other.some((q) => p.distanceToSquared(q) < APART * APART)));
+    if (!hitsPart && !hitsWire) break;
+    h += hitsPart ? 4 : 2.5;
+    curve = arch(a, b, h);
+  }
+  return curve;
 }
 
-const WireView = memo(function WireView({wire, obs}: {wire: Wire; obs: Obstacle[]}) {
+const WireView = memo(function WireView({wire, curve}: {wire: Wire; curve: THREE.Curve<THREE.Vector3>}) {
   const selected = useStore((s) => s.selection?.kind === 'wire' && s.selection.id === wire.id);
   const a = SOCKET_BY_ID.get(wire.a)!;
   const b = SOCKET_BY_ID.get(wire.b)!;
-  const geo = useMemo(() => {
-    const curve = wireCurve(new THREE.Vector3(a.x, a.y + PLUG_H, a.z), new THREE.Vector3(b.x, b.y + PLUG_H, b.z), hash(wire.id), obs);
-    return new THREE.TubeGeometry(curve, SEGMENTS, 0.62, RADIAL);
-  }, [a, b, wire.id, obs]);
+  const geo = useMemo(() => new THREE.TubeGeometry(curve, SEGMENTS, RADIUS, RADIAL), [curve]);
   useEffect(() => () => geo.dispose(), [geo]);
   const mesh = useRef<THREE.Mesh>(null);
   const grow = useRef(prefersReducedMotion() ? 1 : 0);
@@ -110,11 +125,22 @@ const WireView = memo(function WireView({wire, obs}: {wire: Wire; obs: Obstacle[
 export function Wires() {
   const wires = useStore((s) => s.wires);
   const parts = useStore((s) => s.parts);
-  const obs = useMemo(() => obstacles(parts), [parts]);
+  // lay the cables in order, each one arching over the parts and the cables before it
+  const curves = useMemo(() => {
+    const obs = obstacles(parts);
+    const laid: THREE.Vector3[][] = [];
+    return wires.map((w) => {
+      const a = SOCKET_BY_ID.get(w.a)!;
+      const b = SOCKET_BY_ID.get(w.b)!;
+      const c = wireCurve(new THREE.Vector3(a.x, a.y + PLUG_H, a.z), new THREE.Vector3(b.x, b.y + PLUG_H, b.z), hash(w.id), obs, laid);
+      laid.push(c.getPoints(SAMPLES));
+      return c;
+    });
+  }, [wires, parts]);
   return (
     <group>
-      {wires.map((w) => (
-        <WireView key={w.id} wire={w} obs={obs} />
+      {wires.map((w, i) => (
+        <WireView key={w.id} wire={w} curve={curves[i]} />
       ))}
     </group>
   );

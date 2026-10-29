@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {inRect, keepoutWorld, legSockets, rectsOverlap, type Part} from './parts';
+import {inRect, keepoutWorld, legSockets, clearOfHeaders, rectsOverlap, type Part} from './parts';
 import {SOCKET_BY_ID} from './sockets';
 import {solve, type PinState, type Wire} from './solve';
 
@@ -114,6 +114,7 @@ describe('examples', async () => {
       // bodies must not overlap other bodies, legs or wire plugs
       for (const p of ex.parts) {
         const k = keepoutWorld(p);
+        if (k) expect(clearOfHeaders(k), `${p.id} covers the DevKit's headers`).toBe(true);
         for (const o of ex.parts) {
           if (o === p) continue;
           const ko = keepoutWorld(o);

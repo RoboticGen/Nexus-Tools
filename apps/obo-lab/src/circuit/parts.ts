@@ -2,7 +2,7 @@
 // plus the buses that short some of them inside the part) and an electrical model the solver
 // stamps. Offsets are in pitches: `dc` to the right (+x), `dr` toward the student (+z).
 
-import {P} from '../board/layout';
+import {BB, P} from '../board/layout';
 import {socketAt, type Socket} from './sockets';
 
 export type PartType =
@@ -175,8 +175,9 @@ export const PARTS: Record<PartType, PartDef> = {
       {name: 'ECHO', dc: 2, dr: 0, hint: 'ECHO'},
       {name: 'GND', dc: 3, dr: 0, hint: 'GND'},
     ],
-    keepout: {x0: -18.7, z0: -1.4, x1: 26.3, z1: 18, top: 27},
-    height: 27,
+    // stands upright: header behind leg 0's row, transducers sticking out toward the student
+    keepout: {x0: -18.7, z0: -1.4, x1: 26.3, z1: 18, top: 28},
+    height: 28,
     defaults: {cm: 30},
   },
   servo: {
@@ -267,3 +268,7 @@ export type Rect = {x0: number; x1: number; z0: number; z1: number};
 const EPS = 0.3;
 export const rectsOverlap = (a: Rect, b: Rect) => a.x0 + EPS < b.x1 && b.x0 + EPS < a.x1 && a.z0 + EPS < b.z1 && b.z0 + EPS < a.z1;
 export const inRect = (r: Rect, x: number, z: number) => x > r.x0 + EPS && x < r.x1 - EPS && z > r.z0 + EPS && z < r.z1 - EPS;
+
+/** a module may overhang the breadboard's front and sides (it rests on its pins), but not its
+ *  back edge, where the DevKit's headers, the DevKit and the OLED stand */
+export const clearOfHeaders = (r: Rect) => r.z0 >= BB.cz - BB.d / 2 - 0.5;
