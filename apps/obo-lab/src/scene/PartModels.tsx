@@ -9,7 +9,7 @@ import {useFrame, type ThreeEvent} from '@react-three/fiber';
 import {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import {BB, BB_TOP, BOARD, P, TOP} from '../board/layout';
-import type {Part, PartProps} from '../circuit/parts';
+import {legPositions, type Part, type PartProps} from '../circuit/parts';
 import {SOCKET_BY_ID} from '../circuit/sockets';
 import {Spring} from '../motion';
 import {out} from '../sim/engine';
@@ -504,8 +504,16 @@ export function ServoPlug() {
 
 /** where a servo's body sits: on the table off the board's front-right corner, clear of the
  *  breadboard and of the code panel's side of the view */
-export function servoBodyAt(p: Pick<Part, 'x' | 'z'>) {
-  return new THREE.Vector3(Math.min(46, Math.max(-12, p.x + 26)), -SOCKET_Y, BOARD.d / 2 + 13);
+/** the case's half length; it stands end-on with its lead socket facing the breadboard */
+export const SERVO_HALF = 11.4;
+const SERVO_GAP = 4.8; // from the breadboard's front edge to the case: room for the lead's bend, ears clear of the edge
+
+/** where a servo's body stands: on the desk, end-on against the breadboard's front edge and in
+ *  line with its plug, so its short lead goes straight over the edge into the case */
+export function servoBodyAt(p: Pick<Part, 'x' | 'z' | 'rot'>) {
+  const legs = legPositions('servo', p.x, p.z, p.rot);
+  const x = legs.reduce((s, l) => s + l[0], 0) / legs.length;
+  return new THREE.Vector3(Math.min(40, Math.max(-40, x)), -SOCKET_Y, BB.cz + BB.d / 2 + SERVO_GAP + SERVO_HALF);
 }
 
 /** a soft dark blob under things that stand on the desk, so they sit on it instead of floating */
@@ -537,8 +545,8 @@ export function ServoBody({part}: {part: Part}) {
     if (Math.abs(d) > 0.001) state.invalidate();
   });
   const body = servoBodyAt(part);
-  // cable: out of the top of the plug, lying on the breadboard (lifted only over what's in its
-  // way), bent over the front edge, down the side, along the table and into the case's bottom
+  // lead: out of the top of the plug, lying on the breadboard (lifted only over what's in its
+  // way), bent over the front edge and straight into the socket low on the case's end
   const parts = useStore((s) => s.parts);
   const wires = useStore((s) => s.wires);
   const cable = useMemo(() => {
@@ -546,19 +554,20 @@ export function ServoBody({part}: {part: Part}) {
     const colors = ['#6b3f22', '#e03131', '#f08c00'];
     const edge = BB.cz + BB.d / 2;
     const lie = BB_TOP + 0.6;
-    const mid = new THREE.Vector3(P, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot).add(new THREE.Vector3(part.x, 0, part.z));
+    const face = body.z - SERVO_HALF;
     // what stands between the plug and the front edge: other parts and wire plugs
     let over = lie;
-    let past = mid.z;
+    let past = part.z;
+    const lane = (x: number) => Math.abs(x - body.x) < 4;
     for (const o of obstacles(parts.filter((q) => q.id !== part.id)))
-      if (mid.x > o.x0 - 3 && mid.x < o.x1 + 3 && o.z1 > mid.z + 1.5 && o.z0 < edge) {
+      if (body.x > o.x0 - 3 && body.x < o.x1 + 3 && o.z1 > part.z + 1.5 && o.z0 < edge) {
         over = Math.max(over, o.top + 1.5);
         past = Math.max(past, o.z1);
       }
     for (const w of wires)
       for (const id of [w.a, w.b]) {
         const s = SOCKET_BY_ID.get(id);
-        if (s && Math.abs(s.x - mid.x) < 3.5 && s.z > mid.z + 1.5 && s.z < edge) {
+        if (s && lane(s.x) && s.z > part.z + 1.5 && s.z < edge) {
           over = Math.max(over, s.y + PLUG_H + 1.5);
           past = Math.max(past, s.z + 1.5);
         }
@@ -566,36 +575,22 @@ export function ServoBody({part}: {part: Part}) {
     return colors.map((c, i) => {
       const local = new THREE.Vector3(i * P, 11.2, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
       const start = new THREE.Vector3(part.x, SOCKET_Y, part.z).add(local);
-      const side = (i - 1) * 1.05; // strands sit side by side once they leave the plug
-      const x = mid.x + side;
-      const pts = [start, new THREE.Vector3(start.x, start.y + 2.5, start.z + 2), new THREE.Vector3(x, Math.max(over, start.y - 2), start.z + 4.5)];
-      if (over > lie) pts.push(new THREE.Vector3(x, over, past + 1.5), new THREE.Vector3(x, lie + 1, Math.min(past + 6, edge - 3)));
-      else pts.push(new THREE.Vector3(x, lie + 1.2, Math.min(start.z + 8, edge - 3)));
+      const x = body.x + (i - 1) * 1.05; // strands side by side once they leave the plug
+      const pts = [start, new THREE.Vector3(start.x, start.y + 2, start.z + 2), new THREE.Vector3((start.x + x) / 2, Math.max(over, start.y - 3), start.z + 5)];
+      if (over > lie) pts.push(new THREE.Vector3(x, over, past + 1.5), new THREE.Vector3(x, lie + 0.8, Math.min(past + 6, edge - 3)));
+      else if (edge - start.z > 12) pts.push(new THREE.Vector3(x, lie + 0.6, start.z + 10));
       pts.push(
-        new THREE.Vector3(x, lie, edge - 1.2),
-        new THREE.Vector3(x, BB_TOP - 1.2, edge + 0.9),
-        new THREE.Vector3(x, (BB_TOP + TOP) / 2, edge + 1.1),
-        new THREE.Vector3(x, TOP + 0.6, BOARD.d / 2 - 0.2),
-        new THREE.Vector3(x, 0.55, BOARD.d / 2 + 3),
-        new THREE.Vector3(x + (body.x - 24 - x) * 0.5, 0.55, BOARD.d / 2 + 6 + (body.z - BOARD.d / 2 - 6) * 0.6 + side),
-        new THREE.Vector3(body.x - 21, 0.55, body.z + side),
-        new THREE.Vector3(body.x - 11.6, 2.2, body.z + side),
+        new THREE.Vector3(x, lie, edge - 1.4),
+        new THREE.Vector3(x, BB_TOP - 0.6, edge + 0.8),
+        new THREE.Vector3(x, 5.2, edge + 1.6),
+        new THREE.Vector3(x, 3.2, face - 0.4),
+        new THREE.Vector3(x, 3.2, face + 1.5),
       );
       const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-      // the stretch lying on the desk, flattened, for a faint shadow under the lead
-      const desk = curve.getSpacedPoints(160).filter((q) => q.z > BOARD.d / 2 + 1).map((q) => new THREE.Vector3(q.x, 0, q.z));
-      const floor = desk.length > 1 ? new THREE.TubeGeometry(new THREE.CatmullRomCurve3(desk), 60, 1.6, 4).scale(1, 0.02, 1) : new THREE.BufferGeometry();
-      return {c, geo: new THREE.TubeGeometry(curve, 140, 0.48, 6), floor};
+      return {c, geo: new THREE.TubeGeometry(curve, 120, 0.48, 6)};
     });
   }, [part.x, part.z, part.rot, body.x, body.z, parts, wires]);
-  useEffect(
-    () => () =>
-      cable.forEach(({geo, floor}) => {
-        geo.dispose();
-        floor.dispose();
-      }),
-    [cable],
-  );
+  useEffect(() => () => cable.forEach(({geo}) => geo.dispose()), [cable]);
   // the body is in world space, outside the part's own group, so it selects the servo itself
   const select = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
@@ -616,18 +611,13 @@ export function ServoBody({part}: {part: Part}) {
         document.body.style.cursor = '';
       }}
     >
-      {cable.slice(1, 2).map(({floor}) => (
-        <mesh key="cable-shadow" geometry={floor} position-y={0.03} renderOrder={-1}>
-          <meshBasicMaterial color="#000" transparent opacity={0.12} depthWrite={false} />
-        </mesh>
-      ))}
       {cable.map(({c, geo}) => (
         <mesh key={c} geometry={geo} castShadow>
           <meshStandardMaterial color={c} roughness={0.5} />
         </mesh>
       ))}
-      {/* turned so the cable end faces the board and the shaft end faces out */}
-      <group position={[body.x, 0, body.z]} rotation-y={Math.PI}>
+      {/* end-on: the lead end (local +x) faces the breadboard, the shaft end faces the student */}
+      <group position={[body.x, 0, body.z]} rotation-y={Math.PI / 2}>
         <mesh position-y={0.04} rotation-x={-Math.PI / 2} renderOrder={-1}>
           <planeGeometry args={[46, 30]} />
           <meshBasicMaterial map={deskShadow()} transparent depthWrite={false} opacity={0.75} />

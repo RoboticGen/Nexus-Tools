@@ -47,9 +47,9 @@ function framed(name: CameraView, canvas: HTMLCanvasElement) {
   for (const p of useStore.getState().parts)
     if (p.type === 'servo') {
       const b = servoBodyAt(p);
-      box.x0 = Math.min(box.x0, b.x - 17);
-      box.x1 = Math.max(box.x1, b.x + 17);
-      box.z1 = Math.max(box.z1, b.z + 8);
+      box.x0 = Math.min(box.x0, b.x - 8);
+      box.x1 = Math.max(box.x1, b.x + 8);
+      box.z1 = Math.max(box.z1, b.z + 17);
     }
   const dx = (box.x0 + box.x1) / 2;
   const dz = ((box.z0 + box.z1) / 2) * 0.9;
