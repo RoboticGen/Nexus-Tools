@@ -11,14 +11,16 @@ import {prefersReducedMotion} from '../motion';
 import {occupancy, useStore} from '../store';
 import {ix} from './ix';
 
-const SEGMENTS = 48;
-const RADIAL = 8;
+const RADIAL = 10;
+/** enough tube rings for a smooth bend: about one every 1.2 mm of cable */
+const ringsFor = (c: THREE.Curve<THREE.Vector3>) => Math.min(240, Math.max(48, Math.ceil(c.getLength() / 1.2)));
 
 const WireView = memo(function WireView({wire, curve}: {wire: Wire; curve: THREE.Curve<THREE.Vector3>}) {
   const selected = useStore((s) => s.selection?.kind === 'wire' && s.selection.id === wire.id);
   const a = SOCKET_BY_ID.get(wire.a)!;
   const b = SOCKET_BY_ID.get(wire.b)!;
-  const geo = useMemo(() => new THREE.TubeGeometry(curve, SEGMENTS, RADIUS, RADIAL), [curve]);
+  const rings = useMemo(() => ringsFor(curve), [curve]);
+  const geo = useMemo(() => new THREE.TubeGeometry(curve, rings, RADIUS, RADIAL), [curve, rings]);
   useEffect(() => () => geo.dispose(), [geo]);
   const mesh = useRef<THREE.Mesh>(null);
   const grow = useRef(prefersReducedMotion() ? 1 : 0);
@@ -26,7 +28,7 @@ const WireView = memo(function WireView({wire, curve}: {wire: Wire; curve: THREE
     if (grow.current >= 1 || !mesh.current) return;
     grow.current = Math.min(1, grow.current + dt / 0.28);
     const k = 1 - Math.pow(1 - grow.current, 3);
-    geo.setDrawRange(0, Math.ceil(SEGMENTS * k) * RADIAL * 6);
+    geo.setDrawRange(0, Math.ceil(rings * k) * RADIAL * 6);
     state.invalidate();
   });
   const down = (e: ThreeEvent<PointerEvent>) => {

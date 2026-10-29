@@ -36,8 +36,29 @@ function hash(s: string) {
   return ((h >>> 0) % 1000) / 1000;
 }
 
-const arch = (a: THREE.Vector3, b: THREE.Vector3, h: number) =>
-  new THREE.CubicBezierCurve3(a, new THREE.Vector3(a.x, h, a.z), new THREE.Vector3(b.x, h, b.z), b);
+/** the cable's shape for handle height `h`. A cubic with both handles straight above the plugs
+ *  leaves each plug upright and peaks at 3/4 of the way to h; when that would be tall and narrow
+ *  (a pointy top), it is drawn instead as two upright runs joined by a round half-loop, the way
+ *  a real jumper bends */
+function arch(a: THREE.Vector3, b: THREE.Vector3, h: number): THREE.Curve<THREE.Vector3> {
+  const top = Math.max(a.y, b.y);
+  const peak = top + 0.75 * (h - top);
+  const span = Math.hypot(b.x - a.x, b.z - a.z);
+  if (peak - top <= 0.6 * span) return new THREE.CubicBezierCurve3(a, new THREE.Vector3(a.x, h, a.z), new THREE.Vector3(b.x, h, b.z), b);
+  const r = Math.max(1.2, span / 2);
+  const shoulder = peak - r;
+  const mid = new THREE.Vector3((a.x + b.x) / 2, peak, (a.z + b.z) / 2);
+  const along = span > 0 ? new THREE.Vector3((b.x - a.x) / span, 0, (b.z - a.z) / span) : new THREE.Vector3(1, 0, 0);
+  const k = 0.5523 * r; // cubic handle length for a quarter circle
+  const a1 = new THREE.Vector3(a.x, shoulder, a.z);
+  const b1 = new THREE.Vector3(b.x, shoulder, b.z);
+  const path = new THREE.CurvePath<THREE.Vector3>();
+  if (shoulder > a.y) path.add(new THREE.LineCurve3(a, a1));
+  path.add(new THREE.CubicBezierCurve3(a1, a1.clone().setY(shoulder + k), mid.clone().addScaledVector(along, -k), mid));
+  path.add(new THREE.CubicBezierCurve3(mid, mid.clone().addScaledVector(along, k), b1.clone().setY(shoulder + k), b1));
+  if (shoulder > b.y) path.add(new THREE.LineCurve3(b1, b));
+  return path;
+}
 
 const inside = (o: Obstacle, x: number, z: number, m: number) => x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m;
 

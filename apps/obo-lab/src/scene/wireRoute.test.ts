@@ -32,4 +32,16 @@ describe('wire routing', () => {
     const curves = layWires([], wires);
     curves.forEach((c, i) => expect(rise(wires[i], c.getPoints(64))).toBeLessThan(30));
   });
+
+  it('cables bend smoothly: no sharp corners anywhere', () => {
+    for (const ex of EXAMPLES)
+      layWires(ex.parts, ex.wires).forEach((c, i) => {
+        const pts = c.getSpacedPoints(160);
+        for (let j = 1; j < pts.length - 1; j++) {
+          const u = pts[j].clone().sub(pts[j - 1]).normalize();
+          const v = pts[j + 1].clone().sub(pts[j]).normalize();
+          expect((Math.acos(Math.min(1, u.dot(v))) * 180) / Math.PI, `${ex.title} ${ex.wires[i].id}`).toBeLessThan(15);
+        }
+      });
+  });
 });
