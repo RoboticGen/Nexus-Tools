@@ -505,7 +505,19 @@ export function ServoPlug() {
 /** where a servo's body sits: on the table off the board's front-right corner, clear of the
  *  breadboard and of the code panel's side of the view */
 export function servoBodyAt(p: Pick<Part, 'x' | 'z'>) {
-  return new THREE.Vector3(Math.min(66, Math.max(30, p.x + 30)), -SOCKET_Y, 66);
+  return new THREE.Vector3(Math.min(46, Math.max(-12, p.x + 26)), -SOCKET_Y, BOARD.d / 2 + 13);
+}
+
+/** a soft dark blob under things that stand on the desk, so they sit on it instead of floating */
+function deskShadow() {
+  return canvasTex('desk-shadow', 128, 128, (g) => {
+    const r = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+    r.addColorStop(0, 'rgba(0,0,0,0.55)');
+    r.addColorStop(0.55, 'rgba(0,0,0,0.25)');
+    r.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, 128, 128);
+  });
 }
 
 /** servo bodies live in world space (on the table), so they never land on the breadboard */
@@ -570,10 +582,20 @@ export function ServoBody({part}: {part: Part}) {
         new THREE.Vector3(body.x - 11.6, 2.2, body.z + side),
       );
       const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-      return {c, geo: new THREE.TubeGeometry(curve, 140, 0.48, 6)};
+      // the stretch lying on the desk, flattened, for a faint shadow under the lead
+      const desk = curve.getSpacedPoints(160).filter((q) => q.z > BOARD.d / 2 + 1).map((q) => new THREE.Vector3(q.x, 0, q.z));
+      const floor = desk.length > 1 ? new THREE.TubeGeometry(new THREE.CatmullRomCurve3(desk), 60, 1.6, 4).scale(1, 0.02, 1) : new THREE.BufferGeometry();
+      return {c, geo: new THREE.TubeGeometry(curve, 140, 0.48, 6), floor};
     });
   }, [part.x, part.z, part.rot, body.x, body.z, parts, wires]);
-  useEffect(() => () => cable.forEach(({geo}) => geo.dispose()), [cable]);
+  useEffect(
+    () => () =>
+      cable.forEach(({geo, floor}) => {
+        geo.dispose();
+        floor.dispose();
+      }),
+    [cable],
+  );
   // the body is in world space, outside the part's own group, so it selects the servo itself
   const select = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
@@ -594,6 +616,11 @@ export function ServoBody({part}: {part: Part}) {
         document.body.style.cursor = '';
       }}
     >
+      {cable.slice(1, 2).map(({floor}) => (
+        <mesh key="cable-shadow" geometry={floor} position-y={0.03} renderOrder={-1}>
+          <meshBasicMaterial color="#000" transparent opacity={0.12} depthWrite={false} />
+        </mesh>
+      ))}
       {cable.map(({c, geo}) => (
         <mesh key={c} geometry={geo} castShadow>
           <meshStandardMaterial color={c} roughness={0.5} />
@@ -601,6 +628,10 @@ export function ServoBody({part}: {part: Part}) {
       ))}
       {/* turned so the cable end faces the board and the shaft end faces out */}
       <group position={[body.x, 0, body.z]} rotation-y={Math.PI}>
+        <mesh position-y={0.04} rotation-x={-Math.PI / 2} renderOrder={-1}>
+          <planeGeometry args={[46, 30]} />
+          <meshBasicMaterial map={deskShadow()} transparent depthWrite={false} opacity={0.75} />
+        </mesh>
         <mesh position-y={11.35} castShadow>
           <boxGeometry args={[22.8, 22.7, 12.2]} />
           <meshStandardMaterial color="#2a6df4" transparent opacity={0.86} roughness={0.25} />

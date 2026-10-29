@@ -7,6 +7,7 @@ import {prefersReducedMotion} from '../motion';
 import {Board} from './Board';
 import {Interaction} from './Interaction';
 import {ix} from './ix';
+import {servoBodyAt} from './PartModels';
 import {Parts} from './Parts';
 import {Wires} from './Wires';
 
@@ -41,13 +42,25 @@ function framed(name: CameraView, canvas: HTMLCanvasElement) {
   const [x, y, z, tx, ty, tz] = VIEWS[name];
   const free = freeArea(canvas);
   let k = 1;
+  // what has to fit: the board, plus any servo standing on the desk beside it
+  const box = {x0: -50, x1: 50, z0: -50, z1: 50};
+  for (const p of useStore.getState().parts)
+    if (p.type === 'servo') {
+      const b = servoBodyAt(p);
+      box.x0 = Math.min(box.x0, b.x - 17);
+      box.x1 = Math.max(box.x1, b.x + 17);
+      box.z1 = Math.max(box.z1, b.z + 8);
+    }
+  const dx = (box.x0 + box.x1) / 2;
+  const dz = ((box.z0 + box.z1) / 2) * 0.9;
   if (free) {
     const span = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-    const [needW, needH] = name === 'top' ? [112, 104] : [112, 92];
-    const d = Math.max((needW * free.H) / (0.9 * free.w * span), (needH * free.H) / (0.9 * free.h * span));
+    const w = box.x1 - box.x0 + 12;
+    const h = (box.z1 - box.z0) * (name === 'top' ? 1.04 : 0.92);
+    const d = Math.max((w * free.H) / (0.9 * free.w * span), (h * free.H) / (0.9 * free.h * span));
     k = THREE.MathUtils.clamp(d / Math.hypot(x - tx, y - ty, z - tz), 0.8, 3);
   }
-  return [tx + (x - tx) * k, ty + (y - ty) * k, tz + (z - tz) * k, tx, ty, tz] as const;
+  return [tx + dx + (x - tx) * k, ty + (y - ty) * k, tz + dz + (z - tz) * k, tx + dx, ty, tz + dz] as const;
 }
 
 /** slide the view with a focal offset so the board sits in the middle of the free area */
@@ -68,6 +81,20 @@ function CameraRig() {
     const [x, y, z, tx, ty, tz] = framed(name, canvas);
     if (ref.current) centreInFreeArea(ref.current, canvas, Math.hypot(x - tx, y - ty, z - tz));
   };
+  // a servo appearing or leaving changes what has to fit in view
+  const hasServo = useStore((s) => s.parts.some((p) => p.type === 'servo'));
+  const firstServo = useRef(true);
+  useEffect(() => {
+    if (firstServo.current) {
+      firstServo.current = false;
+      return;
+    }
+    const v = useStore.getState().view.name;
+    const [x, y, z, tx, ty, tz] = framed(v, canvas);
+    centre(v);
+    ref.current?.setLookAt(x, y, z, tx, ty, tz, true);
+  }, [hasServo]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // keep the board in the middle of the free area when the window or the code panel resizes
   useEffect(() => {
     centre(useStore.getState().view.name);
