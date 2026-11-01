@@ -38,10 +38,11 @@ export const PART_ICONS: Record<PartType, ReactElement> = {
   ),
   button: (
     <svg {...S}>
-      <rect x="7" y="9" width="20" height="18" rx="2" fill="#26272b" />
-      <rect x="6" y="8" width="22" height="2" rx="1" fill="#c9ced6" />
-      <circle cx="17" cy="18" r="6" fill="#25b864" />
-      <circle cx="15.5" cy="16.5" r="2" fill="#fff" opacity=".35" />
+      <path d="M12 3v6M22 3v6M12 25v6M22 25v6" stroke={leg} strokeWidth="1.8" strokeLinecap="round" />
+      <rect x="7" y="7" width="20" height="20" rx="1.5" fill="#26272b" />
+      <rect x="8.5" y="8.5" width="17" height="17" rx="1" fill="#c9ced6" />
+      <circle cx="17" cy="17" r="5" fill="#17181b" />
+      <circle cx="15.5" cy="15.5" r="1.6" fill="#fff" opacity=".3" />
     </svg>
   ),
   pot: (

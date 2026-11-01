@@ -186,6 +186,7 @@ function Button({id}: {id?: string}) {
     if (!id) return;
     e.stopPropagation();
     useStore.setState((s) => ({pressed: new Set(s.pressed).add(id)}));
+    // let go on a cancelled touch or a lost window too, or the switch would stay held
     const up = () => {
       useStore.setState((s) => {
         const next = new Set(s.pressed);
@@ -193,32 +194,78 @@ function Button({id}: {id?: string}) {
         return {pressed: next};
       });
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
     };
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
   };
+  // A standard 6x6 mm tactile switch: black body on little feet, a steel cover plate clipped down
+  // the two sides without legs, a round 3.5 mm plunger, and flat legs that leave the front and
+  // back faces and bend down into the holes either side of the breadboard's middle gap.
+  const cz = 1.5 * P;
   return (
     <group>
-      {legsOf('button').map(([x, z], i) => (
-        <Leg key={i} x={x} z={z} top={0.6} r={0.35} />
-      ))}
-      <group position={[P, 0, 1.5 * P]}>
-        <mesh position-y={1.9}>
-          <boxGeometry args={[7.2, 3.4, 9.2]} />
+      {legsOf('button').map(([x, z], i) => {
+        const out = z < cz ? -1 : 1;
+        const edge = cz + out * 3;
+        return (
+          <group key={i}>
+            <mesh position={[x, 0.75, (edge - out * 0.5 + z) / 2]}>
+              <boxGeometry args={[0.9, 0.3, Math.abs(z - edge) + 0.5]} />
+              <meshStandardMaterial {...metal} />
+            </mesh>
+            <mesh position={[x, 0.45, z]}>
+              <boxGeometry args={[0.9, 0.9, 0.3]} />
+              <meshStandardMaterial {...metal} />
+            </mesh>
+            <mesh position={[x, -0.6, z]}>
+              <boxGeometry args={[0.5, 1.2, 0.3]} />
+              <meshStandardMaterial {...metal} />
+            </mesh>
+          </group>
+        );
+      })}
+      <group position={[P, 0, cz]}>
+        {[-1, 1].flatMap((sx) =>
+          [-1, 1].map((sz) => (
+            <mesh key={`${sx}${sz}`} position={[sx * 2.6, 0.2, sz * 2.6]}>
+              <boxGeometry args={[0.8, 0.4, 0.8]} />
+              <meshStandardMaterial color="#1f2023" roughness={0.65} />
+            </mesh>
+          )),
+        )}
+        <mesh position-y={2}>
+          <boxGeometry args={[6, 3.2, 6]} />
           <meshStandardMaterial color="#1f2023" roughness={0.65} />
         </mesh>
         <mesh position-y={3.7}>
-          <boxGeometry args={[7.4, 0.3, 9.4]} />
+          <boxGeometry args={[6.1, 0.2, 6.1]} />
           <meshStandardMaterial {...metal} />
         </mesh>
-        <group ref={cap}>
-          <mesh
-            position-y={5}
-            onPointerDown={press}
-            onPointerOver={() => (document.body.style.cursor = 'pointer')}
-            onPointerOut={() => (document.body.style.cursor = '')}
-          >
-            <cylinderGeometry args={[3, 3.2, 2.4, 28]} />
-            <meshStandardMaterial color={pressed ? '#3ee08a' : '#25b864'} roughness={0.4} />
+        {[-1, 1].map((sx) => (
+          <mesh key={sx} position={[sx * 3.1, 2.6, 0]}>
+            <boxGeometry args={[0.2, 2.2, 3.4]} />
+            <meshStandardMaterial {...metal} />
+          </mesh>
+        ))}
+        <group
+          ref={cap}
+          onPointerDown={press}
+          onPointerOver={() => (document.body.style.cursor = 'pointer')}
+          onPointerOut={() => (document.body.style.cursor = '')}
+        >
+          <mesh position-y={4.6}>
+            <cylinderGeometry args={[1.75, 1.75, 1.6, 28]} />
+            {/* a cyan tint while held, so the press reads from across the board */}
+            <meshStandardMaterial color="#17181b" roughness={0.5} emissive="#219cbc" emissiveIntensity={pressed ? 0.6 : 0} />
+          </mesh>
+          {/* the plunger is small, so give fingers a slightly bigger invisible target around it,
+              leaving the rest of the top plate free for grabbing the part */}
+          <mesh position-y={4.6}>
+            <cylinderGeometry args={[2.1, 2.1, 2.2, 16]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
           </mesh>
         </group>
       </group>
