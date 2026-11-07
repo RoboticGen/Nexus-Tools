@@ -18,8 +18,8 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
       <div className="brand">
         <img className="brand-logo" src="/brand/academy-logo.png" alt="RoboticGen Academy" width={120} height={38} />
         <div className="brand-text">
-          <span className="brand-name">OBO PLAY</span>
-          <span className="brand-sub">Simulator</span>
+          <span className="brand-name">OBO Lab</span>
+          <span className="brand-sub">Circuits &amp; code</span>
         </div>
         <input
           className="project-name"
@@ -159,7 +159,7 @@ function FileMenu() {
       actions.loadProject(data);
       toast(`Opened ${f.name}`);
     } catch {
-      toast('That file isn’t an OBO PLAY project');
+      toast('That file isn’t an OBO Lab project');
     }
   };
   return (

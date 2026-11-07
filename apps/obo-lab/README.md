@@ -1,4 +1,6 @@
-# OBO PLAY Simulator
+# OBO Lab
+
+Live at **https://obolab.roboticgenacademy.com**.
 
 A 3D simulator of the RoboticGen **OBO PLAY v4.1** kit that runs in the browser. Students wire parts
 on the breadboard, write MicroPython, press **Run**, and watch LEDs, the OLED, the buzzer, the servo
