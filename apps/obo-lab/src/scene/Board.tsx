@@ -8,7 +8,9 @@ import {useFrame} from '@react-three/fiber';
 import {useLayoutEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import {BB, BB_TOP, DEVKIT, OLED, kx, kz} from '../board/layout';
+import {boardRails} from '../circuit/power';
 import {out} from '../sim/engine';
+import {useStore} from '../store';
 import {Glow} from './Glow';
 import {breadboardLabels} from './textures';
 
@@ -16,6 +18,7 @@ const MODEL = '/models/obo-play.glb';
 
 export function Board() {
   const {scene} = useGLTF(MODEL, false, true);
+  const rails = boardRails(useStore((s) => s.battery));
   useLayoutEffect(() => {
     scene.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -31,9 +34,9 @@ export function Board() {
       <primitive object={scene} scale={1000} position={[-150, 0, -110]} />
       <BreadboardLabels />
       <OledScreen />
-      <DevKitLeds />
-      {/* OBO PLAY power LED (PWR, LED0805-RD) */}
-      <Glow position={[kx(194.869), 2.6, kz(69.398)]} color="#ff3b30" size={7} opacity={0.6} />
+      <DevKitLeds powered={rails.v33 > 2} />
+      {/* OBO PLAY power LED (PWR, LED0805-RD) on the 5 V rail */}
+      {rails.v5 > 2 && <Glow position={[kx(194.869), 2.6, kz(69.398)]} color="#ff3b30" size={7} opacity={0.6} />}
     </group>
   );
 }
@@ -87,7 +90,7 @@ function OledScreen() {
 }
 
 /** the DevKit's red power LED and blue GPIO2 LED, beside the micro-USB */
-function DevKitLeds() {
+function DevKitLeds({powered}: {powered: boolean}) {
   const blue = useRef<THREE.MeshStandardMaterial>(null);
   const glow = useRef<THREE.Sprite>(null);
   const x = DEVKIT.x0 + 9.5;
@@ -108,9 +111,9 @@ function DevKitLeds() {
     <group>
       <mesh position={[x, y + 0.3, DEVKIT.z0 + 4.2]}>
         <boxGeometry args={[1.6, 0.6, 0.9]} />
-        <meshStandardMaterial color="#ff3b30" emissive="#ff2d20" emissiveIntensity={2.2} />
+        <meshStandardMaterial color="#ff3b30" emissive="#ff2d20" emissiveIntensity={powered ? 2.2 : 0} />
       </mesh>
-      <Glow position={[x, y + 1.2, DEVKIT.z0 + 4.2]} color="#ff3b30" size={5} opacity={0.5} />
+      {powered && <Glow position={[x, y + 1.2, DEVKIT.z0 + 4.2]} color="#ff3b30" size={5} opacity={0.5} />}
       <mesh position={[x, y + 0.3, DEVKIT.z1 - 4.2]}>
         <boxGeometry args={[1.6, 0.6, 0.9]} />
         <meshStandardMaterial ref={blue} color="#7fb2ff" emissive="#2f7dff" emissiveIntensity={0} />

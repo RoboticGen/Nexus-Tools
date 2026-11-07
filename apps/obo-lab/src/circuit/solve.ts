@@ -22,6 +22,8 @@ export type SolveInput = {
   pins: Record<number, PinState>;
   /** button part ids currently held down */
   pressed: ReadonlySet<string>;
+  /** board rail voltages; USB power when left out */
+  rails?: {v5: number; v33: number};
 };
 
 export type Warning = {key: string; text: string; partId?: string; level: 'info' | 'warn' | 'danger'};
@@ -202,13 +204,14 @@ function analyse(els: El[], node: (k: string) => string) {
 
 export function solve(input: SolveInput): SolveResult {
   const {parts, wires, pins, pressed} = input;
+  const {v5, v33} = input.rails ?? {v5: 5, v33: V33};
   const dsu = buildNets(parts, wires);
   const node = (k: string) => dsu.find(k);
   const warnings: Warning[] = [];
   const els: El[] = [
-    {k: 'V', a: '3V3', v: V33, r: 0.05, tag: 'rail3'},
-    {k: 'V', a: '5V', v: 5, r: 0.05, tag: 'rail5'},
-    {k: 'V', a: 'EN', v: V33, r: 10_000},
+    {k: 'V', a: '3V3', v: v33, r: 0.05, tag: 'rail3'},
+    {k: 'V', a: '5V', v: v5, r: 0.05, tag: 'rail5'},
+    {k: 'V', a: 'EN', v: v33, r: 10_000},
     // DevKit blue LED on GPIO2 through its 1 kΩ resistor
     {k: 'D', a: 'GPIO2', b: 'GND', vf: 2.55, rs: 1000, tag: 'onboard'},
   ];
@@ -219,10 +222,10 @@ export function solve(input: SolveInput): SolveResult {
   for (const [pinS, st] of Object.entries(pins)) {
     const net = `GPIO${pinS}`;
     if (st.mode === 'out' || (st.mode === 'od' && st.level === 0)) {
-      const v = st.pwm ? V33 * st.pwm.duty : st.level ? V33 : 0;
+      const v = st.pwm ? v33 * st.pwm.duty : st.level ? v33 : 0;
       els.push({k: 'V', a: net, v, r: GPIO_R, tag: `pin${pinS}`});
     }
-    if (st.pull === 'up') els.push({k: 'V', a: net, v: V33, r: PULL_R});
+    if (st.pull === 'up') els.push({k: 'V', a: net, v: v33, r: PULL_R});
     if (st.pull === 'down') els.push({k: 'R', a: net, b: 'GND', r: PULL_R});
   }
 
@@ -286,7 +289,7 @@ export function solve(input: SolveInput): SolveResult {
     let again = false;
     for (const {part, el} of pirOut) {
       const powered = vAt(`${part.id}:VCC`) - vAt(`${part.id}:GND`) > 4.0;
-      const v = powered && part.props.motion ? V33 : 0;
+      const v = powered && part.props.motion ? v33 : 0;
       if (el.v !== v) {
         el.v = v;
         again = true;
@@ -397,7 +400,9 @@ export function solve(input: SolveInput): SolveResult {
         const cm = Math.min(400, Math.max(2, p.props.cm ?? 30));
         for (const g of gpioNear(L('ECHO'))) echoUs[g] = cm * 58;
       } else if (vcc > 0.5 && vcc <= 4.5) {
-        warnings.push({key: `us-${p.id}`, partId: p.id, level: 'info', text: 'The HC-SR04 needs 5 V: connect VCC to VIN, not 3V3.'});
+        const sagged = node(L('VCC')) === node('5V');
+        const text = sagged ? `The HC-SR04 needs 5 V but the 5 V rail is down to ${v5.toFixed(1)} V: charge the battery or plug USB back in.` : 'The HC-SR04 needs 5 V: connect VCC to VIN, not 3V3.';
+        warnings.push({key: `us-${p.id}`, partId: p.id, level: 'info', text});
       }
     }
   }

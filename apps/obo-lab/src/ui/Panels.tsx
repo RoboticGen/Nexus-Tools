@@ -1,11 +1,12 @@
 import {useEffect, useRef, useState} from 'react';
 import {GPIO_INFO} from '../board/layout';
+import {boardRails, packVolts, type Battery} from '../circuit/power';
 import {LED_COLORS, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatOhms, type LedColor, type PartType} from '../circuit/parts';
 import {SOCKET_BY_ID} from '../circuit/sockets';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
 import {ix} from '../scene/ix';
-import {Icon, PART_ICONS} from './icons';
+import {BATTERY_ICON, Icon, PART_ICONS} from './icons';
 
 // ---------------------------------------------------------------------------------- parts tray
 
@@ -14,6 +15,7 @@ const WIRE_COLORS = ['auto', '#ff3b30', '#1c1c1e', '#ffcc00', '#34c759', '#0a84f
 export function Tray() {
   const placing = useStore((s) => s.placing);
   const wireColor = useStore((s) => s.wireColor);
+  const battery = useStore((s) => s.battery);
   const pick = (type: PartType) => {
     if (placing?.type === type) {
       useStore.setState({placing: null});
@@ -40,6 +42,22 @@ export function Tray() {
             <span>{PARTS[t].name}</span>
           </button>
         ))}
+      </div>
+      <div className="tray-title">Power</div>
+      <div className="tray-grid">
+        <button
+          className={`tray-item ${battery ? 'on' : ''}`}
+          style={{animationDelay: `${120 + TRAY_ORDER.length * 35}ms`}}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            ix.ghost = null;
+            actions.plugBattery();
+          }}
+          title="A 2×18650 battery holder (7.4 V). Its lead plugs into the board's BAT connector."
+        >
+          {BATTERY_ICON}
+          <span>Battery</span>
+        </button>
       </div>
       <div className="tray-title">Wire</div>
       <div className="swatches" role="radiogroup" aria-label="Wire colour">
@@ -69,6 +87,7 @@ export function Inspector() {
   const wire = useStore((s) => (s.selection?.kind === 'wire' ? s.wires.find((w) => w.id === s.selection!.id) : undefined));
   const placing = useStore((s) => s.placing);
   const wiring = useStore((s) => s.wiringFrom);
+  const battery = useStore((s) => s.battery);
 
   if (placing)
     return (
@@ -83,6 +102,7 @@ export function Inspector() {
         Now click the hole where the wire should end · <span className="kbd">Esc</span> cancel
       </div>
     );
+  if (sel?.kind === 'battery' && battery) return <BatteryInspector battery={battery} />;
   if (!sel || (!part && !wire))
     return (
       <div className="hint" key="idle">
@@ -171,6 +191,36 @@ export function Inspector() {
   );
 }
 
+function BatteryInspector({battery}: {battery: Battery}) {
+  const rails = boardRails(battery);
+  return (
+    <div className="inspector" key="battery">
+      <div className="insp-icon">{BATTERY_ICON}</div>
+      <div className="insp-body">
+        <div className="insp-title">Battery holder (2 × 18650)</div>
+        <div className="insp-blurb">
+          {packVolts(battery).toFixed(1)} V into BAT → {rails.v5.toFixed(1)} V rail → {rails.v33.toFixed(1)} V for the ESP32
+          {rails.on ? '' : ': too low, it browns out'}
+        </div>
+      </div>
+      <label className="slider">
+        <span>{Math.round(battery.charge * 100)}%</span>
+        <input type="range" min={0} max={1} step={0.01} value={battery.charge} onChange={(e) => actions.setBattery({charge: +e.target.value})} aria-label="Charge" />
+      </label>
+      <div className="chips">
+        <button className={`chip ${battery.usb ? 'on' : ''}`} onClick={() => actions.setBattery({usb: !battery.usb})}>
+          USB {battery.usb ? 'plugged in' : 'unplugged'}
+        </button>
+      </div>
+      <div className="insp-actions">
+        <button className="icon-btn danger" onClick={() => actions.remove({kind: 'battery', id: 'battery'})} title="Unplug (Del)">
+          {Icon.trash}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------------- hover tooltip
 
 export function SocketTooltip() {
@@ -196,7 +246,7 @@ export function SocketTooltip() {
     if (g) {
       title = `${s.label} · GPIO${g[1]}`;
       sub = GPIO_INFO[+g[1]] ?? '';
-    } else sub = s.label === 'VIN' ? '5 V from USB' : s.label === '3V3' ? '3.3 V power' : s.label === 'GND' ? 'ground (0 V)' : 'reset (enable)';
+    } else sub = s.label === 'VIN' ? '5 V rail, from USB or BAT' : s.label === '3V3' ? '3.3 V power' : s.label === 'GND' ? 'ground (0 V)' : 'reset (enable)';
   } else if (s.kind === 'hole') {
     title = `Row ${s.label[0]}, column ${s.label.slice(1)}`;
     sub = 'connected to the 4 holes in its column half';

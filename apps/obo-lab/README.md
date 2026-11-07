@@ -25,6 +25,9 @@ npm run build      # static site in dist/
 - **Learn from mistakes.** The simulator warns about an LED with no resistor, an LED in backwards,
   a short circuit, an overloaded pin or a sensor without 5 V. Python errors highlight the failing
   line and add a plain-English tip.
+- **Run on batteries.** *Battery* plugs a 2×18650 holder into the board's BAT connector. Unplug USB
+  and run the charge down: BAT goes through a diode and a 5 V regulator, so the 5 V rail sags first
+  (the ultrasonic sensor stops working), then the ESP32 browns out.
 - Undo and redo, rotate (R), delete (Del), and the camera views (1 = 3D, 2 = top). Work is saved in
   the browser automatically, and *⋯ → Save project* writes a `.obo.json` file to hand in.
 
@@ -36,6 +39,7 @@ npm run build      # static site in dist/
 | Board geometry | `src/board/layout.ts` | Hole, header, OLED and DevKit positions from `OBO_PLAY_v4.1.kicad_pcb`, used for clicking and snapping. |
 | Sockets and parts | `src/circuit/sockets.ts`, `src/circuit/parts.ts` | Every breadboard hole, rail and header pin is a socket on a *bus* (a column strip, a rail, or a board net such as `GPIO23`). Parts are legs on the 0.1" grid plus internal buses. This is the same model as Fritzing's `.fzp`. |
 | Solver | `src/circuit/solve.ts` | Nets are found with union-find, then a small modified-nodal-analysis DC solver runs. It handles GPIO drivers, pull-ups, resistors, LEDs (piecewise-linear diodes), buttons, the pot, the LDR, PIR, HC-SR04 and servo PWM. It takes well under a millisecond and re-solves on every change. |
+| Power | `src/circuit/power.ts` | The board's power path from the PCB: BAT → SS34 diode → AMS1117-5.0 → 5 V rail → the DevKit's AMS1117-3.3. Gives the solver its rail voltages from USB or the 2×18650 pack's charge. |
 | MicroPython | `src/sim/worker.ts`, `src/sim/python/*` | The official MicroPython WebAssembly port runs in a Web Worker, using the `settrace` build so the running line can be shown. `machine` (Pin, PWM, ADC, SoftI2C/I2C, `time_pulse_us`) talks to the page through a `SharedArrayBuffer`, and `time.sleep` blocks with `Atomics.wait`. The OLED is emulated at the SSD1306 command level, so both the standard `ssd1306` driver and the SDK's own `boot.py` driver work unchanged. |
 | 3D | `src/scene/*` | three.js through React Three Fiber, with every model built from primitives (no model downloads). The scene renders only when something changes (`frameloop="demand"`). Simulation output is read inside `useFrame` rather than through React state, and LED glow uses additive sprites instead of post-processing. |
 | UI | `src/ui/*`, `src/styles.css` | The editor is CodeMirror 6. Colours come from the RoboticGen brand hub (navy `#022F49`, cyan `#219CBC`). Easing curves and springs come from the Opus Motion Library (`src/motion.ts`). |

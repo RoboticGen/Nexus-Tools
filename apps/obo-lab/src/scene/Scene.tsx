@@ -4,6 +4,7 @@ import {Suspense, useEffect, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {useStore, type CameraView} from '../store';
 import {prefersReducedMotion} from '../motion';
+import {BatteryPack} from './Battery';
 import {Board} from './Board';
 import {Interaction} from './Interaction';
 import {ix} from './ix';
@@ -81,7 +82,7 @@ function CameraRig() {
 
 export function Scene() {
   const [dpr, setDpr] = useState(Math.min(2, window.devicePixelRatio));
-  const shadowKey = useStore((s) => s.parts.length + s.wires.length);
+  const shadowKey = useStore((s) => `${s.parts.length}:${s.wires.length}:${!!s.battery}`);
   return (
     <Canvas
       frameloop="demand"
@@ -111,6 +112,7 @@ export function Scene() {
         </Suspense>
         <Parts />
         <Wires />
+        <BatteryPack />
         <Interaction />
       </group>
       <mesh position-y={-0.05} rotation-x={-Math.PI / 2} receiveShadow>

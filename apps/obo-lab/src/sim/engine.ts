@@ -4,6 +4,7 @@
 // asks for a frame with invalidate(). That keeps a blinking LED from touching the React tree.
 
 import {invalidate} from '@react-three/fiber';
+import {boardRails, packVolts} from '../circuit/power';
 import {solve, type PinState, type SolveResult} from '../circuit/solve';
 import {actions, useStore} from '../store';
 import {CTRL, makeShared, type FromWorker, type PinUpdate} from './protocol';
@@ -50,15 +51,16 @@ export function resolve() {
 let lastWarnKey = '';
 function runSolve() {
   solveQueued = false;
-  const {parts, wires, pressed} = useStore.getState();
-  const r = solve({parts, wires, pins, pressed});
+  const {parts, wires, pressed, battery} = useStore.getState();
+  const rails = boardRails(battery);
+  const r = solve({parts, wires, pins, pressed, rails});
   out.result = r;
   out.leds = r.leds;
   out.rgb = r.rgb;
   out.onboardLed = r.onboardLed;
   out.servos = r.servos;
   out.buzzers = r.buzzers;
-  out.powered = !r.shorted;
+  out.powered = rails.on && !r.shorted;
   out.version++;
   shared.view.volts.set(r.pinVolts);
   shared.view.echo.set(r.echoUs);
@@ -74,8 +76,22 @@ function runSolve() {
 }
 
 useStore.subscribe((s, p) => {
-  if (s.parts !== p.parts || s.wires !== p.wires || s.pressed !== p.pressed) resolve();
+  if (s.battery !== p.battery && (s.run === 'running' || s.run === 'booting') && !boardRails(s.battery).on) {
+    stop(true);
+    noPower('■ The ESP32 browned out and stopped.');
+  }
+  if (s.parts !== p.parts || s.wires !== p.wires || s.pressed !== p.pressed || s.battery !== p.battery) resolve();
 });
+
+function noPower(line: string) {
+  const b = useStore.getState().battery;
+  const tip = b
+    ? `The battery is flat (${packVolts(b).toFixed(1)} V). BAT needs about 6.6 V to make 5 V: charge it or plug USB back in.`
+    : 'The board has no power. Plug in USB or a charged battery.';
+  actions.print('err', line);
+  actions.print('sys', `Obo’s tip: ${tip}`);
+  useStore.setState({tip: {text: tip, mood: 'oops'}});
+}
 
 // ---------------------------------------------------------------------------------- worker messages
 
@@ -158,6 +174,10 @@ export function run() {
     return;
   }
   stop(true);
+  if (!boardRails(st.battery).on) {
+    noPower('■ The ESP32 has no power, so the program can’t start.');
+    return;
+  }
   ensureAudio();
   useStore.setState({run: 'booting', errorLine: null, currentLine: null, console: [], tip: null});
   actions.print('sys', `▶ Running ${st.projectName}…`);

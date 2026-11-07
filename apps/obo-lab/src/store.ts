@@ -1,9 +1,10 @@
 import {create} from 'zustand';
 import {legSockets, PARTS, type Part, type PartProps, type PartType} from './circuit/parts';
+import type {Battery} from './circuit/power';
 import type {Warning, Wire} from './circuit/solve';
 import {EXAMPLES} from './examples';
 
-export type Selection = {kind: 'part' | 'wire'; id: string} | null;
+export type Selection = {kind: 'part' | 'wire' | 'battery'; id: string} | null;
 export type RunState = 'idle' | 'booting' | 'running' | 'done' | 'error';
 export type ConsoleLine = {kind: 'out' | 'err' | 'sys'; text: string};
 export type CameraView = 'angle' | 'top' | 'front' | 'code';
@@ -11,6 +12,8 @@ export type CameraView = 'angle' | 'top' | 'front' | 'code';
 type Circuit = {parts: Part[]; wires: Wire[]};
 
 export type State = Circuit & {
+  /** 2×18650 pack plugged into the BAT connector */
+  battery: Battery | null;
   code: string;
   projectName: string;
   selection: Selection;
@@ -52,11 +55,18 @@ function load(): Partial<State> {
   return {parts: ex.parts, wires: ex.wires, code: ex.code, projectName: ex.title};
 }
 
+/** saved files and storage are untrusted: keep only a well-formed pack */
+function asBattery(b: unknown): Battery | null {
+  const v = b as Partial<Battery> | null;
+  return v && typeof v.charge === 'number' ? {charge: Math.min(1, Math.max(0, v.charge)), usb: v.usb !== false} : null;
+}
+
 const initial = load();
 
 export const useStore = create<State>(() => ({
   parts: initial.parts ?? [],
   wires: initial.wires ?? [],
+  battery: asBattery(initial.battery),
   code: initial.code ?? '',
   projectName: initial.projectName ?? 'My project',
   selection: null,
@@ -84,12 +94,12 @@ const set = useStore.setState;
 // autosave (debounced)
 let saveTimer = 0;
 useStore.subscribe((s, prev) => {
-  if (s.parts === prev.parts && s.wires === prev.wires && s.code === prev.code && s.projectName === prev.projectName) return;
+  if (s.parts === prev.parts && s.wires === prev.wires && s.battery === prev.battery && s.code === prev.code && s.projectName === prev.projectName) return;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     try {
-      const {parts, wires, code, projectName} = get();
-      localStorage.setItem(SAVE_KEY, JSON.stringify({parts, wires, code, projectName}));
+      const {parts, wires, battery, code, projectName} = get();
+      localStorage.setItem(SAVE_KEY, JSON.stringify({parts, wires, battery, code, projectName}));
     } catch {
       /* storage full or blocked: keep working without saving */
     }
@@ -177,7 +187,8 @@ export const actions = {
   },
   remove(sel: Selection) {
     if (!sel) return;
-    if (sel.kind === 'part') commit({parts: get().parts.filter((p) => p.id !== sel.id)});
+    if (sel.kind === 'battery') set({battery: null});
+    else if (sel.kind === 'part') commit({parts: get().parts.filter((p) => p.id !== sel.id)});
     else commit({wires: get().wires.filter((w) => w.id !== sel.id)});
     set({selection: null});
   },
@@ -189,11 +200,19 @@ export const actions = {
     const ex = EXAMPLES.find((e) => e.id === id);
     if (!ex) return;
     commit({parts: ex.parts, wires: ex.wires});
-    set({code: ex.code, projectName: ex.title, selection: null, errorLine: null, console: []});
+    set({battery: null, code: ex.code, projectName: ex.title, selection: null, errorLine: null, console: []});
   },
-  loadProject(data: {parts: Part[]; wires: Wire[]; code: string; projectName?: string}) {
+  loadProject(data: {parts: Part[]; wires: Wire[]; battery?: unknown; code: string; projectName?: string}) {
     commit({parts: data.parts, wires: data.wires});
-    set({code: data.code, projectName: data.projectName ?? 'Imported project', selection: null, errorLine: null});
+    set({battery: asBattery(data.battery), code: data.code, projectName: data.projectName ?? 'Imported project', selection: null, errorLine: null});
+  },
+  plugBattery() {
+    if (!get().battery) set({battery: {charge: 1, usb: true}});
+    set({selection: {kind: 'battery', id: 'battery'}, placing: null, wiringFrom: null});
+  },
+  setBattery(b: Partial<Battery>) {
+    const cur = get().battery;
+    if (cur) set({battery: {...cur, ...b}});
   },
   setView(name: CameraView) {
     set({view: {name, nonce: get().view.nonce + 1}});

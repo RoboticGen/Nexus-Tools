@@ -115,3 +115,13 @@ describe('examples', async () => {
     });
   }
 });
+
+describe('battery rails', () => {
+  const sonar = (vcc: string, rails?: {v5: number; v33: number}) =>
+    solve({parts: [part('us1', 'ultrasonic', 'bb:e20')], wires: [wire(vcc, 'bb:a20'), wire('bb:a23', 'h1:GND')], pins: {}, pressed: new Set(), rails}).warnings.find((w) => w.key === 'us-us1')?.text;
+  it('blames the sagging rail, not the wiring, when HC-SR04 is on VIN', () => {
+    expect(sonar('h2:VIN', {v5: 4.3, v33: 3.2})).toMatch(/rail is down to 4\.3 V/);
+    expect(sonar('h2:VIN')).toBeUndefined();
+    expect(sonar('h1:3V3')).toMatch(/not 3V3/);
+  });
+});

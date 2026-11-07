@@ -93,6 +93,17 @@ export const PART_ICONS: Record<PartType, ReactElement> = {
   ),
 };
 
+export const BATTERY_ICON = (
+  <svg {...S}>
+    <path d="M14 6V2.5M20 6V2.5" stroke={leg} strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M14 2.5h-3" stroke="#1c1c1e" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M20 2.5h3" stroke="#e5322b" strokeWidth="1.6" strokeLinecap="round" />
+    <rect x="8" y="6" width="18" height="26" rx="2" fill="#26272b" />
+    <rect x="10.5" y="9" width="5.5" height="20" rx="2.75" fill="#3a8fd6" />
+    <rect x="18" y="9" width="5.5" height="20" rx="2.75" fill="#3a8fd6" />
+  </svg>
+);
+
 const I = {width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true} as const;
 
 export const Icon = {
