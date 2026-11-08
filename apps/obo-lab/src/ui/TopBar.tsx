@@ -1,4 +1,4 @@
-import {type ReactNode, useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {EXAMPLES} from '../examples';
 import {run, setMuted, sound$, stop} from '../sim/engine';
 import {actions, toast, useStore} from '../store';
@@ -7,8 +7,6 @@ import {Icon} from './icons';
 export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCode: () => void}) {
   const state = useStore((s) => s.run);
   const line = useStore((s) => s.currentLine);
-  const canUndo = useStore((s) => s.past.length > 0);
-  const canRedo = useStore((s) => s.future.length > 0);
   const [muted, setMute] = useState(sound$.muted);
   const running = state === 'running' || state === 'booting';
   const toggleSound = () => {
@@ -40,22 +38,9 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
 
       <div className="tools">
         <ExamplesMenu />
-        <div className="seg history" role="group" aria-label="History">
-          <button className="icon-btn" onClick={actions.undo} disabled={!canUndo} title="Undo (⌘/Ctrl + Z)">
-            {Icon.undo}
-          </button>
-          <button className="icon-btn" onClick={actions.redo} disabled={!canRedo} title="Redo (⌘/Ctrl + Shift + Z)">
-            {Icon.redo}
-          </button>
-        </div>
         <button className="icon-btn" onClick={toggleSound} title={muted ? 'Sound off' : 'Sound on'}>
           {muted ? Icon.mute : Icon.sound}
         </button>
-        <FileMenu>
-          <button className="menu-item compact" onClick={toggleSound}>
-            {muted ? Icon.mute : Icon.sound} {muted ? 'Sound is off' : 'Sound is on'}
-          </button>
-        </FileMenu>
         <button className={`icon-btn code-toggle ${codeOpen ? 'on' : ''}`} onClick={onToggleCode} title="Show code">
           {Icon.code}
         </button>
@@ -101,6 +86,7 @@ function ProjectName() {
       >
         {Icon.edit}
       </button>
+      <ProjectMenu />
     </div>
   );
 }
@@ -160,7 +146,7 @@ function ExamplesMenu() {
   );
 }
 
-function FileMenu({children}: {children: ReactNode}) {
+function ProjectMenu() {
   const [open, setOpen] = useState(false);
   const ref = useClickAway(open, () => setOpen(false));
   const file = useRef<HTMLInputElement>(null);
@@ -186,21 +172,23 @@ function FileMenu({children}: {children: ReactNode}) {
     }
   };
   return (
-    <div className="menu" ref={ref}>
-      <button className="icon-btn" onClick={() => setOpen(!open)} aria-expanded={open} title="Project">
-        {Icon.more}
+    <div className="menu project-menu" ref={ref}>
+      <button className="icon-btn project-edit" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Project menu" title="New, open or save">
+        {Icon.chevron}
       </button>
       {open && (
-        <div className="menu-pop file-pop">
-          {/* the top bar hides these tools on phones, so they live here instead */}
-          <div className="phone-only" onClick={() => setOpen(false)}>
-            {children}
-          </div>
+        <div className="menu-pop project-pop">
           <button className="menu-item compact" onClick={save}>
-            Save project to a file
+            {Icon.download} Save to a file
           </button>
-          <button className="menu-item compact" onClick={() => file.current?.click()}>
-            Open a project file…
+          <button
+            className="menu-item compact"
+            onClick={() => {
+              file.current?.click();
+              setOpen(false);
+            }}
+          >
+            {Icon.folder} Open a file…
           </button>
           <button
             className="menu-item compact danger"
@@ -211,11 +199,17 @@ function FileMenu({children}: {children: ReactNode}) {
               setOpen(false);
             }}
           >
-            New empty board
+            {Icon.plus} New empty project
           </button>
-          <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && open_(e.target.files[0])} />
         </div>
       )}
+      {/* outside the popup, so closing the menu doesn't unmount it while the file picker is open */}
+      <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = ''; // lets the same file be opened again
+          if (f) open_(f);
+        }}
+      />
     </div>
   );
 }

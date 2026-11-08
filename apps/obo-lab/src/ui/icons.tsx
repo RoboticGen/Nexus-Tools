@@ -170,11 +170,35 @@ export const Icon = {
       <path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
     </svg>
   ),
-  more: (
+  chevron: (
     <svg {...I}>
-      <circle cx="5" cy="12" r="1" />
-      <circle cx="12" cy="12" r="1" />
-      <circle cx="19" cy="12" r="1" />
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  ),
+  download: (
+    <svg {...I}>
+      <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+    </svg>
+  ),
+  folder: (
+    <svg {...I}>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </svg>
+  ),
+  plus: (
+    <svg {...I}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  ),
+  copy: (
+    <svg {...I}>
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+    </svg>
+  ),
+  check: (
+    <svg {...I}>
+      <path d="m5 12 5 5 9-10" />
     </svg>
   ),
   code: (

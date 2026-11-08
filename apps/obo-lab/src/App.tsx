@@ -3,7 +3,7 @@ import {Scene} from './scene/Scene';
 import {ix} from './scene/ix';
 import {prewarm, run, stop} from './sim/engine';
 import {actions, useStore} from './store';
-import {Console, Inspector, SocketTooltip, Toast, Tray, ViewControls, Warnings} from './ui/Panels';
+import {BoardControls, Console, CopyCode, Inspector, SocketTooltip, Toast, Tray, Warnings} from './ui/Panels';
 import {OboGuide} from './ui/OboGuide';
 import {Splash} from './ui/Splash';
 import {TopBar} from './ui/TopBar';
@@ -86,7 +86,7 @@ export default function App() {
           <Scene />
           <Tray />
           <Warnings />
-          <ViewControls />
+          <BoardControls />
           <div className="dock">
             <Inspector />
           </div>
@@ -99,7 +99,10 @@ export default function App() {
           <div className="resizer" onPointerDown={drag} />
           <div className="code-head">
             <span>main.py</span>
-            <span className="muted">MicroPython · ESP32</span>
+            <span className="code-head-end">
+              <span className="muted">MicroPython · ESP32</span>
+              <CopyCode />
+            </span>
           </div>
           {editorOn && (
             <Suspense fallback={null}>

@@ -4,7 +4,7 @@ import {boardRails, packVolts, type Battery} from '../circuit/power';
 import {LED_COLORS, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatOhms, type LedColor, type PartType} from '../circuit/parts';
 import {SOCKET_BY_ID} from '../circuit/sockets';
 import {out} from '../sim/engine';
-import {actions, useStore} from '../store';
+import {actions, toast, useStore} from '../store';
 import {ix} from '../scene/ix';
 import {BATTERY_ICON, Icon, PART_ICONS} from './icons';
 
@@ -16,6 +16,7 @@ export function Tray() {
   const placing = useStore((s) => s.placing);
   const wireColor = useStore((s) => s.wireColor);
   const battery = useStore((s) => s.battery);
+  const [open, setOpen] = useState(true);
   const pick = (type: PartType) => {
     if (placing?.type === type) {
       useStore.setState({placing: null});
@@ -24,9 +25,21 @@ export function Tray() {
     }
     useStore.setState({placing: {type, props: {}, rot: 0}, selection: null, wiringFrom: null});
   };
+  if (!open)
+    return (
+      <button className="tray-open" onClick={() => setOpen(true)} title="Show parts">
+        {PART_ICONS.led}
+        Parts
+      </button>
+    );
   return (
     <aside className="tray" aria-label="Parts">
-      <div className="tray-title">Parts</div>
+      <div className="tray-head">
+        <span className="tray-title">Parts</span>
+        <button className="icon-btn tray-hide" onClick={() => setOpen(false)} title="Hide parts" aria-label="Hide parts">
+          {Icon.chevron}
+        </button>
+      </div>
       <div className="tray-grid">
         {TRAY_ORDER.map((t, i) => (
           <button
@@ -290,10 +303,19 @@ export function Warnings() {
   );
 }
 
-export function ViewControls() {
+export function BoardControls() {
   const view = useStore((s) => s.view.name);
+  const canUndo = useStore((s) => s.past.length > 0);
+  const canRedo = useStore((s) => s.future.length > 0);
   return (
-    <div className="view-ctl" role="group" aria-label="Camera">
+    <div className="view-ctl" role="toolbar" aria-label="Board">
+      <button className="icon-btn" onClick={actions.undo} disabled={!canUndo} title="Undo (⌘/Ctrl + Z)">
+        {Icon.undo}
+      </button>
+      <button className="icon-btn" onClick={actions.redo} disabled={!canRedo} title="Redo (⌘/Ctrl + Shift + Z)">
+        {Icon.redo}
+      </button>
+      <i className="view-ctl-sep" />
       <button className={`icon-btn ${view === 'angle' ? 'on' : ''}`} onClick={() => actions.setView('angle')} title="3D view (1)">
         {Icon.cube}
       </button>
@@ -301,6 +323,29 @@ export function ViewControls() {
         {Icon.top}
       </button>
     </div>
+  );
+}
+
+export function CopyCode() {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <button
+      className="copy-btn"
+      onClick={() =>
+        navigator.clipboard.writeText(useStore.getState().code).then(
+          () => setCopied(true),
+          () => toast('Couldn’t copy. Select the code and press ⌘/Ctrl + C.'),
+        )
+      }
+    >
+      {copied ? Icon.check : Icon.copy}
+      {copied ? 'Copied' : 'Copy'}
+    </button>
   );
 }
 

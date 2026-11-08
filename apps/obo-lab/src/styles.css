@@ -99,6 +99,7 @@ input:focus-visible {
   flex-shrink: 0;
 }
 .project-name-wrap {
+  position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -111,7 +112,7 @@ input:focus-visible {
 .project-name-wrap:hover {
   background: var(--mist);
 }
-.project-name-wrap:focus-within {
+.project-name-wrap:has(.project-name:focus) {
   border-color: var(--cyan);
   background: #fff;
 }
@@ -146,7 +147,7 @@ input:focus-visible {
 .icon-btn.project-edit:hover {
   color: var(--navy);
 }
-.project-name-wrap:focus-within .project-edit {
+.project-name-wrap:has(.project-name:focus) .project-edit {
   color: var(--cyan);
 }
 
@@ -305,8 +306,19 @@ input:focus-visible {
   max-height: min(70vh, 620px);
   overflow: auto;
 }
-.file-pop {
-  width: 230px;
+.menu.project-menu {
+  position: static;
+}
+.menu-pop.project-pop {
+  left: 0;
+  right: auto;
+  width: 220px;
+  transform-origin: top left;
+}
+.project-pop .menu-item {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
 }
 @keyframes pop {
   from {
@@ -353,15 +365,6 @@ input:focus-visible {
 }
 .menu-item.danger {
   color: var(--danger);
-}
-.phone-only {
-  display: none;
-}
-.phone-only .menu-item {
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  color: var(--navy);
 }
 @keyframes rise {
   from {
@@ -429,6 +432,48 @@ body.resizing .workspace {
   text-transform: uppercase;
   color: var(--slate);
   padding: 2px 4px;
+}
+.tray-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px -2px -2px 0;
+}
+.icon-btn.tray-hide {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--slate);
+}
+.tray-hide svg {
+  transform: rotate(90deg);
+}
+.tray-open {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 14px 0 6px;
+  background: var(--panel);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  animation: slide-in 420ms var(--ease-out) both;
+}
+.tray-open svg {
+  width: 28px;
+  height: 28px;
+}
+.tray-open:hover {
+  background: #fff;
 }
 .tray-grid {
   display: grid;
@@ -654,6 +699,11 @@ input[type='range'] {
   border-radius: 14px;
   box-shadow: var(--shadow);
   animation: slide-in 600ms var(--ease-out) both;
+}
+.view-ctl-sep {
+  height: 1px;
+  margin: 3px 6px;
+  background: var(--hair);
 }
 .warnings {
   position: absolute;
@@ -1044,6 +1094,34 @@ input[type='range'] {
   font-family: var(--font);
   font-size: 12px;
 }
+.code-head-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: #fff;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--navy);
+  transition: border-color 160ms, background 160ms;
+}
+.copy-btn:hover {
+  border-color: var(--cyan);
+  background: var(--mist);
+}
+.copy-btn svg {
+  width: 14px;
+  height: 14px;
+}
 .editor {
   min-height: 0;
   overflow: hidden;
@@ -1188,6 +1266,17 @@ input[type='range'] {
   .swatches {
     display: none;
   }
+  .tray-head {
+    margin: 0;
+  }
+  .tray-hide svg {
+    transform: none;
+  }
+  .tray-open {
+    top: auto;
+    left: 10px;
+    bottom: 10px;
+  }
   .dock {
     left: 10px;
     right: 10px;
@@ -1214,17 +1303,8 @@ input[type='range'] {
   .topbar .tools {
     gap: 2px;
   }
-  .topbar .tools > :not(.code-toggle):not(.menu):not(.history) {
-    display: none;
-  }
   .pill-btn {
     padding: 0 10px;
-  }
-  .phone-only {
-    display: block;
-    margin-bottom: 4px;
-    padding-bottom: 4px;
-    border-bottom: 1px solid var(--hair);
   }
   /* anchor menus to the top bar's right edge so they can't spill off the left of the screen */
   .topbar .menu {
@@ -1254,7 +1334,11 @@ input[type='range'] {
   }
 }
 @media (max-width: 560px) {
-  .brand-wordmark,
+  .brand-wordmark {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
   .pill-label {
     display: none;
   }
