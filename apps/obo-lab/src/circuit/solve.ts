@@ -96,7 +96,7 @@ export function buildNets(parts: Part[], wires: Wire[]) {
 
 // ---------------------------------------------------------------------------------- elements
 
-type El =
+export type El =
   | {k: 'R'; a: string; b: string; r: number}
   | {k: 'V'; a: string; v: number; r: number; tag?: string}
   | {k: 'D'; a: string; b: string; vf: number; rs: number; tag: string};
@@ -131,7 +131,7 @@ function solveLinear(A: Float64Array[], rhs: Float64Array): Float64Array {
 }
 
 /** node voltages for a set of elements; diodes are iterated to a consistent on/off state */
-function analyse(els: El[], node: (k: string) => string) {
+export function analyse(els: El[], node: (k: string) => string) {
   const idx = new Map<string, number>();
   const gnd = node('GND');
   const id = (k: string) => {
@@ -202,6 +202,31 @@ function analyse(els: El[], node: (k: string) => string) {
 
 // ---------------------------------------------------------------------------------- the circuit
 
+/** resistors, pots, LDRs and held buttons: what an ohmmeter sees with the power off */
+export function passiveEls(p: Part, pressed: ReadonlySet<string>): El[] {
+  const L = (name: string) => `${p.id}:${name}`;
+  switch (p.type) {
+    case 'resistor':
+      return [{k: 'R', a: L('1'), b: L('2'), r: p.props.ohms ?? 220}];
+    case 'button':
+      return pressed.has(p.id) ? [{k: 'R', a: L('1'), b: L('2'), r: 0.05}] : [];
+    case 'pot': {
+      const pos = Math.min(1, Math.max(0, p.props.pos ?? 0.5));
+      // turning right (pos -> 1) moves the wiper toward A
+      return [
+        {k: 'R', a: L('A'), b: L('W'), r: Math.max(1, (1 - pos) * 10_000)},
+        {k: 'R', a: L('W'), b: L('B'), r: Math.max(1, pos * 10_000)},
+      ];
+    }
+    case 'ldr': {
+      const light = Math.min(1, Math.max(0, p.props.light ?? 0.5));
+      return [{k: 'R', a: L('1'), b: L('2'), r: 10 ** (5.3 - 3 * light)}];
+    }
+    default:
+      return [];
+  }
+}
+
 export function solve(input: SolveInput): SolveResult {
   const {parts, wires, pins, pressed} = input;
   const {v5, v33} = input.rails ?? {v5: 5, v33: V33};
@@ -243,27 +268,9 @@ export function solve(input: SolveInput): SolveResult {
         els.push({k: 'D', a: L('G'), b: L('K'), vf: 2.1, rs: LED_RS, tag: `${p.id}#1`});
         els.push({k: 'D', a: L('B'), b: L('K'), vf: 2.8, rs: LED_RS, tag: `${p.id}#2`});
         break;
-      case 'resistor':
-        els.push({k: 'R', a: L('1'), b: L('2'), r: p.props.ohms ?? 220});
-        break;
-      case 'button':
-        if (pressed.has(p.id)) els.push({k: 'R', a: L('1'), b: L('2'), r: 0.05});
-        break;
-      case 'pot': {
-        const pos = Math.min(1, Math.max(0, p.props.pos ?? 0.5));
-        // turning right (pos -> 1) moves the wiper toward A
-        els.push({k: 'R', a: L('A'), b: L('W'), r: Math.max(1, (1 - pos) * 10_000)});
-        els.push({k: 'R', a: L('W'), b: L('B'), r: Math.max(1, pos * 10_000)});
-        break;
-      }
       case 'buzzer':
         els.push({k: 'R', a: L('+'), b: L('-'), r: 100});
         break;
-      case 'ldr': {
-        const light = Math.min(1, Math.max(0, p.props.light ?? 0.5));
-        els.push({k: 'R', a: L('1'), b: L('2'), r: 10 ** (5.3 - 3 * light)});
-        break;
-      }
       case 'pir': {
         els.push({k: 'R', a: L('VCC'), b: L('GND'), r: 50_000});
         const el = {k: 'V' as const, a: L('OUT'), v: 0, r: 200};
@@ -279,6 +286,8 @@ export function solve(input: SolveInput): SolveResult {
         els.push({k: 'R', a: L('V+'), b: L('GND'), r: 500});
         els.push({k: 'R', a: L('SIG'), b: L('GND'), r: 100_000});
         break;
+      default:
+        els.push(...passiveEls(p, pressed));
     }
   }
 

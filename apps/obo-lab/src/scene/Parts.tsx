@@ -675,7 +675,8 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
 
   const fp = footprint(part.type, part.rot);
   const down = (e: ThreeEvent<PointerEvent>) => {
-    if (e.button !== 0) return;
+    // with the multimeter out, let the tap fall through to the hole under the leg
+    if (e.button !== 0 || useStore.getState().meter) return;
     e.stopPropagation();
     useStore.setState({selection: {kind: 'part', id: part.id}, wiringFrom: null});
     const pt = e.point;

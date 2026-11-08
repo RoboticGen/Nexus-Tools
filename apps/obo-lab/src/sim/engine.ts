@@ -274,6 +274,20 @@ function sound(buzzers: Record<string, number>) {
   }
 }
 
+/** short square-wave beep, e.g. the multimeter's continuity tone */
+export function beep(freq = 2400, ms = 140) {
+  if (sound$.muted) return;
+  ensureAudio();
+  if (!audio || !master) return;
+  void audio.resume();
+  const osc = audio.createOscillator();
+  osc.type = 'square';
+  osc.frequency.value = freq;
+  osc.connect(master);
+  osc.start();
+  osc.stop(audio.currentTime + ms / 1000);
+}
+
 export function setMuted(m: boolean) {
   sound$.muted = m;
   runSolve();

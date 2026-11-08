@@ -1,5 +1,6 @@
 import {create} from 'zustand';
 import {legSockets, PARTS, type Part, type PartProps, type PartType} from './circuit/parts';
+import type {MeterMode} from './circuit/meter';
 import type {Battery} from './circuit/power';
 import type {Warning, Wire} from './circuit/solve';
 import {EXAMPLES} from './examples';
@@ -19,6 +20,8 @@ export type State = Circuit & {
   selection: Selection;
   placing: {type: PartType; props: PartProps; rot: number} | null;
   wiringFrom: string | null;
+  /** multimeter tool: probe socket ids, and which probe the next tap places */
+  meter: {mode: MeterMode; red: string | null; black: string | null; next: 'red' | 'black'} | null;
   wireColor: string | 'auto';
   hoverSocket: string | null;
   pressed: Set<string>;
@@ -72,6 +75,7 @@ export const useStore = create<State>(() => ({
   selection: null,
   placing: null,
   wiringFrom: null,
+  meter: null,
   wireColor: 'auto',
   hoverSocket: null,
   pressed: new Set(),

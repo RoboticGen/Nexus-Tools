@@ -37,8 +37,8 @@ function useShortcuts() {
         e.preventDefault();
         actions.redo();
       } else if (e.key === 'Escape') {
-        if (st.placing || st.wiringFrom || st.selection) {
-          useStore.setState({placing: null, wiringFrom: null, selection: null});
+        if (st.placing || st.wiringFrom || st.selection || st.meter) {
+          useStore.setState({placing: null, wiringFrom: null, selection: null, meter: null});
           ix.ghost = null;
         } else if (st.run === 'running') stop();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {

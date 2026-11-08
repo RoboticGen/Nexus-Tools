@@ -104,6 +104,19 @@ export const BATTERY_ICON = (
   </svg>
 );
 
+export const METER_ICON = (
+  <svg {...S}>
+    <path d="M12 30c-3 2-7 1-8-2M22 30c3 2 7 1 8-2" stroke="#9aa3ad" strokeWidth="1.4" strokeLinecap="round" />
+    <rect x="8" y="2" width="18" height="28" rx="3" fill="#fdb713" />
+    <rect x="11" y="5" width="12" height="7" rx="1.5" fill="#1f2a1f" />
+    <path d="M13 9.5h3M18 9.5h3" stroke="#7ee2a8" strokeWidth="1.4" strokeLinecap="round" />
+    <circle cx="17" cy="19" r="4" fill="#26272b" />
+    <path d="M17 19l2-2.5" stroke="#fff" strokeWidth="1.2" strokeLinecap="round" />
+    <circle cx="13" cy="27" r="1.4" fill="#e5322b" />
+    <circle cx="21" cy="27" r="1.4" fill="#1c1c1e" />
+  </svg>
+);
+
 const I = {width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true} as const;
 
 export const Icon = {

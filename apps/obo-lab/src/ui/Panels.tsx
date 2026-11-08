@@ -1,12 +1,13 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {GPIO_INFO} from '../board/layout';
+import {BEEP_OHMS, measureOhms, measureVolts, type MeterMode} from '../circuit/meter';
 import {boardRails, packVolts, type Battery} from '../circuit/power';
 import {LED_COLORS, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatOhms, type LedColor, type PartType} from '../circuit/parts';
 import {SOCKET_BY_ID} from '../circuit/sockets';
-import {out} from '../sim/engine';
-import {actions, toast, useStore} from '../store';
+import {beep, out} from '../sim/engine';
+import {actions, toast, useStore, type State} from '../store';
 import {ix} from '../scene/ix';
-import {BATTERY_ICON, Icon, PART_ICONS} from './icons';
+import {BATTERY_ICON, Icon, METER_ICON, PART_ICONS} from './icons';
 
 // ---------------------------------------------------------------------------------- parts tray
 
@@ -23,8 +24,9 @@ export function Tray() {
       ix.ghost = null;
       return;
     }
-    useStore.setState({placing: {type, props: {}, rot: 0}, selection: null, wiringFrom: null});
+    useStore.setState({placing: {type, props: {}, rot: 0}, selection: null, wiringFrom: null, meter: null});
   };
+  const meterOn = useStore((s) => !!s.meter);
   if (!open)
     return (
       <button className="tray-open" onClick={() => setOpen(true)} title="Show parts">
@@ -72,6 +74,22 @@ export function Tray() {
           <span>Battery</span>
         </button>
       </div>
+      <div className="tray-title">Tools</div>
+      <div className="tray-grid">
+        <button
+          className={`tray-item ${meterOn ? 'on' : ''}`}
+          style={{animationDelay: `${155 + TRAY_ORDER.length * 35}ms`}}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            ix.ghost = null;
+            useStore.setState({meter: meterOn ? null : {mode: 'cont', red: null, black: null, next: 'red'}, placing: null, wiringFrom: null, selection: null});
+          }}
+          title="Touch the red and black probes to two holes, pins or legs to test continuity, volts or resistance."
+        >
+          {METER_ICON}
+          <span>Multimeter</span>
+        </button>
+      </div>
       <div className="tray-title">Wire</div>
       <div className="swatches" role="radiogroup" aria-label="Wire colour">
         {WIRE_COLORS.map((c) => (
@@ -101,7 +119,9 @@ export function Inspector() {
   const placing = useStore((s) => s.placing);
   const wiring = useStore((s) => s.wiringFrom);
   const battery = useStore((s) => s.battery);
+  const meter = useStore((s) => s.meter);
 
+  if (meter) return <Meter meter={meter} />;
   if (placing)
     return (
       <div className="hint" key="placing">
@@ -228,6 +248,87 @@ function BatteryInspector({battery}: {battery: Battery}) {
       <div className="insp-actions">
         <button className="icon-btn danger" onClick={() => actions.remove({kind: 'battery', id: 'battery'})} title="Unplug (Del)">
           {Icon.trash}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------- multimeter
+
+const METER_MODES: {id: MeterMode; label: string}[] = [
+  {id: 'cont', label: 'Continuity'},
+  {id: 'volts', label: 'DC volts'},
+  {id: 'ohms', label: 'Ohms'},
+];
+
+function Meter({meter}: {meter: NonNullable<State['meter']>}) {
+  const {mode, red, black, next} = meter;
+  const parts = useStore((s) => s.parts);
+  const wires = useStore((s) => s.wires);
+  const pressed = useStore((s) => s.pressed);
+  const [, setVersion] = useState(0);
+  // volts change with every pin write, which never re-renders React: follow the solver instead
+  useEffect(() => {
+    if (mode !== 'volts') return;
+    let raf = 0;
+    let seen = out.version;
+    const tick = () => {
+      if (out.version !== seen) setVersion((seen = out.version));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [mode]);
+  const both = red && black;
+  const ohms = useMemo(() => (red && black && mode !== 'volts' ? measureOhms(parts, wires, pressed, red, black) : null), [parts, wires, pressed, red, black, mode]);
+  const connected = mode === 'cont' && ohms !== null && ohms < BEEP_OHMS;
+  useEffect(() => {
+    if (connected) beep();
+  }, [connected, red, black]);
+
+  let reading = '—';
+  let note = `Tap a hole, pin or leg for the ${next} probe`;
+  if (both && mode === 'volts') {
+    const v = out.result ? measureVolts(out.result, red, black) : 0;
+    reading = `${(Math.abs(v) < 0.005 ? 0 : v).toFixed(2)} V`;
+    note = 'Red (+) measured against black (COM)';
+  } else if (both && ohms !== null) {
+    reading = mode === 'cont' ? (connected ? 'Connected' : 'OL') : ohms === Infinity ? 'OL' : formatOhms(+ohms.toPrecision(3));
+    note = mode === 'cont' ? (connected ? 'Beep! The probes are joined.' : 'Open: no path between the probes') : 'Measured as if the power were off';
+  }
+  const set = (m: Partial<NonNullable<State['meter']>>) => useStore.setState({meter: {...meter, ...m}});
+  const probe = (which: 'red' | 'black', at: string | null) => (
+    <button className={`chip probe-chip ${next === which ? 'on' : ''}`} onClick={() => set({next: which})} title={`Next tap places the ${which} probe`}>
+      <i className={`probe-dot ${which}`} />
+      {at ? SOCKET_BY_ID.get(at)!.label : which === 'red' ? 'Red' : 'Black'}
+    </button>
+  );
+  return (
+    <div className="inspector meter" key="meter">
+      <div className="insp-icon">{METER_ICON}</div>
+      <div className="meter-main">
+        <div className={`meter-lcd ${connected ? 'ok' : ''}`} aria-live="polite">
+          {reading}
+        </div>
+        <div className="insp-blurb">{note}</div>
+      </div>
+      <div className="meter-ctl">
+        <div className="chips" role="radiogroup" aria-label="Meter mode">
+          {METER_MODES.map((m) => (
+            <button key={m.id} role="radio" aria-checked={mode === m.id} className={`chip ${mode === m.id ? 'on' : ''}`} onClick={() => set({mode: m.id})}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <div className="chips">
+          {probe('red', red)}
+          {probe('black', black)}
+        </div>
+      </div>
+      <div className="insp-actions">
+        <button className="icon-btn" onClick={() => useStore.setState({meter: null})} title="Put the meter away (Esc)" aria-label="Put the meter away">
+          {Icon.close}
         </button>
       </div>
     </div>

@@ -46,7 +46,7 @@ const WireView = memo(function WireView({wire}: {wire: Wire}) {
   });
   const down = (e: ThreeEvent<PointerEvent>) => {
     const st = useStore.getState();
-    if (e.button !== 0 || st.wiringFrom || st.placing) return;
+    if (e.button !== 0 || st.wiringFrom || st.placing || st.meter) return;
     // a cable arching over a free hole must not steal the click meant for that hole
     if (st.hoverSocket && !occupancy(st.parts, st.wires).has(st.hoverSocket)) return;
     e.stopPropagation();

@@ -71,6 +71,11 @@ export function Interaction() {
       return;
     }
     e.stopPropagation();
+    if (st.meter) {
+      const m = st.meter;
+      useStore.setState({meter: {...m, [m.next]: sock.id, next: m.next === 'red' ? 'black' : 'red'}});
+      return;
+    }
     if (!st.wiringFrom) {
       const used = occupancy(st.parts, st.wires);
       if (used.has(sock.id)) {
@@ -143,6 +148,7 @@ export function Interaction() {
       <NetHighlight />
       <WirePreview />
       <Ghost />
+      <Probes />
     </group>
   );
 }
@@ -274,6 +280,42 @@ function Ghost() {
       <group rotation-y={(-placing.rot * Math.PI) / 2}>
         <PartBody type={placing.type} props={placing.props} ghost />
       </group>
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------------- multimeter probes
+
+function Probe({socket, color}: {socket: string | null; color: string}) {
+  if (!socket) return null;
+  const s = SOCKET_BY_ID.get(socket)!;
+  // straight up and narrower than the 2.54 mm pitch, so it never covers the neighbouring holes;
+  // the long tip lifts the handle clear of leg and wire plugs
+  return (
+    <group position={[s.x, s.y, s.z]}>
+      <mesh position-y={4}>
+        <cylinderGeometry args={[0.16, 0.05, 8, 8]} />
+        <meshStandardMaterial color="#d7dbe0" metalness={0.8} roughness={0.3} />
+      </mesh>
+      <mesh position-y={13}>
+        <cylinderGeometry args={[0.95, 0.75, 10, 16]} />
+        <meshStandardMaterial color={color} roughness={0.5} />
+      </mesh>
+      <mesh position-y={8.3}>
+        <cylinderGeometry args={[1.1, 1.1, 0.6, 16]} />
+        <meshStandardMaterial color={color} roughness={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+function Probes() {
+  const meter = useStore((s) => s.meter);
+  if (!meter) return null;
+  return (
+    <group>
+      <Probe socket={meter.red} color="#e5322b" />
+      <Probe socket={meter.black} color="#26272b" />
     </group>
   );
 }
