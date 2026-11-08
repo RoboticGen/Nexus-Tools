@@ -182,6 +182,12 @@ export const Icon = {
       <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />
     </svg>
   ),
+  edit: (
+    <svg {...I}>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+    </svg>
+  ),
   close: (
     <svg {...I}>
       <path d="M18 6 6 18M6 6l12 12" />

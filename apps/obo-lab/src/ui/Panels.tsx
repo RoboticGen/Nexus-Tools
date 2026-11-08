@@ -290,6 +290,20 @@ export function Warnings() {
   );
 }
 
+export function ViewControls() {
+  const view = useStore((s) => s.view.name);
+  return (
+    <div className="view-ctl" role="group" aria-label="Camera">
+      <button className={`icon-btn ${view === 'angle' ? 'on' : ''}`} onClick={() => actions.setView('angle')} title="3D view (1)">
+        {Icon.cube}
+      </button>
+      <button className={`icon-btn ${view === 'top' ? 'on' : ''}`} onClick={() => actions.setView('top')} title="Top view (2)">
+        {Icon.top}
+      </button>
+    </div>
+  );
+}
+
 export function Toast() {
   const toast = useStore((s) => s.toast);
   const [visible, setVisible] = useState(false);

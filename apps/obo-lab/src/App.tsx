@@ -1,15 +1,13 @@
-import {Suspense, lazy, useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Scene} from './scene/Scene';
 import {ix} from './scene/ix';
 import {run, stop} from './sim/engine';
 import {actions, useStore} from './store';
 import {CodePanel} from './ui/CodePanel';
-import {Console, Inspector, SocketTooltip, Toast, Tray, Warnings} from './ui/Panels';
+import {Console, Inspector, SocketTooltip, Toast, Tray, ViewControls, Warnings} from './ui/Panels';
 import {OboGuide} from './ui/OboGuide';
 import {Splash} from './ui/Splash';
 import {TopBar} from './ui/TopBar';
-
-const Celebrate = lazy(() => import('./ui/Celebrate'));
 
 function useShortcuts() {
   useEffect(() => {
@@ -53,11 +51,6 @@ export default function App() {
   useShortcuts();
   const [codeOpen, setCodeOpen] = useState(() => window.innerWidth > 900);
   const [width, setWidth] = useState(440);
-  const celebrate = useStore((s) => s.celebrate);
-  const [party, setParty] = useState(0);
-  useEffect(() => {
-    if (celebrate) setParty(celebrate);
-  }, [celebrate]);
 
   const drag = (e: React.PointerEvent) => {
     const x0 = e.clientX;
@@ -81,6 +74,7 @@ export default function App() {
           <Scene />
           <Tray />
           <Warnings />
+          <ViewControls />
           <div className="dock">
             <Inspector />
           </div>
@@ -88,11 +82,6 @@ export default function App() {
           <Splash />
           <SocketTooltip />
           <Toast />
-          {party > 0 && (
-            <Suspense fallback={null}>
-              <Celebrate key={party} onDone={() => setParty(0)} />
-            </Suspense>
-          )}
         </section>
         <aside className="code" aria-label="Code">
           <div className="resizer" onPointerDown={drag} />

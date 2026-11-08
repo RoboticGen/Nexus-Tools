@@ -21,13 +21,16 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
     <header className="topbar">
       <div className="brand">
         <img className="brand-wordmark" src="/brand/obo-lab-wordmark.webp" alt="OBO Lab" width={163} height={34} />
-        <input
-          className="project-name"
-          value={name}
-          aria-label="Project name"
-          onChange={(e) => useStore.setState({projectName: e.target.value})}
-          spellCheck={false}
-        />
+        <label className="project-name-wrap" title="Rename project">
+          <input
+            className="project-name"
+            value={name}
+            aria-label="Project name"
+            onChange={(e) => useStore.setState({projectName: e.target.value})}
+            spellCheck={false}
+          />
+          <span className="project-edit">{Icon.edit}</span>
+        </label>
       </div>
 
       <div className="run-group">
@@ -55,24 +58,10 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
             {Icon.redo}
           </button>
         </div>
-        <div className="seg" role="group" aria-label="Camera">
-          <button className="icon-btn" onClick={() => actions.setView('angle')} title="3D view (1)">
-            {Icon.cube}
-          </button>
-          <button className="icon-btn" onClick={() => actions.setView('top')} title="Top view (2)">
-            {Icon.top}
-          </button>
-        </div>
         <button className="icon-btn" onClick={toggleSound} title={muted ? 'Sound off' : 'Sound on'}>
           {muted ? Icon.mute : Icon.sound}
         </button>
         <FileMenu>
-          <button className="menu-item compact" onClick={() => actions.setView('angle')}>
-            {Icon.cube} 3D view
-          </button>
-          <button className="menu-item compact" onClick={() => actions.setView('top')}>
-            {Icon.top} Top view
-          </button>
           <button className="menu-item compact" onClick={toggleSound}>
             {muted ? Icon.mute : Icon.sound} {muted ? 'Sound is off' : 'Sound is on'}
           </button>

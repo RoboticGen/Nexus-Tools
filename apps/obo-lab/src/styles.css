@@ -98,11 +98,31 @@ input:focus-visible {
   display: block;
   flex-shrink: 0;
 }
-.project-name {
+.project-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
   margin-left: 10px;
+  cursor: text;
+}
+.project-edit {
+  display: grid;
+  color: var(--slate);
+  transition: color 160ms;
+}
+.project-edit svg {
+  width: 15px;
+  height: 15px;
+}
+.project-name-wrap:hover .project-edit,
+.project-name:focus + .project-edit {
+  color: var(--cyan);
+}
+.project-name {
   min-width: 60px;
   max-width: 240px;
-  flex: 1;
+  field-sizing: content;
   border: 1px solid transparent;
   background: transparent;
   border-radius: 8px;
@@ -228,7 +248,8 @@ input:focus-visible {
   opacity: 0.35;
   cursor: default;
 }
-.icon-btn.on {
+.icon-btn.on,
+.icon-btn.on:hover:not(:disabled) {
   background: var(--navy);
   color: #fff;
 }
@@ -608,11 +629,28 @@ input[type='range'] {
     opacity: 0;
   }
 }
+.view-ctl {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--panel);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  animation: slide-in 600ms var(--ease-out) both;
+}
 .warnings {
   position: absolute;
   top: 14px;
   left: 196px;
-  right: 14px;
+  right: 70px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -737,81 +775,19 @@ input[type='range'] {
   color: #fff;
 }
 
-/* celebration overlay: Obo + library confetti and sparkles */
+/* confetti and sparkles burst from behind the corner Obo; the offsets put the burst origin on him */
 .celebrate {
   position: absolute;
-  left: 50%;
-  bottom: 40px;
+  right: -164px;
+  bottom: -78px;
   width: 420px;
   height: 420px;
-  margin-left: -210px;
   pointer-events: none;
-  z-index: 25;
+  z-index: -1;
 }
 .celebrate-fx {
   position: absolute;
   inset: 0;
-}
-.celebrate-obo {
-  position: absolute;
-  left: 50%;
-  bottom: 30px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  transform: translateX(-50%);
-  animation: obo-enter 3.6s var(--ease-out) both;
-}
-.celebrate .bubble {
-  margin-bottom: 6px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: var(--navy);
-  color: #fff;
-  font-weight: 800;
-  font-size: 18px;
-  box-shadow: 0 10px 26px rgba(2, 47, 73, 0.3);
-  animation: bubble-pop 3.6s var(--ease-back) both;
-}
-@keyframes obo-enter {
-  0% {
-    transform: translate(-50%, 140%) scale(0.7);
-    opacity: 0;
-  }
-  14% {
-    transform: translate(-50%, -12%) scale(1.04);
-    opacity: 1;
-  }
-  22% {
-    transform: translate(-50%, 0) scale(1);
-  }
-  84% {
-    transform: translate(-50%, 0) scale(1);
-    opacity: 1;
-  }
-  100% {
-    transform: translate(-50%, 30%) scale(0.92);
-    opacity: 0;
-  }
-}
-@keyframes bubble-pop {
-  0%,
-  16% {
-    transform: scale(0.3) translateY(20px);
-    opacity: 0;
-  }
-  26% {
-    transform: scale(1) translateY(0);
-    opacity: 1;
-  }
-  84% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.9);
-  }
 }
 
 /* ---------------------------------------------------------------- Obo Junior */
@@ -988,6 +964,34 @@ input[type='range'] {
 .guide-bubble.is-oops {
   border-color: var(--coral);
 }
+.guide-bubble.is-cheer {
+  padding: 8px 18px;
+  border-color: var(--navy);
+  border-radius: 999px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+}
+.guide-obo.is-cheering {
+  transform-origin: 50% 100%;
+  animation: obo-hop 3.6s var(--ease-out) both;
+}
+@keyframes obo-hop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  8% {
+    transform: translateY(-26px) scale(1.12);
+  }
+  16%,
+  90% {
+    transform: translateY(0) scale(1.08);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
 @keyframes bubble-in {
   from {
     opacity: 0;
@@ -1118,7 +1122,7 @@ input[type='range'] {
     grid-template-columns: auto 1fr auto;
     gap: 8px;
   }
-  .project-name {
+  .project-name-wrap {
     display: none;
   }
   .run-group {
@@ -1180,6 +1184,10 @@ input[type='range'] {
   }
   .warnings {
     left: 10px;
+    right: 62px;
+  }
+  .view-ctl {
+    top: 10px;
     right: 10px;
   }
 }
