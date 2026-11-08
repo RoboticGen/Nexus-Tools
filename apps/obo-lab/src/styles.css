@@ -92,29 +92,11 @@ input:focus-visible {
   gap: 10px;
   min-width: 0;
 }
-.brand-logo {
-  height: 38px;
+.brand-wordmark {
+  height: 34px;
   width: auto;
   display: block;
-}
-.brand-text {
-  padding-left: 12px;
-  border-left: 1px solid var(--hair);
-  display: flex;
-  flex-direction: column;
-  line-height: 1.05;
-}
-.brand-name {
-  font-weight: 850;
-  letter-spacing: 0.06em;
-  color: var(--navy);
-  font-size: 14px;
-}
-.brand-sub {
-  font-size: 11px;
-  color: var(--cyan);
-  font-weight: 650;
-  letter-spacing: 0.04em;
+  flex-shrink: 0;
 }
 .project-name {
   margin-left: 10px;
@@ -1127,7 +1109,6 @@ input[type='range'] {
     grid-template-columns: auto 1fr auto;
     gap: 8px;
   }
-  .brand-text,
   .project-name {
     display: none;
   }
@@ -1208,6 +1189,11 @@ input[type='range'] {
     padding: 0 10px;
   }
 }
+@media (max-width: 560px) {
+  .brand-wordmark {
+    display: none;
+  }
+}
 @keyframes sheet-in {
   from {
     transform: translateY(40px);
@@ -1248,12 +1234,9 @@ input[type='range'] {
   height: auto;
   animation: rise 700ms var(--ease-out) 150ms both;
 }
-.splash-title {
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-size: 13px;
-  color: var(--cyan);
+.splash-wordmark {
+  width: 280px;
+  height: auto;
   animation: rise 700ms var(--ease-out) 260ms both;
 }
 .splash-bar {

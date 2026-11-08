@@ -16,11 +16,7 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
   return (
     <header className="topbar">
       <div className="brand">
-        <img className="brand-logo" src="/brand/academy-logo.png" alt="RoboticGen Academy" width={120} height={38} />
-        <div className="brand-text">
-          <span className="brand-name">OBO Lab</span>
-          <span className="brand-sub">Circuits &amp; code</span>
-        </div>
+        <img className="brand-wordmark" src="/brand/obo-lab-wordmark.webp" alt="OBO Lab" width={163} height={34} />
         <input
           className="project-name"
           value={name}
