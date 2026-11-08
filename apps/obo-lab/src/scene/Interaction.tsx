@@ -73,6 +73,10 @@ export function Interaction() {
     e.stopPropagation();
     if (st.meter) {
       const m = st.meter;
+      if (occupancy(st.parts, st.wires).has(sock.id) || sock.id === (m.next === 'red' ? m.black : m.red)) {
+        toast('That hole is already in use. Put the probe in a free hole connected to it.');
+        return;
+      }
       useStore.setState({meter: {...m, [m.next]: sock.id, next: m.next === 'red' ? 'black' : 'red'}});
       return;
     }

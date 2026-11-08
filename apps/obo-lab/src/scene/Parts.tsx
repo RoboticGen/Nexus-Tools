@@ -373,7 +373,7 @@ function Buzzer({id}: {id?: string}) {
         </group>
         <group ref={rings} position-y={9.2} visible={false}>
           {[0, 1, 2].map((i) => (
-            <mesh key={i} rotation-x={-Math.PI / 2}>
+            <mesh key={i} rotation-x={-Math.PI / 2} raycast={() => null}>
               <ringGeometry args={[4, 4.5, 40]} />
               <meshBasicMaterial color="#219cbc" transparent opacity={0} depthWrite={false} />
             </mesh>
@@ -486,7 +486,7 @@ function Ultrasonic({id, props}: {id?: string; props: PartProps}) {
         </mesh>
         <group ref={waves} visible={false}>
           {[0, 1, 2].map((i) => (
-            <mesh key={i} position={[13, 0, 8]}>
+            <mesh key={i} position={[13, 0, 8]} raycast={() => null}>
               <ringGeometry args={[6, 6.6, 40, 1, Math.PI * 0.15, Math.PI * 0.7]} />
               <meshBasicMaterial color="#219cbc" transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
             </mesh>
@@ -675,7 +675,7 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
 
   const fp = footprint(part.type, part.rot);
   const down = (e: ThreeEvent<PointerEvent>) => {
-    // with the multimeter out, let the tap fall through to the hole under the leg
+    // with the multimeter out, the tap is for the hole under the pointer, not the part
     if (e.button !== 0 || useStore.getState().meter) return;
     e.stopPropagation();
     useStore.setState({selection: {kind: 'part', id: part.id}, wiringFrom: null});
@@ -688,6 +688,7 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
       ref={group}
       onPointerDown={down}
       onPointerOver={(e) => {
+        if (useStore.getState().meter) return;
         e.stopPropagation();
         ix.overInteractive = true;
         setHover(true);
@@ -699,7 +700,8 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
         document.body.style.cursor = '';
       }}
     >
-      <mesh ref={halo} position={[fp.c[0], 0.05, fp.c[1]]} rotation-x={-Math.PI / 2} visible={false}>
+      {/* bigger than the part, so it must never take the pointer from the free holes around it */}
+      <mesh ref={halo} position={[fp.c[0], 0.05, fp.c[1]]} rotation-x={-Math.PI / 2} visible={false} raycast={() => null}>
         <planeGeometry args={[fp.w, fp.d]} />
         <meshBasicMaterial color="#219cbc" transparent opacity={0} depthWrite={false} />
       </mesh>

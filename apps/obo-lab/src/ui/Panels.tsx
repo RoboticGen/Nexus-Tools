@@ -84,7 +84,7 @@ export function Tray() {
             ix.ghost = null;
             useStore.setState({meter: meterOn ? null : {mode: 'cont', red: null, black: null, next: 'red'}, placing: null, wiringFrom: null, selection: null});
           }}
-          title="Touch the red and black probes to two holes, pins or legs to test continuity, volts or resistance."
+          title="Put the red and black probes in two free holes or pins to test continuity, volts or resistance."
         >
           {METER_ICON}
           <span>Multimeter</span>
@@ -288,7 +288,7 @@ function Meter({meter}: {meter: NonNullable<State['meter']>}) {
   }, [connected, red, black]);
 
   let reading = '—';
-  let note = `Tap a hole, pin or leg for the ${next} probe`;
+  let note = `Tap a free hole or pin for the ${next} probe`;
   if (both && mode === 'volts') {
     const v = out.result ? measureVolts(out.result, red, black) : 0;
     reading = `${(Math.abs(v) < 0.005 ? 0 : v).toFixed(2)} V`;
