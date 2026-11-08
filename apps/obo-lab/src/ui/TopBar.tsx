@@ -6,7 +6,6 @@ import {Icon} from './icons';
 
 export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCode: () => void}) {
   const state = useStore((s) => s.run);
-  const name = useStore((s) => s.projectName);
   const line = useStore((s) => s.currentLine);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
@@ -21,16 +20,7 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
     <header className="topbar">
       <div className="brand">
         <img className="brand-wordmark" src="/brand/obo-lab-wordmark.webp" alt="OBO Lab" width={163} height={34} />
-        <label className="project-name-wrap" title="Rename project">
-          <input
-            className="project-name"
-            value={name}
-            aria-label="Project name"
-            onChange={(e) => useStore.setState({projectName: e.target.value})}
-            spellCheck={false}
-          />
-          <span className="project-edit">{Icon.edit}</span>
-        </label>
+        <ProjectName />
       </div>
 
       <div className="run-group">
@@ -71,6 +61,47 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
         </button>
       </div>
     </header>
+  );
+}
+
+function ProjectName() {
+  const name = useStore((s) => s.projectName);
+  const input = useRef<HTMLInputElement>(null);
+  const before = useRef(name);
+  const rename = (projectName: string) => useStore.setState({projectName});
+  return (
+    <div className="project-name-wrap">
+      <input
+        ref={input}
+        className="project-name"
+        value={name}
+        size={Math.max(4, name.length)}
+        maxLength={60}
+        aria-label="Project name"
+        spellCheck={false}
+        onFocus={() => (before.current = name)}
+        onChange={(e) => rename(e.target.value)}
+        onBlur={(e) => !e.target.value.trim() && rename(before.current)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') {
+            rename(before.current);
+            e.currentTarget.blur();
+          }
+        }}
+      />
+      <button
+        className="icon-btn project-edit"
+        title="Rename project"
+        aria-label="Rename project"
+        onClick={() => {
+          input.current?.focus();
+          input.current?.select();
+        }}
+      >
+        {Icon.edit}
+      </button>
+    </div>
   );
 }
 
