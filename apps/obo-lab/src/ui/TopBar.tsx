@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {type ReactNode, useEffect, useRef, useState} from 'react';
 import {EXAMPLES} from '../examples';
 import {run, setMuted, sound$, stop} from '../sim/engine';
 import {actions, toast, useStore} from '../store';
@@ -12,6 +12,10 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
   const canRedo = useStore((s) => s.future.length > 0);
   const [muted, setMute] = useState(sound$.muted);
   const running = state === 'running' || state === 'booting';
+  const toggleSound = () => {
+    setMuted(!muted);
+    setMute(!muted);
+  };
 
   return (
     <header className="topbar">
@@ -43,7 +47,7 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
 
       <div className="tools">
         <ExamplesMenu />
-        <div className="seg" role="group" aria-label="History">
+        <div className="seg history" role="group" aria-label="History">
           <button className="icon-btn" onClick={actions.undo} disabled={!canUndo} title="Undo (⌘/Ctrl + Z)">
             {Icon.undo}
           </button>
@@ -59,17 +63,20 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
             {Icon.top}
           </button>
         </div>
-        <button
-          className="icon-btn"
-          onClick={() => {
-            setMuted(!muted);
-            setMute(!muted);
-          }}
-          title={muted ? 'Sound off' : 'Sound on'}
-        >
+        <button className="icon-btn" onClick={toggleSound} title={muted ? 'Sound off' : 'Sound on'}>
           {muted ? Icon.mute : Icon.sound}
         </button>
-        <FileMenu />
+        <FileMenu>
+          <button className="menu-item compact" onClick={() => actions.setView('angle')}>
+            {Icon.cube} 3D view
+          </button>
+          <button className="menu-item compact" onClick={() => actions.setView('top')}>
+            {Icon.top} Top view
+          </button>
+          <button className="menu-item compact" onClick={toggleSound}>
+            {muted ? Icon.mute : Icon.sound} {muted ? 'Sound is off' : 'Sound is on'}
+          </button>
+        </FileMenu>
         <button className={`icon-btn code-toggle ${codeOpen ? 'on' : ''}`} onClick={onToggleCode} title="Show code">
           {Icon.code}
         </button>
@@ -100,9 +107,9 @@ function ExamplesMenu() {
   const groups = ['Basics', 'Projects'] as const;
   return (
     <div className="menu" ref={ref}>
-      <button className="pill-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button className="pill-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Examples">
         {Icon.book}
-        Examples
+        <span className="pill-label">Examples</span>
       </button>
       {open && (
         <div className="menu-pop examples-pop">
@@ -133,7 +140,7 @@ function ExamplesMenu() {
   );
 }
 
-function FileMenu() {
+function FileMenu({children}: {children: ReactNode}) {
   const [open, setOpen] = useState(false);
   const ref = useClickAway(open, () => setOpen(false));
   const file = useRef<HTMLInputElement>(null);
@@ -165,6 +172,10 @@ function FileMenu() {
       </button>
       {open && (
         <div className="menu-pop file-pop">
+          {/* the top bar hides these tools on phones, so they live here instead */}
+          <div className="phone-only" onClick={() => setOpen(false)}>
+            {children}
+          </div>
           <button className="menu-item compact" onClick={save}>
             Save project to a file
           </button>

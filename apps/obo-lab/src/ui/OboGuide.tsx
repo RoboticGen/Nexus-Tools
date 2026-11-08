@@ -6,13 +6,15 @@ import {Obo, type OboMood} from '../brand/Obo';
 import {useStore} from '../store';
 import {Icon} from './icons';
 
+const touch = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
+
 const TIPS = [
-  'Hover over any hole to see everything it’s connected to.',
+  touch ? 'Tap a hole to start a wire, then tap another hole to finish it.' : 'Hover over any hole to see everything it’s connected to.',
   'Every LED needs a resistor. 220 Ω is a good choice.',
   'The long leg of an LED is + and goes towards the pin.',
   'Holes a to e in a column are connected. So are f to j.',
   'The OLED already uses GPIO21 (SDA) and GPIO22 (SCL).',
-  'Press R to turn a part, and Delete to remove it.',
+  touch ? 'Tap a part to turn it or remove it.' : 'Press R to turn a part, and Delete to remove it.',
   'Stuck? Open Examples and press Run to see one that works.',
   'GPIO 34, 35, 36 and 39 can only read, not write.',
 ];

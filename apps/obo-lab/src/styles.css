@@ -324,6 +324,15 @@ input:focus-visible {
 .menu-item.danger {
   color: var(--danger);
 }
+.phone-only {
+  display: none;
+}
+.phone-only .menu-item {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  color: var(--navy);
+}
 @keyframes rise {
   from {
     opacity: 0;
@@ -1182,11 +1191,17 @@ input[type='range'] {
   .topbar .tools {
     gap: 2px;
   }
-  .topbar .tools > :not(.code-toggle):not(.menu) {
+  .topbar .tools > :not(.code-toggle):not(.menu):not(.history) {
     display: none;
   }
   .pill-btn {
     padding: 0 10px;
+  }
+  .phone-only {
+    display: block;
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--hair);
   }
   /* anchor menus to the top bar's right edge so they can't spill off the left of the screen */
   .topbar .menu {
@@ -1216,8 +1231,12 @@ input[type='range'] {
   }
 }
 @media (max-width: 560px) {
-  .brand-wordmark {
+  .brand-wordmark,
+  .pill-label {
     display: none;
+  }
+  .pill-btn {
+    padding: 0 9px;
   }
 }
 @keyframes sheet-in {
