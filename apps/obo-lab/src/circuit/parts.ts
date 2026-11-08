@@ -15,7 +15,9 @@ export type PartType =
   | 'ldr'
   | 'pir'
   | 'ultrasonic'
-  | 'servo';
+  | 'servo'
+  | 'neopixel'
+  | 'dht';
 
 export type Leg = {name: string; dc: number; dr: number; hint: string};
 
@@ -32,7 +34,36 @@ export type PartProps = {
   motion?: boolean;
   /** HC-SR04 target distance in cm */
   cm?: number;
+  /** how many pixels the NeoPixel part has: a single pixel, a stick, a ring or a strip */
+  pixels?: NeopixelSize;
+  /** which DHT the sensor part is */
+  dhtModel?: 'dht11' | 'dht22';
+  /** what the DHT measures */
+  tempC?: number;
+  humidity?: number;
 };
+
+export const NEOPIXEL_SIZES = {1: '1 pixel', 8: 'Stick of 8', 12: 'Ring of 12', 16: 'Ring of 16', 30: 'Strip of 30'} as const;
+export type NeopixelSize = keyof typeof NEOPIXEL_SIZES;
+export const pixelCount = (props: PartProps): number => props.pixels ?? 8;
+
+/** what `count` chained pixels show for the bytes sent down DIN (GRB or GRBW), as r g b 0..1;
+ * pixels past the data stay dark, and data past the last pixel falls off the end */
+export function pixelColors(data: Uint8Array, bpp: number, count: number): Float32Array {
+  const rgb = new Float32Array(count * 3);
+  for (let i = 0; i < count && (i + 1) * bpp <= data.length; i++) {
+    const o = i * bpp;
+    const w = bpp === 4 ? data[o + 3] : 0;
+    rgb[i * 3] = Math.min(255, data[o + 1] + w) / 255;
+    rgb[i * 3 + 1] = Math.min(255, data[o] + w) / 255;
+    rgb[i * 3 + 2] = Math.min(255, data[o + 2] + w) / 255;
+  }
+  return rgb;
+}
+export const DHT_RANGE = {
+  dht11: {t: [0, 50], h: [20, 90], step: 1},
+  dht22: {t: [-40, 80], h: [0, 100], step: 0.1},
+} as const;
 
 export type PartDef = {
   type: PartType;
@@ -168,9 +199,31 @@ export const PARTS: Record<PartType, PartDef> = {
     ],
     defaults: {},
   },
+  neopixel: {
+    type: 'neopixel',
+    name: 'NeoPixel',
+    blurb: 'WS2812 RGB LEDs chained on one data pin. Use neopixel.NeoPixel(Pin(n), count) with the count chosen here.',
+    legs: [
+      {name: 'VCC', dc: 0, dr: 0, hint: 'VCC (5 V)'},
+      {name: 'DIN', dc: 1, dr: 0, hint: 'DIN (data in)'},
+      {name: 'GND', dc: 2, dr: 0, hint: 'GND'},
+    ],
+    defaults: {pixels: 8},
+  },
+  dht: {
+    type: 'dht',
+    name: 'Temp & humidity',
+    blurb: 'A DHT11 or DHT22 sensor. Read it with dht.DHT11(Pin(n)).measure().',
+    legs: [
+      {name: 'VCC', dc: 0, dr: 0, hint: 'VCC (3.3–5 V)'},
+      {name: 'DATA', dc: 1, dr: 0, hint: 'DATA'},
+      {name: 'GND', dc: 2, dr: 0, hint: 'GND'},
+    ],
+    defaults: {dhtModel: 'dht11', tempC: 24, humidity: 55},
+  },
 };
 
-export const TRAY_ORDER: PartType[] = ['led', 'resistor', 'button', 'pot', 'buzzer', 'rgbled', 'ldr', 'pir', 'ultrasonic', 'servo'];
+export const TRAY_ORDER: PartType[] = ['led', 'resistor', 'button', 'pot', 'buzzer', 'rgbled', 'ldr', 'pir', 'ultrasonic', 'servo', 'neopixel', 'dht'];
 
 // ---------------------------------------------------------------------------------- instances
 

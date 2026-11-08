@@ -2,9 +2,9 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {GPIO_INFO} from '../board/layout';
 import {BEEP_OHMS, measureOhms, measureVolts, type MeterMode} from '../circuit/meter';
 import {boardRails, packVolts, type Battery} from '../circuit/power';
-import {LED_COLORS, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatOhms, type LedColor, type PartType} from '../circuit/parts';
+import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatOhms, pixelCount, type LedColor, type NeopixelSize, type PartProps, type PartType} from '../circuit/parts';
 import {SOCKET_BY_ID} from '../circuit/sockets';
-import {beep, out} from '../sim/engine';
+import {beep, out, sendInput} from '../sim/engine';
 import {actions, toast, useStore, type State} from '../store';
 import {ix} from '../scene/ix';
 import {BATTERY_ICON, Icon, METER_ICON, PART_ICONS} from './icons';
@@ -112,6 +112,13 @@ export function Tray() {
 
 // ---------------------------------------------------------------------------------- inspector
 
+/** switch DHT model, pulling the readings into the new model's range */
+function dhtModelProps(props: PartProps, dhtModel: 'dht11' | 'dht22'): PartProps {
+  const r = DHT_RANGE[dhtModel];
+  const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+  return {dhtModel, tempC: clamp(props.tempC ?? 24, r.t), humidity: clamp(props.humidity ?? 55, r.h)};
+}
+
 export function Inspector() {
   const sel = useStore((s) => s.selection);
   const part = useStore((s) => (s.selection?.kind === 'part' ? s.parts.find((p) => p.id === s.selection!.id) : undefined));
@@ -190,6 +197,24 @@ export function Inspector() {
           {RESISTOR_VALUES.map((r) => (
             <button key={r} className={`chip ${p.props.ohms === r ? 'on' : ''}`} onClick={() => actions.setProps(p.id, {ohms: r})}>
               {formatOhms(r)}
+            </button>
+          ))}
+        </div>
+      )}
+      {p.type === 'neopixel' && (
+        <div className="chips">
+          {(Object.entries(NEOPIXEL_SIZES) as [string, string][]).map(([n, label]) => (
+            <button key={n} className={`chip ${pixelCount(p.props) === +n ? 'on' : ''}`} onClick={() => actions.setProps(p.id, {pixels: +n as NeopixelSize})}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {p.type === 'dht' && (
+        <div className="chips">
+          {(['dht11', 'dht22'] as const).map((m) => (
+            <button key={m} className={`chip ${(p.props.dhtModel ?? 'dht11') === m ? 'on' : ''}`} onClick={() => actions.setProps(p.id, dhtModelProps(p.props, m))}>
+              {m.toUpperCase()}
             </button>
           ))}
         </div>
@@ -471,11 +496,21 @@ export function Toast() {
 
 export function Console() {
   const lines = useStore((s) => s.console);
+  const run = useStore((s) => s.run);
+  const waiting = useStore((s) => s.awaitingInput);
   const [open, setOpen] = useState(true);
+  const [draft, setDraft] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const live = run === 'running' || run === 'booting';
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [lines, open]);
+  useEffect(() => {
+    if (!waiting) return;
+    setOpen(true);
+    field.current?.focus({preventScroll: true});
+  }, [waiting]);
   return (
     <section className={`console ${open ? 'open' : ''}`}>
       <button className="console-head" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -491,6 +526,29 @@ export function Console() {
           </div>
         ))}
       </div>
+      {open && (
+        <form
+          className={`console-input ${waiting ? 'is-waiting' : ''}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendInput(draft);
+            setDraft('');
+          }}
+        >
+          <span aria-hidden>›</span>
+          <input
+            ref={field}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            disabled={!live}
+            aria-label="Send a line to your program"
+            placeholder={waiting ? 'Your program is waiting: type and press Enter' : live ? 'Type a line for input()' : 'Run a program to type here'}
+            spellCheck={false}
+            autoComplete="off"
+            enterKeyHint="send"
+          />
+        </form>
+      )}
     </section>
   );
 }

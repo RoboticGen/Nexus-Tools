@@ -8,7 +8,8 @@ declare module '@micropython/micropython-webassembly-pyscript/micropython.mjs' {
   export function loadMicroPython(options: {
     url?: string;
     heapsize?: number;
-    stdout?: (line: string) => void;
-    stderr?: (line: string) => void;
-  }): Promise<MicroPython>;
+  } & (
+    | {linebuffer?: true; stdout?: (line: string) => void; stderr?: (line: string) => void}
+    | {linebuffer: false; stdout?: (bytes: Uint8Array) => void; stderr?: (bytes: Uint8Array) => void}
+  )): Promise<MicroPython>;
 }

@@ -165,6 +165,45 @@ print("Timers running. main.py is done, but the LEDs keep blinking.")
 `,
   },
   {
+    id: 'guess',
+    title: 'Guess the number',
+    group: 'Basics',
+    summary: 'input() reads your guesses from the serial monitor. Win to light the LED.',
+    ...circuit((c) => {
+      c.power();
+      c.led('h1:D2', 3, 'green');
+    }),
+    code: `"""
+Guess the number.
+Type your guesses in the serial monitor and press Enter.
+The green LED lights up when you get it right.
+"""
+import random
+from machine import Pin
+
+led = Pin(2, Pin.OUT)
+secret = random.randint(1, 20)
+tries = 0
+print("I'm thinking of a number from 1 to 20.")
+
+while True:
+    text = input("Your guess: ")
+    if not text.isdigit():
+        print("Please type a whole number.")
+        continue
+    guess = int(text)
+    tries += 1
+    if guess < secret:
+        print("Too low!")
+    elif guess > secret:
+        print("Too high!")
+    else:
+        print("Yes! It was", secret, "and you took", tries, "tries.")
+        led.on()
+        break
+`,
+  },
+  {
     id: 'button',
     title: 'Push button',
     group: 'Basics',
@@ -363,6 +402,82 @@ async def main():
     await count()
 
 asyncio.run(main())
+`,
+  },
+  {
+    id: 'rainbow',
+    title: 'NeoPixel rainbow',
+    group: 'Projects',
+    summary: 'Eight RGB LEDs on one data pin (GPIO4) scroll through the rainbow.',
+    ...circuit((c) => {
+      c.power();
+      c.part('neopixel', 'j18');
+      c.wire('h2:VIN', 'f18', RED);
+      c.wire('h1:D4', 'f19');
+      c.wire('h2:GND', 'f20', BLACK);
+    }),
+    code: `"""
+NeoPixel rainbow: 8 RGB LEDs that all listen on one data pin, GPIO4.
+Set np[i] = (red, green, blue), then np.write() to send the colours.
+"""
+from machine import Pin
+import neopixel
+import time
+
+np = neopixel.NeoPixel(Pin(4), 8)
+
+def wheel(pos):
+    # 0-255 around the colour wheel: red, then green, then blue, then back to red
+    if pos < 85:
+        return (255 - pos * 3, pos * 3, 0)
+    if pos < 170:
+        pos -= 85
+        return (0, 255 - pos * 3, pos * 3)
+    pos -= 170
+    return (pos * 3, 0, 255 - pos * 3)
+
+offset = 0
+while True:
+    for i in range(8):
+        np[i] = wheel((i * 32 + offset) % 256)
+    np.write()
+    offset = (offset + 4) % 256
+    time.sleep_ms(30)
+`,
+  },
+  {
+    id: 'weather',
+    title: 'Weather station',
+    group: 'Projects',
+    summary: 'A DHT11 on GPIO4 measures temperature and humidity for the OLED.',
+    ...circuit((c) => {
+      c.power();
+      c.part('dht', 'j18');
+      c.wire('h1:3V3', 'f18', RED);
+      c.wire('h1:D4', 'f19');
+      c.wire('h2:GND', 'f20', BLACK);
+    }),
+    code: `"""
+Weather station: read the DHT11 every 2 seconds and show it on the OLED.
+Move the sliders above the sensor to change the weather.
+"""
+${OLED_SETUP}
+import dht
+import time
+
+sensor = dht.DHT11(Pin(4))
+
+while True:
+    sensor.measure()
+    t = sensor.temperature()
+    h = sensor.humidity()
+    print("Temperature:", t, "C   Humidity:", h, "%")
+    oled.fill(0)
+    oled.text("Weather", 36, 0)
+    oled.text("Temp: %d C" % t, 0, 24)
+    oled.text("Humidity: %d%%" % h, 0, 40)
+    oled.show()
+    time.sleep(2)
 `,
   },
   {

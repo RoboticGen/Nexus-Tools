@@ -59,6 +59,13 @@ export default function App() {
   useShortcuts();
   const [codeOpen, setCodeOpen] = useState(() => window.innerWidth > 900);
   const [editorOn, setEditorOn] = useState(codeOpen);
+  const waiting = useStore((s) => s.awaitingInput);
+  // input() needs the serial monitor, which lives in the code panel
+  useEffect(() => {
+    if (!waiting) return;
+    setCodeOpen(true);
+    setEditorOn(true);
+  }, [waiting]);
   const [width, setWidth] = useState(440);
 
   const drag = (e: React.PointerEvent) => {

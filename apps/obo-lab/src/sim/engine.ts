@@ -4,10 +4,11 @@
 // asks for a frame with invalidate(). That keeps a blinking LED from touching the React tree.
 
 import {invalidate} from '@react-three/fiber';
+import {pixelColors, pixelCount} from '../circuit/parts';
 import {boardRails, packVolts} from '../circuit/power';
 import {solve, type PinState, type SolveResult} from '../circuit/solve';
 import {actions, useStore} from '../store';
-import {CTRL, makeShared, type FromWorker, type PinUpdate} from './protocol';
+import {CTRL, STDIN_BYTES, makeShared, type FromWorker, type PinUpdate} from './protocol';
 
 export const out = {
   leds: {} as Record<string, number>,
@@ -16,6 +17,9 @@ export const out = {
   servos: {} as Record<string, number | null>,
   buzzers: {} as Record<string, number>,
   oled: {fb: new Uint8Array(1024) as Uint8Array, on: false, invert: false, contrast: 255, version: 0},
+  /** each NeoPixel part's colours, r g b 0..1 per pixel */
+  pixels: {} as Record<string, Float32Array>,
+  pixelsVersion: 0,
   powered: true,
   result: null as SolveResult | null,
   version: 0,
@@ -64,6 +68,8 @@ function runSolve() {
   out.version++;
   shared.view.volts.set(r.pinVolts);
   shared.view.echo.set(r.echoUs);
+  shared.view.dht.set(r.dht);
+  updatePixels(r);
   Atomics.add(shared.view.ctrl, CTRL.WAKE, 1);
   Atomics.notify(shared.view.ctrl, CTRL.WAKE);
   sound(r.buzzers);
@@ -91,6 +97,58 @@ function noPower(line: string) {
   actions.print('err', line);
   actions.print('sys', `Obo’s tip: ${tip}`);
   useStore.setState({tip: {text: tip, mood: 'oops'}});
+}
+
+// ---------------------------------------------------------------------------------- NeoPixels
+
+/** the last frame written to each GPIO, as the strip received it */
+const pixelData = new Map<number, {data: Uint8Array; bpp: number}>();
+
+function updatePixels(r: SolveResult) {
+  const {parts} = useStore.getState();
+  const next: Record<string, Float32Array> = {};
+  for (const p of parts) {
+    if (p.type !== 'neopixel') continue;
+    const count = pixelCount(p.props);
+    next[p.id] = new Float32Array(count * 3);
+    if (!r.pixelsPowered.has(p.id)) continue;
+    const net = r.netOf(`${p.id}:DIN`);
+    for (const [pin, {data, bpp}] of pixelData) {
+      if (r.netOf(`GPIO${pin}`) === net) next[p.id] = pixelColors(data, bpp, count);
+    }
+  }
+  out.pixels = next;
+  out.pixelsVersion++;
+}
+
+// ---------------------------------------------------------------------------------- serial input
+
+const typed: string[] = [];
+const encoder = new TextEncoder();
+
+/** a line typed in the serial monitor; queued like a real serial buffer until input() takes it */
+export function sendInput(line: string) {
+  const s = useStore.getState().run;
+  if (s !== 'running' && s !== 'booting') return;
+  actions.print('out', line + '\n');
+  typed.push(line);
+  feedInput();
+}
+
+function feedInput() {
+  const ctrl = shared.view.ctrl;
+  if (!typed.length || Atomics.load(ctrl, CTRL.INPUT) !== 0) return;
+  const bytes = encoder.encode(typed.shift()!).slice(0, STDIN_BYTES - 1);
+  shared.view.stdin.set(bytes);
+  Atomics.store(ctrl, CTRL.INPUT, bytes.length + 1);
+  Atomics.add(ctrl, CTRL.WAKE, 1);
+  Atomics.notify(ctrl, CTRL.WAKE);
+}
+
+function resetInput() {
+  typed.length = 0;
+  Atomics.store(shared.view.ctrl, CTRL.INPUT, 0);
+  useStore.setState({awaitingInput: false});
 }
 
 // ---------------------------------------------------------------------------------- worker messages
@@ -126,17 +184,30 @@ function onMessage(m: FromWorker) {
         useStore.setState((s) => ({celebrate: s.celebrate + 1}));
       }
       break;
+    case 'neopixel':
+      pixelData.set(m.pin, {data: m.data, bpp: m.bpp});
+      if (out.result) updatePixels(out.result);
+      invalidate();
+      break;
+    case 'input':
+      useStore.setState({awaitingInput: true});
+      feedInput();
+      break;
+    case 'took':
+      useStore.setState({awaitingInput: false});
+      feedInput();
+      break;
     case 'oled':
       out.oled = {fb: m.fb, on: m.on, invert: m.invert, contrast: m.contrast, version: out.oled.version + 1};
       invalidate();
       break;
     case 'done':
-      useStore.setState({run: 'done', currentLine: null});
+      useStore.setState({run: 'done', currentLine: null, awaitingInput: false});
       actions.print('sys', 'Program finished.');
       break;
     case 'error': {
       const tip = friendly(m.kind, m.text);
-      useStore.setState({run: 'error', errorLine: m.line, currentLine: null, tip: {text: tip, mood: 'oops'}});
+      useStore.setState({run: 'error', errorLine: m.line, currentLine: null, awaitingInput: false, tip: {text: tip, mood: 'oops'}});
       actions.print('err', m.text);
       actions.print('sys', `Obo’s tip: ${tip}`);
       break;
@@ -204,6 +275,8 @@ export function stop(silent = false) {
     if (!silent) actions.print('sys', '■ Stopped.');
   }
   cancelAnimationFrame(linePoll);
+  resetInput();
+  pixelData.clear();
   for (const k of Object.keys(pins)) delete pins[+k];
   out.oled = {fb: new Uint8Array(1024), on: false, invert: false, contrast: 255, version: out.oled.version + 1};
   const s = useStore.getState();

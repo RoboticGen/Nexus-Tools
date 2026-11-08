@@ -91,6 +91,22 @@ export const PART_ICONS: Record<PartType, ReactElement> = {
       <path d="M12 10l13-4" stroke="#f5f6f8" strokeWidth="3.2" strokeLinecap="round" />
     </svg>
   ),
+  neopixel: (
+    <svg {...S}>
+      <path d="M13 23v8M17 23v8M21 23v8" stroke={leg} strokeWidth="1.6" strokeLinecap="round" />
+      <rect x="2" y="10" width="30" height="13" rx="2" fill="#1c1d20" />
+      {['#ff3b30', '#ff9f0a', '#ffcc00', '#30d158', '#2f7dff', '#bf5af2'].map((c, i) => (
+        <rect key={c} x={4.2 + i * 4.4} y="14.5" width="3.4" height="3.4" rx=".8" fill={c} />
+      ))}
+    </svg>
+  ),
+  dht: (
+    <svg {...S}>
+      <path d="M13 26v6M17 26v6M21 26v6" stroke={leg} strokeWidth="1.6" strokeLinecap="round" />
+      <rect x="8" y="3" width="18" height="23" rx="2" fill="#2f86d6" />
+      <path d="M11 7h12M11 10.5h12M11 14h12M11 17.5h12M11 21h12" stroke="#1a5c9e" strokeWidth="1.6" />
+    </svg>
+  ),
 };
 
 export const BATTERY_ICON = (

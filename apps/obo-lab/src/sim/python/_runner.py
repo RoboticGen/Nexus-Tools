@@ -28,6 +28,21 @@ def _sleep(s):
     _sleep_ms(s * 1000)
 
 
+def _input(prompt=""):
+    if prompt:
+        print(prompt, end="")
+    while True:
+        line = _hw.readline()
+        if line is not None:
+            return line
+        _sleep_ms(20)  # like the real board, timers and IRQs still run while input() waits
+
+
+import builtins
+
+builtins.input = _input
+
+
 def _sleep_us(us):
     if us >= 1000:
         _sleep_ms(us // 1000)

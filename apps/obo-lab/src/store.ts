@@ -7,7 +7,8 @@ import {EXAMPLES} from './examples';
 
 export type Selection = {kind: 'part' | 'wire' | 'battery'; id: string} | null;
 export type RunState = 'idle' | 'booting' | 'running' | 'done' | 'error';
-export type ConsoleLine = {kind: 'out' | 'err' | 'sys'; text: string};
+/** `open`: the program printed this line without a newline yet, so more text joins it */
+export type ConsoleLine = {kind: 'out' | 'err' | 'sys'; text: string; open?: boolean};
 export type CameraView = 'angle' | 'top' | 'front' | 'code';
 
 type Circuit = {parts: Part[]; wires: Wire[]};
@@ -27,6 +28,8 @@ export type State = Circuit & {
   pressed: Set<string>;
   run: RunState;
   console: ConsoleLine[];
+  /** the running program is blocked in input() */
+  awaitingInput: boolean;
   errorLine: number | null;
   currentLine: number | null;
   warnings: Warning[];
@@ -81,6 +84,7 @@ export const useStore = create<State>(() => ({
   pressed: new Set(),
   run: 'idle',
   console: [],
+  awaitingInput: false,
   errorLine: null,
   currentLine: null,
   warnings: [],
@@ -222,8 +226,16 @@ export const actions = {
     set({view: {name, nonce: get().view.nonce + 1}});
   },
   print(kind: ConsoleLine['kind'], text: string) {
-    const lines = text.replace(/\n$/, '').split('\n').map((t) => ({kind, text: t}));
-    set({console: [...get().console, ...lines].slice(-400)});
+    const parts = text.split('\n');
+    const ends = parts.pop() ?? '';
+    const lines: ConsoleLine[] = parts.map((t) => ({kind, text: t}));
+    if (ends) lines.push({kind, text: ends, open: kind === 'out'});
+    const prev = get().console;
+    const last = prev[prev.length - 1];
+    if (kind === 'out' && last?.open && lines.length) {
+      lines[0] = {...lines[0], text: last.text + lines[0].text};
+      set({console: [...prev.slice(0, -1), ...lines].slice(-400)});
+    } else set({console: [...prev, ...lines].slice(-400)});
   },
 };
 

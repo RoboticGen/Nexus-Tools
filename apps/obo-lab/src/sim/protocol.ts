@@ -13,6 +13,8 @@ export const CTRL = {
   LINE: 2,
   /** 1 = report lines for the editor */
   TRACE: 3,
+  /** bytes + 1 of a typed line waiting in `stdin`; 0 = none */
+  INPUT: 4,
   SIZE: 8,
 } as const;
 
@@ -22,19 +24,25 @@ export type Shared = {
   volts: Float64Array;
   /** echo pulse (µs) an HC-SR04 would return on each GPIO */
   echo: Float64Array;
+  /** one line typed in the serial monitor, UTF-8 */
+  stdin: Uint8Array;
+  /** a DHT on each GPIO: [temperature °C, humidity %] at pin * 2, NaN = none answering */
+  dht: Float64Array;
 };
 
+export const STDIN_BYTES = 1024;
+
 export function makeShared(): {buffers: SharedArrayBuffer[]; view: Shared} {
-  const a = new SharedArrayBuffer(CTRL.SIZE * 4);
-  const b = new SharedArrayBuffer(40 * 8);
-  const c = new SharedArrayBuffer(40 * 8);
-  return {buffers: [a, b, c], view: viewShared([a, b, c])};
+  const buffers = [CTRL.SIZE * 4, 40 * 8, 40 * 8, STDIN_BYTES, 80 * 8].map((n) => new SharedArrayBuffer(n));
+  return {buffers, view: viewShared(buffers)};
 }
 
-export const viewShared = ([a, b, c]: SharedArrayBuffer[]): Shared => ({
+export const viewShared = ([a, b, c, d, e]: SharedArrayBuffer[]): Shared => ({
   ctrl: new Int32Array(a),
   volts: new Float64Array(b),
   echo: new Float64Array(c),
+  stdin: new Uint8Array(d),
+  dht: new Float64Array(e),
 });
 
 export type PinUpdate = {
@@ -53,5 +61,11 @@ export type FromWorker =
   | {t: 'stdout'; text: string}
   | {t: 'pins'; seq: number; updates: PinUpdate[]}
   | {t: 'oled'; fb: Uint8Array; on: boolean; invert: boolean; contrast: number}
+  /** the program is blocked in input() */
+  | {t: 'input'}
+  /** the program took the typed line */
+  | {t: 'took'}
+  /** pixel bytes in the order the strip receives them (GRB or GRBW) */
+  | {t: 'neopixel'; pin: number; data: Uint8Array; bpp: number}
   | {t: 'done'}
   | {t: 'error'; text: string; line: number | null; kind: string};

@@ -40,6 +40,10 @@ export type SolveResult = {
   servos: Record<string, number | null>;
   /** echo pulse length in µs that each GPIO would measure, 0 = no echo */
   echoUs: Float64Array;
+  /** [temperature, humidity] a DHT answers with on each GPIO (pin * 2), NaN = none */
+  dht: Float64Array;
+  /** NeoPixel part ids with enough supply to light */
+  pixelsPowered: Set<string>;
   warnings: Warning[];
   shorted: boolean;
 };
@@ -286,6 +290,14 @@ export function solve(input: SolveInput): SolveResult {
         els.push({k: 'R', a: L('V+'), b: L('GND'), r: 500});
         els.push({k: 'R', a: L('SIG'), b: L('GND'), r: 100_000});
         break;
+      case 'neopixel':
+        els.push({k: 'R', a: L('VCC'), b: L('GND'), r: 1_000});
+        els.push({k: 'R', a: L('DIN'), b: L('GND'), r: 100_000});
+        break;
+      case 'dht':
+        els.push({k: 'R', a: L('VCC'), b: L('GND'), r: 5_000});
+        els.push({k: 'R', a: L('DATA'), b: L('GND'), r: 100_000});
+        break;
       default:
         els.push(...passiveEls(p, pressed));
     }
@@ -387,6 +399,8 @@ export function solve(input: SolveInput): SolveResult {
   const buzzers: Record<string, number> = {};
   const servos: Record<string, number | null> = {};
   const echoUs = new Float64Array(40);
+  const dht = new Float64Array(80).fill(NaN);
+  const pixelsPowered = new Set<string>();
   for (const p of parts) {
     const L = (name: string) => `${p.id}:${name}`;
     if (p.type === 'buzzer') {
@@ -402,6 +416,16 @@ export function solve(input: SolveInput): SolveResult {
         servos[p.id] = pulseMs < 0.3 || pulseMs > 3 ? null : Math.min(180, Math.max(0, ((pulseMs - 0.5) / 2) * 180));
       }
       if (!powered && pwm) warnings.push({key: `servo-${p.id}`, partId: p.id, level: 'info', text: 'The servo has a signal but no power: connect its red wire to VIN and brown to GND.'});
+    } else if (p.type === 'dht') {
+      if (vAt(L('VCC')) - vAt(L('GND')) > 3.0) {
+        for (const g of gpioNear(L('DATA'))) {
+          dht[g * 2] = p.props.tempC ?? 24;
+          dht[g * 2 + 1] = p.props.humidity ?? 55;
+        }
+      }
+    } else if (p.type === 'neopixel') {
+      // WS2812s want 5 V; at 3.3 V they still light, as students find on real boards
+      if (vAt(L('VCC')) - vAt(L('GND')) > 3.0) pixelsPowered.add(p.id);
     } else if (p.type === 'ultrasonic') {
       const vcc = vAt(L('VCC')) - vAt(L('GND'));
       const trig = gpioNear(L('TRIG')).filter((g) => pins[g]?.mode === 'out');
@@ -427,6 +451,8 @@ export function solve(input: SolveInput): SolveResult {
     buzzers,
     servos,
     echoUs,
+    dht,
+    pixelsPowered,
     warnings,
     shorted,
   };

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {legSockets, type Part} from './parts';
+import {legSockets, pixelColors, type Part} from './parts';
 import {SOCKET_BY_ID} from './sockets';
 import {solve, type PinState, type Wire} from './solve';
 
@@ -123,5 +123,38 @@ describe('battery rails', () => {
     expect(sonar('h2:VIN', {v5: 4.3, v33: 3.2})).toMatch(/rail is down to 4\.3 V/);
     expect(sonar('h2:VIN')).toBeUndefined();
     expect(sonar('h1:3V3')).toMatch(/not 3V3/);
+  });
+});
+
+describe('DHT and NeoPixel', () => {
+  // VCC in j18, DATA/DIN in j19, GND in j20; wires land on the same column strips (f..j)
+  const sensor = (type: 'dht' | 'neopixel', vcc: string | null, props: Part['props'] = {}) =>
+    solve({
+      parts: [part('s1', type, 'bb:j18', props)],
+      wires: [...(vcc ? [wire(vcc, 'bb:f18')] : []), wire('h1:D4', 'bb:f19'), wire('h2:GND', 'bb:f20')],
+      pins: {},
+      pressed: new Set(),
+    });
+
+  it('answers on the DATA pin with the sensor slider values once powered', () => {
+    const r = sensor('dht', 'h1:3V3', {tempC: 31, humidity: 62});
+    expect([r.dht[8], r.dht[9]]).toEqual([31, 62]);
+    expect(Number.isNaN(r.dht[10])).toBe(true);
+    expect(Number.isNaN(sensor('dht', null, {tempC: 31}).dht[8])).toBe(true);
+  });
+
+  it('turns GRB bytes into RGB per pixel, for any chain length', () => {
+    const grb = new Uint8Array([16, 255, 1, 0, 0, 9, 7, 7, 7]);
+    expect(Array.from(pixelColors(grb, 3, 1)).map((v) => Math.round(v * 255))).toEqual([255, 16, 1]);
+    // three pixels of data on a 4-pixel ring: the last one stays dark
+    expect(Array.from(pixelColors(grb, 3, 4)).map((v) => Math.round(v * 255))).toEqual([255, 16, 1, 0, 0, 9, 7, 7, 7, 0, 0, 0]);
+    // RGBW adds the white channel to all three
+    expect(Array.from(pixelColors(new Uint8Array([0, 100, 0, 50]), 4, 1)).map((v) => Math.round(v * 255))).toEqual([150, 50, 50]);
+  });
+
+  it('powers a NeoPixel stick from VIN or 3V3 but not from nothing', () => {
+    expect(sensor('neopixel', 'h2:VIN').pixelsPowered.has('s1')).toBe(true);
+    expect(sensor('neopixel', 'h1:3V3').pixelsPowered.has('s1')).toBe(true);
+    expect(sensor('neopixel', null).pixelsPowered.has('s1')).toBe(false);
   });
 });

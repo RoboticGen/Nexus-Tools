@@ -1,17 +1,31 @@
 import {loadMicroPython} from '@micropython/micropython-webassembly-pyscript/micropython.mjs';
 import {describe, expect, it} from 'vitest';
 import asyncioPy from './python/asyncio.py?raw';
+import dhtPy from './python/dht.py?raw';
+import neopixelPy from './python/neopixel.py?raw';
 import machinePy from './python/machine.py?raw';
 import runnerPy from './python/_runner.py?raw';
 
 // tests run from the project root, where Node's loader resolves this path
 const wasm = 'node_modules/@micropython/micropython-webassembly-pyscript/micropython-settrace.wasm';
-const LIB: Record<string, string> = {'machine.py': machinePy, '_runner.py': runnerPy, 'asyncio.py': asyncioPy, 'uasyncio.py': 'from asyncio import *\n'};
+const LIB: Record<string, string> = {
+  'machine.py': machinePy,
+  '_runner.py': runnerPy,
+  'asyncio.py': asyncioPy,
+  'uasyncio.py': 'from asyncio import *\n',
+  'neopixel.py': neopixelPy,
+  'dht.py': dhtPy,
+};
+
+type Board = {typed?: string[]; dht?: Record<number, string>};
 
 /** run main.py through the real runner, with a stand-in board whose sleep really blocks */
-async function run(code: string) {
+async function run(code: string, board: Board = {}) {
   let out = '';
   const writes: [number, number][] = [];
+  const pixels: {pin: number; hex: string; bpp: number}[] = [];
+  const typed = [...(board.typed ?? [])];
+  let asks = 0;
   const nap = new Int32Array(new SharedArrayBuffer(4));
   (globalThis as unknown as {obo: object}).obo = {
     pinMode() {},
@@ -21,6 +35,10 @@ async function run(code: string) {
     line() {},
     tracing: () => true,
     watch() {},
+    // the first ask finds nothing typed yet, like a student who hasn't answered
+    readline: () => (asks++ % 2 === 0 ? null : (typed.shift() ?? null)),
+    neopixel: (pin: number, hex: string, bpp: number) => pixels.push({pin, hex, bpp}),
+    dht: (pin: number) => board.dht?.[pin] ?? '',
   };
   const mp = await loadMicroPython({url: wasm, stdout: (s: string) => (out += s + '\n'), stderr: (s: string) => (out += s + '\n')});
   mp.FS.mkdirTree('/lib');
@@ -32,7 +50,7 @@ async function run(code: string) {
   } catch (e) {
     error = String((e as Error).message).trim().split('\n').pop() ?? '';
   }
-  return {out: out.trim(), writes, error};
+  return {out: out.trim(), writes, pixels, error};
 }
 
 const num = (out: string, key: string) => Number(new RegExp(`${key} (-?\\d+)`).exec(out)?.[1]);
@@ -229,3 +247,50 @@ print("date", d[0], d[1], d[2], d[4], d[5])
     expect(out).toBe('date 2026 1 2 3 4');
   });
 });
+
+describe('serial input, neopixel and dht', () => {
+  it('reads typed lines with input(), showing the prompt first', async () => {
+    const {out} = await run(
+      `
+name = input("Name? ")
+age = int(input("Age? "))
+print("Hi", name, "you will be", age + 1)
+`,
+      {typed: ['Ada', '11']},
+    );
+    expect(out).toBe('Name? Age? Hi Ada you will be 12');
+  });
+
+  it('sends pixels in the strip\'s GRB order and reads them back as RGB', async () => {
+    const {out, pixels} = await run(`
+import neopixel
+from machine import Pin
+np = neopixel.NeoPixel(Pin(4), 3)
+np.fill((0, 0, 9))
+np[0] = (255, 16, 1)
+np.write()
+print(np[0], len(np))
+`);
+    expect(pixels).toEqual([{pin: 4, hex: '10ff01' + '000009'.repeat(2), bpp: 3}]);
+    expect(out).toBe('(255, 16, 1) 3');
+  });
+
+  it('measures a DHT11 and DHT22, and times out with no sensor', async () => {
+    const {out, error} = await run(
+      `
+import dht
+from machine import Pin
+a = dht.DHT11(Pin(4))
+a.measure()
+b = dht.DHT22(Pin(4))
+b.measure()
+print(a.temperature(), a.humidity(), b.temperature(), b.humidity())
+dht.DHT11(Pin(5)).measure()
+`,
+      {dht: {4: '23.6,45.4'}},
+    );
+    expect(out).toBe('23 45 23.6 45.4');
+    expect(error).toMatch(/OSError: .*110/);
+  });
+});
+

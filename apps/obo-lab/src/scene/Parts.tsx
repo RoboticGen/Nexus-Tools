@@ -6,8 +6,8 @@ import {Html} from '@react-three/drei';
 import {useFrame, type ThreeEvent} from '@react-three/fiber';
 import {memo, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
-import {P} from '../board/layout';
-import {LED_COLORS, PARTS, legCentre, type Part, type PartProps, type PartType} from '../circuit/parts';
+import {BOARD, P} from '../board/layout';
+import {DHT_RANGE, LED_COLORS, PARTS, legCentre, legOffset, pixelCount, type Part, type PartProps, type PartType} from '../circuit/parts';
 import {Spring, prefersReducedMotion} from '../motion';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
@@ -582,7 +582,199 @@ function Servo({id}: {id?: string}) {
   );
 }
 
-export function PartBody({type, props, id, ghost}: {type: PartType; props: PartProps; id?: string; ghost?: boolean}) {
+const PIXEL_OFF = '#f4f4f0';
+const PCB = '#1c1d20';
+const STRIP_PITCH = 7;
+// the strip lies on the table just past the board's front edge, centred on the board
+const STRIP_Z = BOARD.d / 2 + 9;
+
+type Place = {x: number; z: number; rot: number};
+
+/** where each pixel sits; the strip's spots are board-aligned, relative to the part's first leg */
+function pixelSpots(n: number, place: Place): [number, number, number][] {
+  if (n === 1) return [[P, 10, 1.4]];
+  if (n === 8) return Array.from({length: 8}, (_, i) => [P + (i - 3.5) * 6.35, 9.5, 1.4]);
+  if (n === 30) return Array.from({length: 30}, (_, i) => [-place.x + (i - 14.5) * STRIP_PITCH, -SOCKET_Y + 1.4, STRIP_Z - place.z]);
+  const r = ringRadius(n);
+  // pixel 0 at the top, then clockwise, as printed on the rings
+  return Array.from({length: n}, (_, i) => {
+    const a = Math.PI / 2 - (i * 2 * Math.PI) / n;
+    return [P + r * Math.cos(a), 11 + r + r * Math.sin(a), 1.4];
+  });
+}
+
+const ringRadius = (n: number) => (n === 12 ? 15.5 : 19);
+
+function PixelBoard({n}: {n: number}) {
+  if (n === 1)
+    return (
+      <mesh position={[P, 10, 0]}>
+        <boxGeometry args={[12, 12, 1.6]} />
+        <meshStandardMaterial color={PCB} roughness={0.55} />
+      </mesh>
+    );
+  if (n === 8)
+    return (
+      <mesh position={[P, 9.5, 0]}>
+        <boxGeometry args={[51, 11, 1.6]} />
+        <meshStandardMaterial color={PCB} roughness={0.55} />
+      </mesh>
+    );
+  const r = ringRadius(n);
+  return (
+    <group>
+      <mesh position={[P, 11 + r, 0]} scale={[1, 1, 0.23]}>
+        <torusGeometry args={[r, 3.6, 8, 64]} />
+        <meshStandardMaterial color={PCB} roughness={0.55} />
+      </mesh>
+      {/* the tab the header pins are soldered to */}
+      <mesh position={[P, 6.5, 0]}>
+        <boxGeometry args={[9, 5, 1.6]} />
+        <meshStandardMaterial color={PCB} roughness={0.55} />
+      </mesh>
+    </group>
+  );
+}
+
+function PixelStrip({place}: {place: Place}) {
+  const len = 30 * STRIP_PITCH;
+  const start = new THREE.Vector3(-place.x - len / 2, -SOCKET_Y + 1, STRIP_Z - place.z);
+  const cable = useMemo(
+    () =>
+      ['#e03131', '#f2f2f2', '#1c1c1e'].map((c, i) => {
+        const [dx, dz] = legOffset(PARTS.neopixel.legs[i], place.rot);
+        const curve = new THREE.CubicBezierCurve3(
+          new THREE.Vector3(dx, 4, dz),
+          new THREE.Vector3(dx, 16, dz),
+          new THREE.Vector3(start.x - 10, 6, start.z - 3 + i * 1.5),
+          new THREE.Vector3(start.x + 1, start.y, start.z - 2 + i * 2),
+        );
+        return {c, geo: new THREE.TubeGeometry(curve, 40, 0.5, 6)};
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [place.x, place.z, place.rot],
+  );
+  useEffect(() => () => cable.forEach(({geo}) => geo.dispose()), [cable]);
+  return (
+    <group>
+      <mesh position={[-place.x, -SOCKET_Y + 0.5, STRIP_Z - place.z]} castShadow>
+        <boxGeometry args={[len + 4, 1, 10]} />
+        <meshStandardMaterial color={PCB} roughness={0.55} />
+      </mesh>
+      {cable.map(({c, geo}) => (
+        <mesh key={c} geometry={geo}>
+          <meshStandardMaterial color={c} roughness={0.55} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+const NO_PLACE: Place = {x: 0, z: 0, rot: 0};
+
+function NeoPixel({id, props, place = NO_PLACE}: {id?: string; props: PartProps; place?: Place}) {
+  const n = pixelCount(props);
+  const flat = n === 30;
+  const spots = useMemo(() => pixelSpots(n, place), [n, place.x, place.z]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mats = useMemo(() => Array.from({length: n}, () => new THREE.MeshStandardMaterial({color: PIXEL_OFF, emissive: '#000000', emissiveIntensity: 1.4, roughness: 0.3})), [n]);
+  const glows = useRef<(THREE.Sprite | null)[]>([]);
+  const seen = useRef(-1);
+  useEffect(() => {
+    seen.current = -1; // a new size needs its colours applied even if nothing new was written
+    return () => mats.forEach((m) => m.dispose());
+  }, [mats]);
+  useFrame(() => {
+    if (!id || seen.current === out.pixelsVersion) return;
+    seen.current = out.pixelsVersion;
+    const rgb = out.pixels[id];
+    mats.forEach((m, i) => {
+      const [r, g, b] = rgb && rgb.length > i * 3 ? [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]] : [0, 0, 0];
+      m.emissive.setRGB(r, g, b);
+      const lum = Math.max(r, g, b);
+      // a lit pixel's white package would otherwise wash its colour out to pastel
+      m.color.set(PIXEL_OFF).multiplyScalar(1 - 0.9 * Math.min(1, lum * 3));
+      const glow = glows.current[i];
+      if (glow) {
+        glow.visible = lum > 0.01;
+        glow.material.color.setRGB(r, g, b).multiplyScalar(1 / Math.max(lum, 0.05));
+        glow.material.opacity = Math.min(1, lum * 1.2);
+        glow.scale.setScalar((flat ? 4 : 5) + lum * (flat ? 6 : 8));
+      }
+    });
+  });
+  const pixels = spots.map((pos, i) => (
+    <group key={`${n}-${i}`} position={pos}>
+      <mesh material={mats[i]}>
+        <boxGeometry args={flat ? [5, 1.2, 5] : [5, 5, 1.2]} />
+      </mesh>
+      {id && <Glow ref={(g) => void (glows.current[i] = g)} position={flat ? [0, 2, 0] : [0, 0, 1.5]} color="#ffffff" size={8} opacity={0} />}
+    </group>
+  ));
+  return (
+    <group>
+      {legsOf('neopixel').map(([x, z], i) => (
+        <Leg key={i} x={x} z={z} top={flat ? 4 : 5} r={0.32} />
+      ))}
+      {flat ? (
+        // undo the part's rotation so the strip and its pixels line up with the board
+        <group rotation-y={(place.rot * Math.PI) / 2}>
+          <PixelStrip place={place} />
+          {pixels}
+        </group>
+      ) : (
+        <>
+          <PixelBoard n={n} />
+          {pixels}
+        </>
+      )}
+    </group>
+  );
+}
+
+function Dht({id, props}: {id?: string; props: PartProps}) {
+  const model = props.dhtModel ?? 'dht11';
+  const range = DHT_RANGE[model];
+  const shell = model === 'dht11' ? '#2f86d6' : '#f2f2ee';
+  const slot = model === 'dht11' ? '#1a5c9e' : '#c9c9c2';
+  const [w, h] = model === 'dht11' ? [12, 15.5] : [15, 20];
+  const t = props.tempC ?? 24;
+  const hum = props.humidity ?? 55;
+  return (
+    <group>
+      {legsOf('dht').map(([x, z], i) => (
+        <Leg key={i} x={x} z={z} top={4} r={0.32} />
+      ))}
+      <group position={[P, 4 + h / 2, 0]}>
+        <mesh>
+          <boxGeometry args={[w, h, 5.5]} />
+          <meshStandardMaterial color={shell} roughness={0.55} />
+        </mesh>
+        {Array.from({length: model === 'dht11' ? 5 : 6}, (_, i) => (
+          <mesh key={i} position={[0, h / 2 - 2.6 - i * 2.4, 2.8]}>
+            <boxGeometry args={[w - 3, 1, 0.3]} />
+            <meshStandardMaterial color={slot} roughness={0.8} />
+          </mesh>
+        ))}
+      </group>
+      {id && (
+        <SensorChip position={[P, 8 + h + 10, 0]} stack>
+          <label>
+            <span aria-hidden>🌡</span>
+            <span className="chip-value">{model === 'dht11' ? Math.round(t) : t.toFixed(1)} °C</span>
+            <input type="range" min={range.t[0]} max={range.t[1]} step={range.step} value={t} aria-label="Temperature (°C)" onChange={(e) => actions.setProps(id, {tempC: +e.target.value}, false)} />
+          </label>
+          <label>
+            <span aria-hidden>💧</span>
+            <span className="chip-value">{model === 'dht11' ? Math.round(hum) : hum.toFixed(1)} %</span>
+            <input type="range" min={range.h[0]} max={range.h[1]} step={range.step} value={hum} aria-label="Humidity (%)" onChange={(e) => actions.setProps(id, {humidity: +e.target.value}, false)} />
+          </label>
+        </SensorChip>
+      )}
+    </group>
+  );
+}
+
+export function PartBody({type, props, id, ghost, place}: {type: PartType; props: PartProps; id?: string; ghost?: boolean; place?: Place}) {
   switch (type) {
     case 'led':
       return <Led id={id} props={props} ghost={ghost} />;
@@ -604,13 +796,17 @@ export function PartBody({type, props, id, ghost}: {type: PartType; props: PartP
       return <Ultrasonic id={id} props={props} />;
     case 'servo':
       return <Servo id={id} />;
+    case 'neopixel':
+      return <NeoPixel id={id} props={props} place={place} />;
+    case 'dht':
+      return <Dht id={id} props={props} />;
   }
 }
 
-function SensorChip({position, children}: {position: [number, number, number]; children: React.ReactNode}) {
+function SensorChip({position, children, stack}: {position: [number, number, number]; children: React.ReactNode; stack?: boolean}) {
   return (
     <Html position={position} center zIndexRange={[20, 0]} className="sensor-chip-wrap">
-      <div className="sensor-chip" onPointerDown={(e) => e.stopPropagation()}>
+      <div className={`sensor-chip ${stack ? 'stack' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
         {children}
       </div>
     </Html>
@@ -629,10 +825,31 @@ function footprint(type: PartType, rot: number) {
   return {w, d, c: legCentre(type, rot)};
 }
 
+/** fade a part's meshes to see the holes behind it; k = 1 restores each material as it was */
+function fadeMeshes(root: THREE.Object3D, k: number) {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const m of ([] as THREE.Material[]).concat(mesh.material)) {
+      const base = (m.userData.fadeBase ??= {opacity: m.opacity, transparent: m.transparent});
+      const transparent = base.transparent || k < 0.999;
+      if (m.transparent !== transparent) {
+        m.transparent = transparent;
+        m.needsUpdate = true;
+      }
+      m.opacity = base.opacity * k;
+    }
+  });
+}
+
 export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
   const group = useRef<THREE.Group>(null);
+  const body = useRef<THREE.Group>(null);
   const halo = useRef<THREE.Mesh>(null);
   const selected = useStore((s) => s.selection?.kind === 'part' && s.selection.id === part.id);
+  // while drawing a wire, placing a part or probing, the pointer is after holes: let it through tall parts
+  const passThrough = useStore((s) => !!(s.wiringFrom || s.placing || s.meter));
+  const fade = useRef(1);
   const springs = useRef({
     x: new Spring(part.x, part.x, 'snappy'),
     z: new Spring(part.z, part.z, 'snappy'),
@@ -658,17 +875,24 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
     } else {
       s.x.target = part.x;
       s.z.target = part.z;
-      s.y.target = hover ? 0.8 : 0;
+      // no hover lift: moving the part under the pointer made it bounce in and out of hover
+      s.y.target = 0;
     }
     g.position.set(s.x.step(dt), SOCKET_Y + s.y.step(dt), s.z.step(dt));
     if (halo.current) {
       const m = halo.current.material as THREE.MeshBasicMaterial;
-      const want = d ? (d.ok ? 0.55 : 0.6) : selected ? 0.45 : 0;
+      const want = d ? (d.ok ? 0.55 : 0.6) : selected ? 0.45 : hover && !passThrough ? 0.25 : 0;
       m.opacity = THREE.MathUtils.damp(m.opacity, want, 18, dt);
       m.color.set(d && !d.ok ? '#ff453a' : '#219cbc');
       halo.current.position.y = -s.y.x + 0.05;
       halo.current.visible = m.opacity > 0.01;
       if (Math.abs(m.opacity - want) > 0.005) state.invalidate();
+    }
+    const fadeTo = passThrough ? 0.35 : 1;
+    if (body.current && Math.abs(fade.current - fadeTo) > 0.002) {
+      fade.current = Math.abs(fade.current - fadeTo) < 0.01 ? fadeTo : THREE.MathUtils.damp(fade.current, fadeTo, 14, dt);
+      fadeMeshes(body.current, fade.current);
+      state.invalidate();
     }
     if (!(s.x.settled && s.y.settled && s.z.settled)) state.invalidate();
   });
@@ -676,7 +900,7 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
   const fp = footprint(part.type, part.rot);
   const down = (e: ThreeEvent<PointerEvent>) => {
     // with the multimeter out, the tap is for the hole under the pointer, not the part
-    if (e.button !== 0 || useStore.getState().meter) return;
+    if (e.button !== 0 || passThrough) return;
     e.stopPropagation();
     useStore.setState({selection: {kind: 'part', id: part.id}, wiringFrom: null});
     const pt = e.point;
@@ -688,13 +912,17 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
       ref={group}
       onPointerDown={down}
       onPointerOver={(e) => {
-        if (useStore.getState().meter) return;
+        if (passThrough) return;
         e.stopPropagation();
         ix.overInteractive = true;
         setHover(true);
         document.body.style.cursor = document.body.style.cursor || 'grab';
       }}
-      onPointerOut={() => {
+      onPointerOut={(e) => {
+        // crossing from one piece of the part to another is not leaving it
+        let o: THREE.Object3D | null = e.intersections[0]?.object ?? null;
+        while (o && o !== group.current) o = o.parent;
+        if (o && !passThrough) return;
         ix.overInteractive = false;
         setHover(false);
         document.body.style.cursor = '';
@@ -705,8 +933,8 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
         <planeGeometry args={[fp.w, fp.d]} />
         <meshBasicMaterial color="#219cbc" transparent opacity={0} depthWrite={false} />
       </mesh>
-      <group rotation-y={(-part.rot * Math.PI) / 2}>
-        <PartBody type={part.type} props={part.props} id={part.id} />
+      <group ref={body} rotation-y={(-part.rot * Math.PI) / 2}>
+        <PartBody type={part.type} props={part.props} id={part.id} place={part} />
       </group>
     </group>
   );

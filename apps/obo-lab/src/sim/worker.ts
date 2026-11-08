@@ -5,6 +5,8 @@
 import {loadMicroPython} from '@micropython/micropython-webassembly-pyscript/micropython.mjs';
 import wasmUrl from '@micropython/micropython-webassembly-pyscript/micropython-settrace.wasm?url';
 import asyncioPy from './python/asyncio.py?raw';
+import dhtPy from './python/dht.py?raw';
+import neopixelPy from './python/neopixel.py?raw';
 import machinePy from './python/machine.py?raw';
 import runnerPy from './python/_runner.py?raw';
 import ssd1306Py from './python/ssd1306.py?raw';
@@ -16,18 +18,20 @@ const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown 
 
 let outBuf = '';
 let outTimer = 0;
+const decoder = new TextDecoder();
 const flushOut = () => {
   if (outBuf) post({t: 'stdout', text: outBuf});
   outBuf = '';
   outTimer = 0;
 };
-const write = (line: string) => {
-  outBuf += line + '\n';
+// unbuffered, so an input() prompt shows before the program waits
+const write = (bytes: Uint8Array) => {
+  outBuf += decoder.decode(bytes, {stream: true});
   if (outBuf.length > 8000) flushOut();
   else if (!outTimer) outTimer = self.setTimeout(flushOut, 40) as unknown as number;
 };
 
-const mpReady = loadMicroPython({url: wasmUrl, stdout: write, stderr: write, heapsize: 8 * 1024 * 1024}).then((mp) => {
+const mpReady = loadMicroPython({url: wasmUrl, stdout: write, stderr: write, linebuffer: false, heapsize: 8 * 1024 * 1024}).then((mp) => {
   post({t: 'ready'});
   return mp;
 });
@@ -47,9 +51,13 @@ function queue(u: PinUpdate) {
   if (now - lastFlush > 16) flushPins();
 }
 
+const pixelsOut = new Map<number, {data: Uint8Array; bpp: number}>();
+
 function flushPins() {
   lastFlush = performance.now();
   flushOled();
+  for (const [pin, {data, bpp}] of pixelsOut) post({t: 'neopixel', pin, data, bpp}, [data.buffer]);
+  pixelsOut.clear();
   if (!pending.size) return;
   seq++;
   post({t: 'pins', seq, updates: [...pending.values()]});
@@ -165,6 +173,7 @@ function flushOled() {
 // ---------------------------------------------------------------------------------- the js.obo API
 
 const FULL_SCALE = [1.0, 1.34, 2.0, 3.3];
+let asked = false;
 
 const obo = {
   pinMode(pin: number, mode: 'in' | 'out' | 'od', pull: string) {
@@ -218,11 +227,39 @@ const obo = {
     flushOut();
     return sleepFor(ms) ? 1 : 0;
   },
+  neopixel(pin: number, hex: string, bpp: number) {
+    const data = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < data.length; i++) data[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    pixelsOut.set(pin, {data, bpp});
+    if (performance.now() - lastFlush > 16) flushPins();
+  },
+  dht(pin: number) {
+    settle();
+    const t = sh.dht[pin * 2];
+    const h = sh.dht[pin * 2 + 1];
+    return Number.isNaN(t) ? '' : `${t},${h}`;
+  },
   i2c(_addr: number, hex: string) {
     oledWrite(hex);
     return 1;
   },
   watch(_pin: number) {},
+  readline(): string | null {
+    const n = Atomics.load(sh.ctrl, CTRL.INPUT);
+    if (!n) {
+      if (!asked) {
+        flushOut();
+        post({t: 'input'});
+        asked = true;
+      }
+      return null;
+    }
+    const text = decoder.decode(sh.stdin.slice(0, n - 1));
+    Atomics.store(sh.ctrl, CTRL.INPUT, 0);
+    asked = false;
+    post({t: 'took'});
+    return text;
+  },
   line(n: number) {
     Atomics.store(sh.ctrl, CTRL.LINE, n);
   },
@@ -245,6 +282,8 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
   mp.FS.writeFile('/lib/ssd1306.py', ssd1306Py);
   mp.FS.writeFile('/lib/_runner.py', runnerPy);
   mp.FS.writeFile('/lib/asyncio.py', asyncioPy);
+  mp.FS.writeFile('/lib/neopixel.py', neopixelPy);
+  mp.FS.writeFile('/lib/dht.py', dhtPy);
   mp.FS.writeFile('/lib/uasyncio.py', 'from asyncio import *\n');
   mp.FS.writeFile('/main.py', msg.code);
   post({t: 'started'});
