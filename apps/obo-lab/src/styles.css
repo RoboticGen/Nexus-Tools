@@ -1188,6 +1188,32 @@ input[type='range'] {
   .pill-btn {
     padding: 0 10px;
   }
+  /* anchor menus to the top bar's right edge so they can't spill off the left of the screen */
+  .topbar .menu {
+    position: static;
+  }
+  .menu-pop {
+    right: 10px;
+    max-width: calc(100vw - 20px);
+  }
+  /* Obo gets his own corner beside the parts strip instead of sitting on top of it */
+  .tray {
+    right: 82px;
+  }
+  .guide {
+    right: 8px;
+    bottom: 10px;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .guide-obo svg {
+    width: 70px;
+    height: auto;
+  }
+  .guide-bubble {
+    margin-bottom: 26px;
+    max-width: calc(100vw - 20px);
+  }
 }
 @media (max-width: 560px) {
   .brand-wordmark {
