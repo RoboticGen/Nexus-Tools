@@ -100,6 +100,16 @@ export const PART_ICONS: Record<PartType, ReactElement> = {
       ))}
     </svg>
   ),
+  ir: (
+    <svg {...S}>
+      <path d="M14 27v5M17 27v5M20 27v5" stroke={leg} strokeWidth="1.6" strokeLinecap="round" />
+      <rect x="9" y="9" width="16" height="18" rx="1.5" fill="#1d5fbf" />
+      <rect x="10.5" y="3" width="5" height="7" rx="2.5" fill="#e9eef5" stroke="#b9c2cc" strokeWidth=".6" />
+      <rect x="18.5" y="3" width="5" height="7" rx="2.5" fill="#26272b" />
+      <rect x="13" y="15" width="6" height="6" rx="1" fill="#3d8bfd" stroke="#fff" strokeWidth=".8" />
+      <circle cx="22" cy="23.5" r="1.3" fill="#30d158" />
+    </svg>
+  ),
   dht: (
     <svg {...S}>
       <path d="M13 26v6M17 26v6M21 26v6" stroke={leg} strokeWidth="1.6" strokeLinecap="round" />

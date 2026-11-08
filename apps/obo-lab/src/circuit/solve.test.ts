@@ -158,3 +158,27 @@ describe('DHT and NeoPixel', () => {
     expect(sensor('neopixel', null).pixelsPowered.has('s1')).toBe(false);
   });
 });
+
+describe('IR obstacle sensor', () => {
+  // OUT in j18, GND in j19, VCC in j20
+  const ir = (near: boolean, vcc: string | null = 'h1:3V3') =>
+    solve({
+      parts: [part('ir1', 'ir', 'bb:j18', {near})],
+      wires: [wire('h1:D4', 'bb:f18'), wire('h2:GND', 'bb:f19'), ...(vcc ? [wire(vcc, 'bb:f20')] : [])],
+      pins: {4: {mode: 'in', pull: null, level: 0, pwm: null}},
+      pressed: new Set(),
+    });
+
+  it('holds OUT high when clear and pulls it low when something is in front', () => {
+    expect(ir(false).pinVolts[4]).toBeGreaterThan(3.0);
+    expect(ir(true).pinVolts[4]).toBeLessThan(0.3);
+    expect(ir(false).irPowered.has('ir1')).toBe(true);
+  });
+
+  it('warns and stays dark without power', () => {
+    const r = ir(true, null);
+    expect(r.irPowered.has('ir1')).toBe(false);
+    expect(r.warnings.some((w) => w.key === 'ir-ir1')).toBe(true);
+  });
+});
+

@@ -44,6 +44,8 @@ export type SolveResult = {
   dht: Float64Array;
   /** NeoPixel part ids with enough supply to light */
   pixelsPowered: Set<string>;
+  /** IR sensor part ids with power, so their indicator LEDs light */
+  irPowered: Set<string>;
   warnings: Warning[];
   shorted: boolean;
 };
@@ -259,6 +261,7 @@ export function solve(input: SolveInput): SolveResult {
   }
 
   const pirOut: {part: Part; el: El & {k: 'V'}}[] = [];
+  const irOut: {part: Part; el: El & {k: 'V'}}[] = [];
   for (const p of parts) {
     const L = (name: string) => `${p.id}:${name}`;
     const connected = legSockets(p);
@@ -290,6 +293,13 @@ export function solve(input: SolveInput): SolveResult {
         els.push({k: 'R', a: L('V+'), b: L('GND'), r: 500});
         els.push({k: 'R', a: L('SIG'), b: L('GND'), r: 100_000});
         break;
+      case 'ir': {
+        els.push({k: 'R', a: L('VCC'), b: L('GND'), r: 3_000});
+        const el = {k: 'V' as const, a: L('OUT'), v: 0, r: 1_000};
+        els.push(el);
+        irOut.push({part: p, el});
+        break;
+      }
       case 'neopixel':
         els.push({k: 'R', a: L('VCC'), b: L('GND'), r: 1_000});
         els.push({k: 'R', a: L('DIN'), b: L('GND'), r: 100_000});
@@ -317,6 +327,25 @@ export function solve(input: SolveInput): SolveResult {
       }
       if (!powered && part.props.motion) {
         warnings.push({key: `pir-${part.id}`, partId: part.id, level: 'info', text: 'The motion sensor needs 5 V: connect VCC to VIN and GND to GND.'});
+      }
+    }
+    if (again) sol = analyse(els, node);
+  }
+  // the IR module's comparator pulls OUT low when it sees something; otherwise its pull-up holds OUT at VCC
+  const irPowered = new Set<string>();
+  if (irOut.length) {
+    let again = false;
+    for (const {part, el} of irOut) {
+      const vcc = vAt(`${part.id}:VCC`);
+      const powered = vcc - vAt(`${part.id}:GND`) > 3.0;
+      if (powered) irPowered.add(part.id);
+      const v = powered && !part.props.near ? vcc : 0;
+      if (Math.abs(el.v - v) > 1e-6) {
+        el.v = v;
+        again = true;
+      }
+      if (!powered && part.props.near) {
+        warnings.push({key: `ir-${part.id}`, partId: part.id, level: 'info', text: 'The IR sensor needs power: connect VCC to 3V3 and GND to GND.'});
       }
     }
     if (again) sol = analyse(els, node);
@@ -453,6 +482,7 @@ export function solve(input: SolveInput): SolveResult {
     echoUs,
     dht,
     pixelsPowered,
+    irPowered,
     warnings,
     shorted,
   };

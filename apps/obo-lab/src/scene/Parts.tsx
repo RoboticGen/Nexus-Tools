@@ -52,6 +52,27 @@ const legsOf = (type: PartType) => PARTS[type].legs.map((l) => [l.dc * P, l.dr *
 
 // ---------------------------------------------------------------------------------- bodies
 
+/** a 5 mm LED package (rim, body, dome and the die inside) standing on its base at `y` */
+function LedShell({material, y = 0}: {material: THREE.Material; y?: number}) {
+  return (
+    <group position-y={y}>
+      <mesh position-y={0.45} material={material}>
+        <cylinderGeometry args={[2.9, 2.9, 0.9, 24]} />
+      </mesh>
+      <mesh position-y={3.05} material={material}>
+        <cylinderGeometry args={[2.5, 2.5, 4.4, 24]} />
+      </mesh>
+      <mesh position-y={5.25} material={material}>
+        <sphereGeometry args={[2.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+      </mesh>
+      <mesh position-y={1.85}>
+        <boxGeometry args={[0.8, 1.2, 0.8]} />
+        <meshStandardMaterial color="#5c5f66" />
+      </mesh>
+    </group>
+  );
+}
+
 function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean}) {
   const color = LED_COLORS[props.color ?? 'red'].hex;
   const mat = useMemo(
@@ -82,19 +103,7 @@ function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean
       <Leg x={0} z={0} top={3.2} />
       <Leg x={P} z={0} top={3.2} bottom={-1.2} />
       <group position={[P / 2, 0, 0]}>
-        <mesh position-y={3.6} material={mat}>
-          <cylinderGeometry args={[2.9, 2.9, 0.9, 24]} />
-        </mesh>
-        <mesh position-y={6.2} material={mat}>
-          <cylinderGeometry args={[2.5, 2.5, 4.4, 24]} />
-        </mesh>
-        <mesh position-y={8.4} material={mat}>
-          <sphereGeometry args={[2.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        </mesh>
-        <mesh position-y={5}>
-          <boxGeometry args={[0.8, 1.2, 0.8]} />
-          <meshStandardMaterial color="#5c5f66" />
-        </mesh>
+        <LedShell material={mat} y={3.15} />
         {!ghost && <Glow ref={glow} position={[0, 7, 0]} color={color} size={10} opacity={0} />}
       </group>
     </group>
@@ -427,6 +436,66 @@ function Pir({id, props}: {id?: string; props: PartProps}) {
         <SensorChip position={[P, 34, 0]}>
           <button className={props.motion ? 'chip-on' : ''} onClick={() => actions.setProps(id, {motion: !props.motion}, false)}>
             {props.motion ? '👋 Moving' : '🫥 Still'}
+          </button>
+        </SensorChip>
+      )}
+    </group>
+  );
+}
+
+const irEmitter = new THREE.MeshStandardMaterial({color: '#dfe8f3', transparent: true, opacity: 0.78, roughness: 0.12});
+const irReceiver = new THREE.MeshStandardMaterial({color: '#202024', transparent: true, opacity: 0.95, roughness: 0.2});
+
+function IrSensor({id, props}: {id?: string; props: PartProps}) {
+  const power = useRef<THREE.MeshStandardMaterial>(null);
+  const seen = useRef<THREE.MeshStandardMaterial>(null);
+  useFrame(() => {
+    if (!id || !power.current || !seen.current) return;
+    const on = out.result?.irPowered.has(id) ?? false;
+    power.current.emissiveIntensity = on ? 2.2 : 0;
+    seen.current.emissiveIntensity = on && props.near ? 2.2 : 0;
+  });
+  return (
+    <group>
+      {legsOf('ir').map(([x, z], i) => (
+        <Leg key={i} x={x} z={z} top={4} r={0.32} />
+      ))}
+      <group position={[P, 19.5, 0]}>
+        <mesh>
+          <boxGeometry args={[14, 31, 1.6]} />
+          <meshStandardMaterial color="#1d5fbf" roughness={0.45} />
+        </mesh>
+        {/* the IR LED (clear) and its receiver (dark) are 5 mm LEDs looking up, away from the header */}
+        {(
+          [
+            [-3.4, irEmitter],
+            [3.4, irReceiver],
+          ] as const
+        ).map(([x, m]) => (
+          <group key={x} position-x={x}>
+            <Leg x={-0.9} z={0} top={17.3} bottom={15.5} r={0.26} />
+            <Leg x={0.9} z={0} top={17.3} bottom={15.5} r={0.26} />
+            <LedShell material={m} y={17.2} />
+          </group>
+        ))}
+        {/* range trimmer */}
+        <mesh position={[0, 3, 2.6]}>
+          <boxGeometry args={[6.5, 6.5, 3.6]} />
+          <meshStandardMaterial color="#3d8bfd" roughness={0.5} />
+        </mesh>
+        <mesh position={[-3.5, -9, 1]}>
+          <boxGeometry args={[1.8, 1, 0.6]} />
+          <meshStandardMaterial ref={power} color="#5a1b18" emissive="#ff3b30" emissiveIntensity={0} />
+        </mesh>
+        <mesh position={[3.5, -9, 1]}>
+          <boxGeometry args={[1.8, 1, 0.6]} />
+          <meshStandardMaterial ref={seen} color="#173d22" emissive="#30d158" emissiveIntensity={0} />
+        </mesh>
+      </group>
+      {id && (
+        <SensorChip position={[P, 53, 0]}>
+          <button className={props.near ? 'chip-on' : ''} onClick={() => actions.setProps(id, {near: !props.near}, false)} title="Put something in front of the sensor">
+            {props.near ? '✋ Object' : '◯ Clear'}
           </button>
         </SensorChip>
       )}
@@ -773,6 +842,8 @@ export function PartBody({type, props, id, ghost, place}: {type: PartType; props
       return <NeoPixel id={id} props={props} place={place} />;
     case 'dht':
       return <Dht id={id} props={props} />;
+    case 'ir':
+      return <IrSensor id={id} props={props} />;
   }
 }
 

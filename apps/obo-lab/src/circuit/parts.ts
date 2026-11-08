@@ -17,7 +17,8 @@ export type PartType =
   | 'ultrasonic'
   | 'servo'
   | 'neopixel'
-  | 'dht';
+  | 'dht'
+  | 'ir';
 
 export type Leg = {name: string; dc: number; dr: number; hint: string};
 
@@ -32,6 +33,8 @@ export type PartProps = {
   light?: number;
   /** PIR sees motion */
   motion?: boolean;
+  /** something is in front of the IR sensor */
+  near?: boolean;
   /** HC-SR04 target distance in cm */
   cm?: number;
   /** how many pixels the NeoPixel part has: a single pixel, a stick, a ring or a strip */
@@ -223,9 +226,21 @@ export const PARTS: Record<PartType, PartDef> = {
     ],
     defaults: {dhtModel: 'dht11', tempC: 24, humidity: 55},
   },
+  ir: {
+    type: 'ir',
+    name: 'IR sensor',
+    blurb: 'FC-51 IR obstacle sensor. OUT goes LOW when something is in front of it. Read it with Pin(n, Pin.IN).',
+    // in the order printed on the module's header
+    legs: [
+      {name: 'OUT', dc: 0, dr: 0, hint: 'OUT (LOW = object)'},
+      {name: 'GND', dc: 1, dr: 0, hint: 'GND'},
+      {name: 'VCC', dc: 2, dr: 0, hint: 'VCC (3.3–5 V)'},
+    ],
+    defaults: {near: false},
+  },
 };
 
-export const TRAY_ORDER: PartType[] = ['led', 'resistor', 'button', 'pot', 'buzzer', 'rgbled', 'ldr', 'pir', 'ultrasonic', 'servo', 'neopixel', 'dht'];
+export const TRAY_ORDER: PartType[] = ['led', 'resistor', 'button', 'pot', 'buzzer', 'rgbled', 'ldr', 'pir', 'ir', 'ultrasonic', 'servo', 'neopixel', 'dht'];
 
 // ---------------------------------------------------------------------------------- instances
 

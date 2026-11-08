@@ -736,6 +736,47 @@ while True:
 `,
   },
   {
+    id: 'counter',
+    title: 'Object counter',
+    group: 'Projects',
+    summary: 'An IR sensor on GPIO4 counts things passing it, like a conveyor belt.',
+    ...circuit((c) => {
+      c.power();
+      c.led('h1:D2', 3, 'yellow');
+      c.part('ir', 'j18');
+      c.wire('h1:D4', 'f18');
+      c.wire('h2:GND', 'f19', BLACK);
+      c.wire('h1:3V3', 'f20', RED);
+    }),
+    code: `"""
+Object counter with an FC-51 IR obstacle sensor on GPIO4.
+Its OUT pin goes LOW when something is in front of it, and HIGH when it's clear.
+Click "Clear" on the sensor to pass an object in front of it, then click again.
+"""
+${OLED_SETUP}
+import time
+
+sensor = Pin(4, Pin.IN)
+led = Pin(2, Pin.OUT)
+count = 0
+was_near = False
+
+while True:
+    near = sensor.value() == 0      # LOW means an object is there
+    led.value(near)
+    if near and not was_near:       # count each object once, as it arrives
+        count += 1
+        print("Object", count)
+    was_near = near
+    oled.fill(0)
+    oled.text("Objects counted", 4, 0)
+    oled.text(str(count), 60, 28)
+    oled.text("OBJECT" if near else "clear", 44, 52)
+    oled.show()
+    time.sleep(0.05)
+`,
+  },
+  {
     id: 'smartbin',
     title: 'Smart bin',
     group: 'Projects',
