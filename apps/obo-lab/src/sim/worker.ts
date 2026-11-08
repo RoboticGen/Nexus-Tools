@@ -4,6 +4,7 @@
 
 import {loadMicroPython} from '@micropython/micropython-webassembly-pyscript/micropython.mjs';
 import wasmUrl from '@micropython/micropython-webassembly-pyscript/micropython-settrace.wasm?url';
+import asyncioPy from './python/asyncio.py?raw';
 import machinePy from './python/machine.py?raw';
 import runnerPy from './python/_runner.py?raw';
 import ssd1306Py from './python/ssd1306.py?raw';
@@ -243,10 +244,12 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
   mp.FS.writeFile('/lib/machine.py', machinePy);
   mp.FS.writeFile('/lib/ssd1306.py', ssd1306Py);
   mp.FS.writeFile('/lib/_runner.py', runnerPy);
+  mp.FS.writeFile('/lib/asyncio.py', asyncioPy);
+  mp.FS.writeFile('/lib/uasyncio.py', 'from asyncio import *\n');
   mp.FS.writeFile('/main.py', msg.code);
   post({t: 'started'});
   try {
-    mp.runPython('import sys\nsys.path.append("/lib")\nimport _runner\n_runner._run()');
+    mp.runPython('import sys\nsys.path.insert(0, "/lib")\nimport _runner\n_runner._run()');
     flushPins();
     flushOut();
     post({t: 'done'});

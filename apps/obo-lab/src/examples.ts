@@ -134,6 +134,37 @@ while True:
 `,
   },
   {
+    id: 'timer',
+    title: 'Timer blink',
+    group: 'Basics',
+    summary: 'Two hardware timers blink two LEDs at different speeds, with no sleep in sight.',
+    ...circuit((c) => {
+      c.power();
+      c.led('h1:D2', 3, 'red');
+      c.led('h1:D15', 10, 'green');
+    }),
+    code: `"""
+Blink two LEDs with machine.Timer.
+Each timer calls its function on its own schedule, so main.py is free to finish.
+"""
+from machine import Pin, Timer
+
+red = Pin(2, Pin.OUT)
+green = Pin(15, Pin.OUT)
+
+def blink_red(timer):
+    red.toggle()
+
+def blink_green(timer):
+    green.toggle()
+
+Timer(0).init(period=500, mode=Timer.PERIODIC, callback=blink_red)
+Timer(1).init(freq=5, mode=Timer.PERIODIC, callback=blink_green)   # 5 times a second
+
+print("Timers running. main.py is done, but the LEDs keep blinking.")
+`,
+  },
+  {
     id: 'button',
     title: 'Push button',
     group: 'Basics',
@@ -292,6 +323,46 @@ while True:
         led.on()
         time.sleep(delay)
         led.off()
+`,
+  },
+  {
+    id: 'asyncio',
+    title: 'Two tasks (asyncio)',
+    group: 'Projects',
+    summary: 'Two LEDs run their own rhythms side by side with asyncio tasks.',
+    ...circuit((c) => {
+      c.power();
+      c.led('h1:D2', 3, 'red');
+      c.led('h1:D15', 10, 'blue');
+    }),
+    code: `"""
+Two jobs at once with asyncio.
+Each task waits with await asyncio.sleep(), which lets the other one run.
+"""
+import asyncio
+from machine import Pin
+
+async def blink(pin, on_ms, off_ms):
+    led = Pin(pin, Pin.OUT)
+    while True:
+        led.on()
+        await asyncio.sleep_ms(on_ms)
+        led.off()
+        await asyncio.sleep_ms(off_ms)
+
+async def count():
+    n = 0
+    while True:
+        print("tick", n)
+        n += 1
+        await asyncio.sleep(1)
+
+async def main():
+    asyncio.create_task(blink(2, 200, 200))     # fast red
+    asyncio.create_task(blink(15, 900, 300))    # slow blue
+    await count()
+
+asyncio.run(main())
 `,
   },
   {
