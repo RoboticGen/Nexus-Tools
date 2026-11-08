@@ -86,6 +86,8 @@ export function Scene() {
   return (
     <Canvas
       frameloop="demand"
+      // R3F debounces resizes by 50 ms by default, so the board only reframed after the code panel finished sliding
+      resize={{debounce: 0}}
       dpr={dpr}
       camera={{fov: 32, near: 2, far: 3000, position: [150, 320, 330]}}
       gl={{antialias: true, powerPreference: 'high-performance', alpha: true}}
