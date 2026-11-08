@@ -7,18 +7,12 @@ import {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import {legCentre, PARTS} from '../circuit/parts';
 import {buildNets} from '../circuit/solve';
-import {SOCKETS, SOCKET_BY_ID, nearestSocket, socketAt} from '../circuit/sockets';
+import {SOCKETS, SOCKET_BY_ID, socketAt} from '../circuit/sockets';
 import {Spring} from '../motion';
 import {actions, autoColor, fits, occupancy, toast, useStore} from '../store';
+import {PLANE_Y, dragTo, snapPart} from './drag';
 import {ix} from './ix';
 import {PartBody} from './Parts';
-
-const PLANE_Y = 10.1;
-
-function snapPart(type: Parameters<typeof legCentre>[0], rot: number, px: number, pz: number, offX: number, offZ: number) {
-  const s = nearestSocket(px + offX, pz + offZ, 4);
-  return s ? {x: s.x, z: s.z, snapped: true} : {x: px + offX, z: pz + offZ, snapped: false};
-}
 
 export function Interaction() {
   const invalidate = useThree((s) => s.invalidate);
@@ -33,22 +27,10 @@ export function Interaction() {
     if (id !== st.hoverSocket) useStore.setState({hoverSocket: id});
     ix.overInteractive = !!sock || !!st.placing || !!st.wiringFrom;
 
-    if (ix.drag) {
-      const d = ix.drag;
-      const part = st.parts.find((p) => p.id === d.id);
-      if (part) {
-        if (Math.hypot(e.clientX - d.startX, e.clientY - d.startZ) > 4) d.moved = true;
-        if (d.moved) {
-          const s = snapPart(part.type, part.rot, x, z, d.offX, d.offZ);
-          d.x = s.x;
-          d.z = s.z;
-          d.ok = s.snapped && fits({...part, x: s.x, z: s.z}, part.id);
-        }
-      }
-    }
+    dragTo(x, z, e.clientX, e.clientY);
     if (st.placing) {
       const [cx, cz] = legCentre(st.placing.type, st.placing.rot);
-      const s = snapPart(st.placing.type, st.placing.rot, x, z, -cx, -cz);
+      const s = snapPart(x, z, -cx, -cz);
       ix.ghost = {...st.placing, x: s.x, z: s.z, ok: s.snapped && fits({type: st.placing.type, x: s.x, z: s.z, rot: st.placing.rot}), visible: true};
     }
     invalidate();
@@ -142,6 +124,8 @@ export function Interaction() {
         onPointerDown={down}
         onPointerLeave={leave}
         onClick={(e) => {
+          // a press that moved was a drag (a part or the camera), not a click on empty board
+          if (e.delta > 4) return;
           const st = useStore.getState();
           if (!st.placing && !st.wiringFrom && !socketAt(e.point.x, e.point.z, 1.35) && st.selection) useStore.setState({selection: null});
         }}

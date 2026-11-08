@@ -3,7 +3,7 @@
 // dragged and press/turn when used.
 
 import {Html} from '@react-three/drei';
-import {useFrame, type ThreeEvent} from '@react-three/fiber';
+import {invalidate, useFrame, type ThreeEvent} from '@react-three/fiber';
 import {memo, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {BOARD, P} from '../board/layout';
@@ -12,6 +12,7 @@ import {Spring, prefersReducedMotion} from '../motion';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
 import {Glow} from './Glow';
+import {dragTo, planePoint} from './drag';
 import {ix} from './ix';
 import {ldrTexture, resistorBands} from './textures';
 
@@ -871,7 +872,8 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
     if (d) {
       s.x.target = d.x;
       s.z.target = d.z;
-      s.y.target = 7;
+      // a press that doesn't move is a click to select: keep the part still until it's really dragged
+      s.y.target = d.moved ? 7 : 0;
     } else {
       s.x.target = part.x;
       s.z.target = part.z;
@@ -881,9 +883,10 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
     g.position.set(s.x.step(dt), SOCKET_Y + s.y.step(dt), s.z.step(dt));
     if (halo.current) {
       const m = halo.current.material as THREE.MeshBasicMaterial;
-      const want = d ? (d.ok ? 0.55 : 0.6) : selected ? 0.45 : hover && !passThrough ? 0.25 : 0;
+      const dragging = d?.moved ? d : null;
+      const want = dragging ? (dragging.ok ? 0.55 : 0.6) : selected ? 0.45 : hover && !passThrough ? 0.25 : 0;
       m.opacity = THREE.MathUtils.damp(m.opacity, want, 18, dt);
-      m.color.set(d && !d.ok ? '#ff453a' : '#219cbc');
+      m.color.set(dragging && !dragging.ok ? '#ff453a' : '#219cbc');
       halo.current.position.y = -s.y.x + 0.05;
       halo.current.visible = m.opacity > 0.01;
       if (Math.abs(m.opacity - want) > 0.005) state.invalidate();
@@ -903,7 +906,8 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
     if (e.button !== 0 || passThrough) return;
     e.stopPropagation();
     useStore.setState({selection: {kind: 'part', id: part.id}, wiringFrom: null});
-    const pt = e.point;
+    // measure the grab on the work plane, the same plane the drag follows, so the part doesn't jump
+    const pt = planePoint(e.ray) ?? e.point;
     ix.drag = {id: part.id, offX: part.x - pt.x, offZ: part.z - pt.z, x: part.x, z: part.z, ok: true, moved: false, startX: e.clientX, startZ: e.clientY};
   };
 
@@ -911,6 +915,14 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
     <group
       ref={group}
       onPointerDown={down}
+      onPointerMove={(e) => {
+        if (ix.drag?.id !== part.id) return;
+        const pt = planePoint(e.ray);
+        if (pt) dragTo(pt.x, pt.z, e.clientX, e.clientY);
+        invalidate();
+      }}
+      // the release is part of selecting this part; left to fall through, the board behind would deselect it
+      onClick={(e) => !passThrough && e.stopPropagation()}
       onPointerOver={(e) => {
         if (passThrough) return;
         e.stopPropagation();
