@@ -234,6 +234,48 @@ while True:
 `,
   },
   {
+    id: 'irq',
+    title: 'Button interrupt',
+    group: 'Basics',
+    summary: 'Pin.irq() runs a function the moment the button is pressed, to toggle an LED.',
+    ...circuit((c) => {
+      c.power();
+      c.part('button', 'e10');
+      c.wire('h1:D4', 'a10');
+      c.wire('a12', c.rail('T-', 12), BLACK);
+      c.led('h1:D2', 16, 'green');
+    }),
+    code: `"""
+Toggle an LED with a button interrupt.
+Instead of checking the button in a loop, Pin.irq() calls a function
+the moment the button is pressed. Click the button on the breadboard.
+"""
+from machine import Pin
+import time
+
+led = Pin(2, Pin.OUT)
+button = Pin(4, Pin.IN, Pin.PULL_UP)
+presses = 0
+last = 0
+
+def pressed(pin):
+    global presses, last
+    now = time.ticks_ms()
+    if time.ticks_diff(now, last) < 200:   # ignore the bounce of a single press
+        return
+    last = now
+    presses += 1
+    led.value(not led.value())
+    print("Press", presses)
+
+button.irq(trigger=Pin.IRQ_FALLING, handler=pressed)
+print("Press the button. The main loop is free to do other work.")
+
+while True:
+    time.sleep(1)
+`,
+  },
+  {
     id: 'pot',
     title: 'Potentiometer',
     group: 'Basics',
@@ -267,6 +309,40 @@ while True:
     oled.fill_rect(0, 50, int(value / 4095 * 128), 10, 1)
     oled.show()
     time.sleep(0.05)
+`,
+  },
+  {
+    id: 'servo',
+    title: 'Servo sweep',
+    group: 'Basics',
+    summary: 'PWM at 50 Hz turns a servo from 0 to 180 degrees and back.',
+    ...circuit((c) => {
+      c.part('servo', 'j23');
+      c.wire('h2:GND', 'f23', BLACK);
+      c.wire('h2:VIN', 'f24', RED);
+      c.wire('h2:D13', 'f25', '#ff9f0a');
+    }),
+    code: `"""
+Sweep a servo from 0 to 180 degrees and back.
+A servo reads the pulse width of a 50 Hz signal:
+0.5 ms points it to 0 degrees and 2.5 ms to 180 degrees.
+"""
+from machine import Pin, PWM
+import time
+
+servo = PWM(Pin(13), freq=50)
+
+def angle(deg):
+    # out of 1023 at 50 Hz, duty 26 is a 0.5 ms pulse and duty 128 is 2.5 ms
+    servo.duty(int(26 + deg / 180 * 102))
+
+while True:
+    for deg in range(0, 181, 10):
+        angle(deg)
+        time.sleep_ms(80)
+    for deg in range(180, -1, -10):
+        angle(deg)
+        time.sleep_ms(80)
 `,
   },
   {
@@ -578,6 +654,85 @@ while True:
     print("light level:", light)
     lamp.value(1 if light < 1500 else 0)
     time.sleep(0.3)
+`,
+  },
+  {
+    id: 'distance',
+    title: 'Distance meter',
+    group: 'Projects',
+    summary: 'The HC-SR04 times an echo to measure distance, shown on the OLED.',
+    ...circuit((c) => {
+      c.part('ultrasonic', 'j8', {cm: 40});
+      c.wire('h2:VIN', 'f8', RED);
+      c.wire('h1:D5', 'f9');
+      c.wire('h1:D18', 'f10', '#34c759');
+      c.wire('h1:GND', 'f11', BLACK);
+    }),
+    code: `"""
+Distance meter: the HC-SR04 sends a ping and times how long its echo takes.
+Sound covers about 1 cm every 29 microseconds, there and back, so cm = time / 58.
+Move the distance slider on the sensor to test it.
+"""
+from machine import Pin, time_pulse_us
+import time
+${OLED_SETUP}
+
+trig = Pin(5, Pin.OUT)
+echo = Pin(18, Pin.IN)
+
+def distance_cm():
+    trig.off()
+    time.sleep_us(2)
+    trig.on()
+    time.sleep_us(10)
+    trig.off()
+    t = time_pulse_us(echo, 1, 30000)
+    return t / 58 if t > 0 else -1
+
+while True:
+    d = distance_cm()
+    print("Distance:", round(d, 1), "cm")
+    oled.fill(0)
+    oled.text("Distance", 32, 0)
+    oled.text("%.1f cm" % d, 32, 24)
+    oled.rect(0, 48, 128, 10, 1)
+    oled.fill_rect(0, 48, int(max(0, min(d, 200)) / 200 * 128), 10, 1)
+    oled.show()
+    time.sleep(0.3)
+`,
+  },
+  {
+    id: 'ohm',
+    title: "Ohm's law lab",
+    group: 'Projects',
+    summary: 'Measure an LED circuit with the multimeter and work out its current.',
+    ...circuit((c) => {
+      c.power();
+      c.led('h1:D2', 3, 'red');
+    }),
+    code: `"""
+Ohm's law lab with the multimeter (Tools at the bottom of the parts tray).
+GPIO2 -> LED (e3, e4) -> 220 ohm resistor (d4 to d8) -> GND.
+
+1. Press Run, so GPIO2 drives the LED with 3.3 V.
+2. DC volts, red probe in c3 and black in c8: the whole circuit, just over 3 V
+   (a little under 3.3 V, because the pin itself drops some voltage).
+3. Red in c3, black in c4: the voltage the LED drops, about 2 V.
+4. Red in c4, black in c8: the voltage across the resistor, about 1.2 V.
+   Steps 3 and 4 add up to step 2.
+5. Current = resistor voltage / 220, e.g. 1.16 V / 220 = 0.0053 A = 5.3 mA.
+   The same current flows through the LED.
+6. Press Stop, switch to ohms and measure c4 to c8: the resistor's 220 ohms.
+"""
+from machine import Pin
+import time
+
+led = Pin(2, Pin.OUT)
+led.on()
+print("GPIO2 is high. Measure the circuit with the multimeter.")
+
+while True:
+    time.sleep(1)
 `,
   },
   {
