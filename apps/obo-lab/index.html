@@ -11,6 +11,8 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
+    <!-- the board model is the biggest download; start it before the 3D code has even loaded -->
+    <link rel="preload" href="/models/obo-play.glb" as="fetch" type="model/gltf-binary" crossorigin />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://obolab.roboticgenacademy.com/" />
     <meta property="og:title" content="OBO Lab" />

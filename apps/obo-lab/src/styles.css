@@ -938,6 +938,8 @@ input[type='range'] {
   gap: 4px;
   z-index: 16;
   pointer-events: none;
+  /* entrance lives here, not on the button, so the cheer swapping the button's animation can't replay it */
+  animation: slide-up 700ms var(--ease-back) 400ms both;
 }
 .guide-obo {
   pointer-events: auto;
@@ -946,7 +948,6 @@ input[type='range'] {
   padding: 0;
   filter: drop-shadow(0 8px 14px rgba(2, 47, 73, 0.22));
   transition: transform 260ms var(--ease-back);
-  animation: slide-up 700ms var(--ease-back) 400ms both;
 }
 .guide-obo:hover {
   transform: scale(1.08) rotate(-3deg);

@@ -34,7 +34,7 @@ function spawn() {
 }
 
 /** keep one booted interpreter waiting so Run starts instantly */
-function prewarm() {
+export function prewarm() {
   if (spare || !canIsolate) return;
   spare = spawn();
 }
@@ -279,5 +279,4 @@ export function setMuted(m: boolean) {
   runSolve();
 }
 
-prewarm();
 resolve();

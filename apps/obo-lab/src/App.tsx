@@ -1,13 +1,21 @@
-import {useEffect, useState} from 'react';
+import {Suspense, lazy, useEffect, useState} from 'react';
 import {Scene} from './scene/Scene';
 import {ix} from './scene/ix';
-import {run, stop} from './sim/engine';
+import {prewarm, run, stop} from './sim/engine';
 import {actions, useStore} from './store';
-import {CodePanel} from './ui/CodePanel';
 import {Console, Inspector, SocketTooltip, Toast, Tray, ViewControls, Warnings} from './ui/Panels';
 import {OboGuide} from './ui/OboGuide';
 import {Splash} from './ui/Splash';
 import {TopBar} from './ui/TopBar';
+
+const loadCodePanel = () => import('./ui/CodePanel');
+const CodePanel = lazy(() => loadCodePanel().then((m) => ({default: m.CodePanel})));
+
+// the MicroPython engine and the editor wait until the board is on screen, so they don't compete with it
+function afterBoardLoads() {
+  prewarm();
+  void loadCodePanel();
+}
 
 function useShortcuts() {
   useEffect(() => {
@@ -50,6 +58,7 @@ function useShortcuts() {
 export default function App() {
   useShortcuts();
   const [codeOpen, setCodeOpen] = useState(() => window.innerWidth > 900);
+  const [editorOn, setEditorOn] = useState(codeOpen);
   const [width, setWidth] = useState(440);
 
   const drag = (e: React.PointerEvent) => {
@@ -68,7 +77,10 @@ export default function App() {
 
   return (
     <div className="app" style={{['--code-w' as string]: `${width}px`}}>
-      <TopBar codeOpen={codeOpen} onToggleCode={() => setCodeOpen(!codeOpen)} />
+      <TopBar codeOpen={codeOpen} onToggleCode={() => {
+          setCodeOpen(!codeOpen);
+          setEditorOn(true);
+        }} />
       <main className={`workspace ${codeOpen ? 'with-code' : ''}`}>
         <section className="stage">
           <Scene />
@@ -79,7 +91,7 @@ export default function App() {
             <Inspector />
           </div>
           <OboGuide />
-          <Splash />
+          <Splash onLoaded={afterBoardLoads} />
           <SocketTooltip />
           <Toast />
         </section>
@@ -89,7 +101,11 @@ export default function App() {
             <span>main.py</span>
             <span className="muted">MicroPython · ESP32</span>
           </div>
-          <CodePanel />
+          {editorOn && (
+            <Suspense fallback={null}>
+              <CodePanel />
+            </Suspense>
+          )}
           <Console />
         </aside>
       </main>

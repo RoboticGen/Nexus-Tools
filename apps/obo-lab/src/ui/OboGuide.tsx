@@ -7,7 +7,8 @@ import {Obo, type OboMood} from '../brand/Obo';
 import {useStore} from '../store';
 import {Icon} from './icons';
 
-const Celebrate = lazy(() => import('./Celebrate'));
+const loadCelebrate = () => import('./Celebrate');
+const Celebrate = lazy(loadCelebrate);
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
 
@@ -37,6 +38,8 @@ export function OboGuide() {
 
   useEffect(() => {
     if (run !== 'running') return;
+    // fetch the confetti while the program boots, so "It works!" isn't late on a slow connection
+    void loadCelebrate();
     setWave(true);
     const t = setTimeout(() => setWave(false), 1800);
     return () => clearTimeout(t);
