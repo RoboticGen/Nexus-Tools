@@ -2,7 +2,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {GPIO_INFO} from '../board/layout';
 import {BEEP_OHMS, measureOhms, measureVolts, type MeterMode} from '../circuit/meter';
 import {boardRails, packVolts, type Battery} from '../circuit/power';
-import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatOhms, pixelCount, type LedColor, type NeopixelSize, type PartProps, type PartType} from '../circuit/parts';
+import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatDht, formatOhms, pixelCount, type LedColor, type NeopixelSize, type PartProps, type PartType} from '../circuit/parts';
 import {SOCKET_BY_ID} from '../circuit/sockets';
 import {beep, out, sendInput} from '../sim/engine';
 import {actions, toast, useStore, type State} from '../store';
@@ -112,6 +112,24 @@ export function Tray() {
 
 // ---------------------------------------------------------------------------------- inspector
 
+function DhtSliders({id, props}: {id: string; props: PartProps}) {
+  const r = DHT_RANGE[props.dhtModel ?? 'dht11'];
+  const t = props.tempC ?? 24;
+  const h = props.humidity ?? 55;
+  return (
+    <>
+      <label className="slider">
+        <span className="slider-value">🌡 {formatDht(props, t)} °C</span>
+        <input type="range" min={r.t[0]} max={r.t[1]} step={r.step} value={t} aria-label="Temperature (°C)" onChange={(e) => actions.setProps(id, {tempC: +e.target.value}, false)} />
+      </label>
+      <label className="slider">
+        <span className="slider-value">💧 {formatDht(props, h)} %</span>
+        <input type="range" min={r.h[0]} max={r.h[1]} step={r.step} value={h} aria-label="Humidity (%)" onChange={(e) => actions.setProps(id, {humidity: +e.target.value}, false)} />
+      </label>
+    </>
+  );
+}
+
 /** switch DHT model, pulling the readings into the new model's range */
 function dhtModelProps(props: PartProps, dhtModel: 'dht11' | 'dht22'): PartProps {
   const r = DHT_RANGE[dhtModel];
@@ -211,13 +229,16 @@ export function Inspector() {
         </div>
       )}
       {p.type === 'dht' && (
-        <div className="chips">
-          {(['dht11', 'dht22'] as const).map((m) => (
-            <button key={m} className={`chip ${(p.props.dhtModel ?? 'dht11') === m ? 'on' : ''}`} onClick={() => actions.setProps(p.id, dhtModelProps(p.props, m))}>
-              {m.toUpperCase()}
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="chips">
+            {(['dht11', 'dht22'] as const).map((m) => (
+              <button key={m} className={`chip ${(p.props.dhtModel ?? 'dht11') === m ? 'on' : ''}`} onClick={() => actions.setProps(p.id, dhtModelProps(p.props, m))}>
+                {m.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <DhtSliders id={p.id} props={p.props} />
+        </>
       )}
       {p.type === 'pot' && (
         <label className="slider">

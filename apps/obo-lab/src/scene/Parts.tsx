@@ -7,7 +7,7 @@ import {invalidate, useFrame, type ThreeEvent} from '@react-three/fiber';
 import {memo, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {BOARD, P} from '../board/layout';
-import {DHT_RANGE, LED_COLORS, PARTS, legCentre, legOffset, pixelCount, type Part, type PartProps, type PartType} from '../circuit/parts';
+import {LED_COLORS, PARTS, formatDht, legCentre, legOffset, pixelCount, type Part, type PartProps, type PartType} from '../circuit/parts';
 import {Spring, prefersReducedMotion} from '../motion';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
@@ -399,18 +399,9 @@ function Ldr({id, props}: {id?: string; props: PartProps}) {
         </mesh>
       </group>
       {id && (
-        <SensorChip position={[P, 14, 0]}>
-          <span aria-hidden>☀</span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={props.light ?? 0.5}
-            aria-label="Light level"
-            onChange={(e) => actions.setProps(id, {light: +e.target.value}, false)}
-          />
-        </SensorChip>
+        <Reading id={id} position={[P, 12, 0]} title="Change the light level">
+          ☀ {Math.round((props.light ?? 0.5) * 100)}%
+        </Reading>
       )}
     </group>
   );
@@ -495,18 +486,9 @@ function Ultrasonic({id, props}: {id?: string; props: PartProps}) {
         </group>
       </group>
       {id && (
-        <SensorChip position={[1.5 * P, 30, 0]}>
-          <span>{Math.round(props.cm ?? 30)} cm</span>
-          <input
-            type="range"
-            min={2}
-            max={200}
-            step={1}
-            value={props.cm ?? 30}
-            aria-label="Distance to object (cm)"
-            onChange={(e) => actions.setProps(id, {cm: +e.target.value}, false)}
-          />
-        </SensorChip>
+        <Reading id={id} position={[1.5 * P, 29, 0]} title="Change the distance">
+          {Math.round(props.cm ?? 30)} cm
+        </Reading>
       )}
     </group>
   );
@@ -734,7 +716,6 @@ function NeoPixel({id, props, place = NO_PLACE}: {id?: string; props: PartProps;
 
 function Dht({id, props}: {id?: string; props: PartProps}) {
   const model = props.dhtModel ?? 'dht11';
-  const range = DHT_RANGE[model];
   const shell = model === 'dht11' ? '#2f86d6' : '#f2f2ee';
   const slot = model === 'dht11' ? '#1a5c9e' : '#c9c9c2';
   const [w, h] = model === 'dht11' ? [12, 15.5] : [15, 20];
@@ -758,18 +739,9 @@ function Dht({id, props}: {id?: string; props: PartProps}) {
         ))}
       </group>
       {id && (
-        <SensorChip position={[P, 8 + h + 10, 0]} stack>
-          <label>
-            <span aria-hidden>🌡</span>
-            <span className="chip-value">{model === 'dht11' ? Math.round(t) : t.toFixed(1)} °C</span>
-            <input type="range" min={range.t[0]} max={range.t[1]} step={range.step} value={t} aria-label="Temperature (°C)" onChange={(e) => actions.setProps(id, {tempC: +e.target.value}, false)} />
-          </label>
-          <label>
-            <span aria-hidden>💧</span>
-            <span className="chip-value">{model === 'dht11' ? Math.round(hum) : hum.toFixed(1)} %</span>
-            <input type="range" min={range.h[0]} max={range.h[1]} step={range.step} value={hum} aria-label="Humidity (%)" onChange={(e) => actions.setProps(id, {humidity: +e.target.value}, false)} />
-          </label>
-        </SensorChip>
+        <Reading id={id} position={[P, 8 + h + 6, 0]} title="Change temperature and humidity">
+          🌡 {formatDht(props, t)}°C · 💧 {formatDht(props, hum)}%
+        </Reading>
       )}
     </group>
   );
@@ -804,10 +776,24 @@ export function PartBody({type, props, id, ghost, place}: {type: PartType; props
   }
 }
 
-function SensorChip({position, children, stack}: {position: [number, number, number]; children: React.ReactNode; stack?: boolean}) {
+/** a sensor's value over it; tapping selects the part, whose settings panel holds the sliders */
+function Reading({id, position, title, children}: {id: string; position: [number, number, number]; title: string; children: React.ReactNode}) {
   return (
-    <Html position={position} center zIndexRange={[20, 0]} className="sensor-chip-wrap">
-      <div className={`sensor-chip ${stack ? 'stack' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
+    <SensorChip position={position}>
+      <button className="chip-reading" title={title} onClick={() => useStore.setState({selection: {kind: 'part', id}, wiringFrom: null})}>
+        {children}
+      </button>
+    </SensorChip>
+  );
+}
+
+function SensorChip({position, children}: {position: [number, number, number]; children: React.ReactNode}) {
+  // Html's own fallback, the canvas's parent, isn't in the page yet for parts restored at startup,
+  // so their labels never showed; the stage is, and shares the canvas's top-left corner
+  const portal = useMemo(() => ({current: document.querySelector<HTMLElement>('.stage')}), []);
+  return (
+    <Html position={position} center zIndexRange={[20, 0]} className="sensor-chip-wrap" portal={portal as React.RefObject<HTMLElement>}>
+      <div className="sensor-chip" onPointerDown={(e) => e.stopPropagation()}>
         {children}
       </div>
     </Html>

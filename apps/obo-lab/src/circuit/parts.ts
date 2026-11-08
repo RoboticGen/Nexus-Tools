@@ -64,6 +64,8 @@ export const DHT_RANGE = {
   dht11: {t: [0, 50], h: [20, 90], step: 1},
   dht22: {t: [-40, 80], h: [0, 100], step: 0.1},
 } as const;
+/** a DHT reading at the model's own resolution: whole numbers on a DHT11, tenths on a DHT22 */
+export const formatDht = (props: PartProps, v: number) => ((props.dhtModel ?? 'dht11') === 'dht11' ? String(Math.round(v)) : v.toFixed(1));
 
 export type PartDef = {
   type: PartType;
