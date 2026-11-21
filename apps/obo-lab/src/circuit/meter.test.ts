@@ -43,7 +43,9 @@ describe('ohmmeter', () => {
   it('reads 10 kΩ end to end on the pot and splits at the wiper', () => {
     const p = [part('p1', 'pot', 'bb:a20', {pos: 0.25})];
     expect(measureOhms(p, [], none, 'bb:b20', 'bb:b22')).toBeCloseTo(10_000, 0);
-    expect(measureOhms(p, [], none, 'bb:b21', 'bb:b22')).toBeCloseTo(2500, 0);
+    // A is the GND end and turning right moves the wiper toward B: a quarter turn is 2.5 kΩ from A
+    expect(measureOhms(p, [], none, 'bb:b20', 'bb:b21')).toBeCloseTo(2500, 0);
+    expect(measureOhms(p, [], none, 'bb:b21', 'bb:b22')).toBeCloseTo(7500, 0);
   });
 
   it('treats an LED as open', () => {

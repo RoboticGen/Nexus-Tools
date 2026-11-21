@@ -260,8 +260,23 @@ const obo = {
     post({t: 'took'});
     return text;
   },
+  /** called for every line of main.py; returns 1 when the debugger wants to stop here */
   line(n: number) {
     Atomics.store(sh.ctrl, CTRL.LINE, n);
+    return Atomics.load(sh.ctrl, CTRL.MODE) !== 0 || sh.breaks[n] === 1 ? 1 : 0;
+  },
+  /** block on a breakpoint / step until the page says continue */
+  paused(n: number, vars: string) {
+    flushPins();
+    flushOut();
+    const pairs = vars
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => l.split('\t') as [string, string]);
+    post({t: 'paused', line: n, vars: pairs});
+    const r = Atomics.load(sh.ctrl, CTRL.RESUME);
+    while (Atomics.load(sh.ctrl, CTRL.RESUME) === r) Atomics.wait(sh.ctrl, CTRL.RESUME, r, 1000);
+    post({t: 'resumed'});
   },
   tracing() {
     return Atomics.load(sh.ctrl, CTRL.TRACE) === 1;

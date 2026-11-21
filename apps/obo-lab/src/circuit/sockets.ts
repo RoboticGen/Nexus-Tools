@@ -27,9 +27,12 @@ export type Socket = {
   bus: string;
   /** short human label: "a12", "+ rail", "D23" */
   label: string;
+  /** the extra breadboard on the desk this hole belongs to (none: the OBO PLAY's own) */
+  board?: string;
 };
 
-const list: Socket[] = [];
+const base: Socket[] = [];
+const list = base;
 
 for (let col = 1; col <= 30; col++) {
   ROWS.forEach((row, r) => {
@@ -74,13 +77,26 @@ for (const key of ['h1', 'h2'] as const) {
   });
 }
 
-export const SOCKETS: readonly Socket[] = list;
-export const SOCKET_BY_ID = new Map(list.map((s) => [s.id, s]));
-export const socketsOnBus = (bus: string) => list.filter((s) => s.bus === bus);
+// the built-in holes never change; extra breadboards on the desk add theirs (see setExtraSockets)
+export let SOCKETS: readonly Socket[] = base;
+export const SOCKET_BY_ID = new Map(base.map((s) => [s.id, s]));
+export const socketsOnBus = (bus: string) => SOCKETS.filter((s) => s.bus === bus);
 
-// Spatial lookup on a 1 mm grid so hover/snapping never loops over all 500 sockets.
+// Spatial lookup on a 0.5 mm grid so hover/snapping never loops over every socket.
 const grid = new Map<string, Socket>();
-for (const s of list) grid.set(`${Math.round(s.x * 2)},${Math.round(s.z * 2)}`, s);
+const index = () => {
+  grid.clear();
+  for (const s of SOCKETS) grid.set(`${Math.round(s.x * 2)},${Math.round(s.z * 2)}`, s);
+};
+index();
+
+/** replace the extra breadboards' holes (called whenever boards are added, moved or removed) */
+export function setExtraSockets(extra: Socket[]) {
+  SOCKETS = extra.length ? [...base, ...extra] : base;
+  SOCKET_BY_ID.clear();
+  for (const s of SOCKETS) SOCKET_BY_ID.set(s.id, s);
+  index();
+}
 
 /** the socket within `tol` mm of (x, z), if any */
 export function socketAt(x: number, z: number, tol = 1.0): Socket | undefined {
@@ -107,7 +123,7 @@ export function socketAt(x: number, z: number, tol = 1.0): Socket | undefined {
 export function nearestSocket(x: number, z: number, maxDist = 6): Socket | undefined {
   let best: Socket | undefined;
   let bestD = maxDist * maxDist;
-  for (const s of list) {
+  for (const s of SOCKETS) {
     const d = (s.x - x) ** 2 + (s.z - z) ** 2;
     if (d < bestD) {
       bestD = d;

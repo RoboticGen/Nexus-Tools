@@ -2,7 +2,8 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {GPIO_INFO} from '../board/layout';
 import {BEEP_OHMS, measureOhms, measureVolts, type MeterMode} from '../circuit/meter';
 import {boardRails, packVolts, type Battery} from '../circuit/power';
-import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatDht, formatOhms, pixelCount, type LedColor, type NeopixelSize, type PartProps, type PartType} from '../circuit/parts';
+import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatDht, formatOhms, legLabel, legSockets, pixelCount, type LedColor, type NeopixelSize, type Part, type PartProps, type PartType} from '../circuit/parts';
+import {BOARD_SPECS, type BoardSize} from '../circuit/boards';
 import {SOCKET_BY_ID} from '../circuit/sockets';
 import {beep, out, sendInput} from '../sim/engine';
 import {actions, toast, useStore, type State} from '../store';
@@ -13,18 +14,56 @@ import {BATTERY_ICON, Icon, METER_ICON, PART_ICONS} from './icons';
 
 const WIRE_COLORS = ['auto', '#ff3b30', '#1c1c1e', '#ffcc00', '#34c759', '#0a84ff', '#ff9f0a', '#bf5af2', '#f2f2f7'];
 
+/** a breadboard in the tray: wider for bigger boards */
+function BoardIcon({size}: {size: BoardSize}) {
+  const w = size === 'mini' ? 16 : size === 'half' ? 24 : 30;
+  const x = (34 - w) / 2;
+  const cols = size === 'mini' ? 4 : size === 'half' ? 6 : 8;
+  return (
+    <svg width={34} height={34} viewBox="0 0 34 34" aria-hidden>
+      <rect x={x} y={8} width={w} height={18} rx={2} fill="#f1f1ec" stroke="#c9ccd1" />
+      {size !== 'mini' && (
+        <>
+          <path d={`M${x + 2} 10.5h${w - 4}`} stroke="#e5322d" strokeWidth="1" />
+          <path d={`M${x + 2} 23.5h${w - 4}`} stroke="#2f7dff" strokeWidth="1" />
+        </>
+      )}
+      <path d={`M${x} 17h${w}`} stroke="#d9dad4" strokeWidth="1.4" />
+      {Array.from({length: cols}, (_, i) => (
+        <g key={i} fill="#3a3d42">
+          <rect x={x + 2 + (i * (w - 4)) / cols} y={13} width={1.3} height={1.3} />
+          <rect x={x + 2 + (i * (w - 4)) / cols} y={19.5} width={1.3} height={1.3} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+const BOARD_ITEMS: {size: BoardSize; label: string}[] = [
+  {size: 'mini', label: 'Mini'},
+  {size: 'half', label: 'Half'},
+  {size: 'full', label: 'Full'},
+];
+
 export function Tray() {
   const placing = useStore((s) => s.placing);
   const wireColor = useStore((s) => s.wireColor);
   const battery = useStore((s) => s.battery);
+  const placingBoard = useStore((s) => s.placingBoard);
   const [open, setOpen] = useState(true);
+  const pickBoard = (size: BoardSize) => {
+    ix.ghost = null;
+    ix.boardGhost = null;
+    useStore.setState((s) => ({placingBoard: s.placingBoard === size ? null : size, placing: null, selection: null, wiringFrom: null, meter: null}));
+  };
   const pick = (type: PartType) => {
     if (placing?.type === type) {
       useStore.setState({placing: null});
       ix.ghost = null;
       return;
     }
-    useStore.setState({placing: {type, props: {}, rot: 0}, selection: null, wiringFrom: null, meter: null});
+    ix.boardGhost = null;
+    useStore.setState({placing: {type, props: {}, rot: 0}, placingBoard: null, selection: null, wiringFrom: null, meter: null});
   };
   const meterOn = useStore((s) => !!s.meter);
   if (!open)
@@ -55,6 +94,23 @@ export function Tray() {
           >
             {PART_ICONS[t]}
             <span>{PARTS[t].name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="tray-title">Breadboards</div>
+      <div className="tray-grid">
+        {BOARD_ITEMS.map((b, i) => (
+          <button
+            key={b.size}
+            className={`tray-item ${placingBoard === b.size ? 'on' : ''}`}
+            style={{animationDelay: `${120 + (TRAY_ORDER.length + i) * 35}ms`}}
+            onPointerDown={(e) => {
+              if (e.button === 0) pickBoard(b.size);
+            }}
+            title={`${BOARD_SPECS[b.size].name}: ${BOARD_SPECS[b.size].holes} holes. Put it on the desk next to the OBO PLAY.`}
+          >
+            <BoardIcon size={b.size} />
+            <span>{b.label} board</span>
           </button>
         ))}
       </div>
@@ -145,12 +201,37 @@ export function Inspector() {
   const wiring = useStore((s) => s.wiringFrom);
   const battery = useStore((s) => s.battery);
   const meter = useStore((s) => s.meter);
+  const placingBoard = useStore((s) => s.placingBoard);
+  const board = useStore((s) => (s.selection?.kind === 'board' ? s.boards.find((b) => b.id === s.selection!.id) : undefined));
 
   if (meter) return <Meter meter={meter} />;
+  if (placingBoard)
+    return (
+      <div className="hint" key="placing-board">
+        <span className="kbd">Click</span> a free spot on the desk to put the {BOARD_SPECS[placingBoard].name.toLowerCase()} · <span className="kbd">Esc</span> cancel
+      </div>
+    );
+  if (board)
+    return (
+      <div className="inspector" key={board.id}>
+        <div className="insp-icon">
+          <BoardIcon size={board.size} />
+        </div>
+        <div className="insp-body">
+          <div className="insp-title">{BOARD_SPECS[board.size].name}</div>
+          <div className="insp-blurb">{BOARD_SPECS[board.size].holes} holes. To move it, drag it by the groove down its middle: its parts and wires come along.</div>
+        </div>
+        <div className="insp-actions">
+          <button className="icon-btn danger" onClick={() => actions.remove(sel)} title="Delete (Del)">
+            {Icon.trash}
+          </button>
+        </div>
+      </div>
+    );
   if (placing)
     return (
       <div className="hint" key="placing">
-        <span className="kbd">Click</span> a spot on the breadboard to drop the {PARTS[placing.type].name.toLowerCase()} · <span className="kbd">R</span> rotate ·{' '}
+        <span className="kbd">Click</span> a spot on the breadboard to drop the {/[A-Z]{2}/.test(PARTS[placing.type].name) ? PARTS[placing.type].name : PARTS[placing.type].name.toLowerCase()} · <span className="kbd">R</span> rotate ·{' '}
         <span className="kbd">Esc</span> cancel
       </div>
     );
@@ -196,6 +277,7 @@ export function Inspector() {
       <div className="insp-body">
         <div className="insp-title">{def.name}</div>
         <div className="insp-blurb">{def.blurb}</div>
+        <LegList part={p} />
       </div>
       {p.type === 'led' && (
         <div className="chips">
@@ -266,6 +348,23 @@ export function Inspector() {
           {Icon.trash}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** which hole each leg is in: "+ long leg → e10" */
+function LegList({part}: {part: Part}) {
+  const socks = legSockets(part);
+  return (
+    <div className="insp-legs">
+      {PARTS[part.type].legs.map((l, i) => {
+        const {text, sign} = legLabel(part.type, l.name);
+        return (
+          <span key={l.name} className={`insp-leg ${sign === '+' ? 'plus' : sign === '-' ? 'minus' : ''}`}>
+            {text} <b>{socks[i]?.label ?? 'not in a hole'}</b>
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -534,11 +633,16 @@ export function Console() {
   }, [waiting]);
   return (
     <section className={`console ${open ? 'open' : ''}`}>
-      <button className="console-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span>Serial monitor</span>
+      <div className="console-head">
+        <button className="console-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span className="chev" />
+          <span>Serial monitor</span>
+        </button>
         <span className="muted">{lines.length ? `${lines.length} lines` : ''}</span>
-        <span className="chev" />
-      </button>
+        <button className="console-clear" onClick={() => useStore.setState({console: []})} disabled={!lines.length}>
+          Clear
+        </button>
+      </div>
       <div className="console-body" ref={box}>
         {lines.length === 0 && <div className="muted">Output from print() shows up here.</div>}
         {lines.map((l, i) => (

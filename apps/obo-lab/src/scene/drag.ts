@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import {nearestSocket} from '../circuit/sockets';
-import {fits, useStore} from '../store';
+import {blocked, useStore} from '../store';
 import {ix} from './ix';
 
 export const PLANE_Y = 10.1;
@@ -30,5 +30,6 @@ export function dragTo(x: number, z: number, clientX: number, clientY: number) {
   const s = snapPart(x, z, d.offX, d.offZ);
   d.x = s.x;
   d.z = s.z;
-  d.ok = s.snapped && fits({...part, x: s.x, z: s.z}, part.id);
+  d.reason = s.snapped ? blocked({...part, x: s.x, z: s.z}, part.id) : 'Drop it on a breadboard';
+  d.ok = !d.reason;
 }

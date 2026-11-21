@@ -218,10 +218,10 @@ export function passiveEls(p: Part, pressed: ReadonlySet<string>): El[] {
       return pressed.has(p.id) ? [{k: 'R', a: L('1'), b: L('2'), r: 0.05}] : [];
     case 'pot': {
       const pos = Math.min(1, Math.max(0, p.props.pos ?? 0.5));
-      // turning right (pos -> 1) moves the wiper toward A
+      // A = GND pin, B = VCC pin: turning right (pos -> 1) moves the wiper toward VCC
       return [
-        {k: 'R', a: L('A'), b: L('W'), r: Math.max(1, (1 - pos) * 10_000)},
-        {k: 'R', a: L('W'), b: L('B'), r: Math.max(1, pos * 10_000)},
+        {k: 'R', a: L('A'), b: L('W'), r: Math.max(1, pos * 10_000)},
+        {k: 'R', a: L('W'), b: L('B'), r: Math.max(1, (1 - pos) * 10_000)},
       ];
     }
     case 'ldr': {
@@ -319,14 +319,15 @@ export function solve(input: SolveInput): SolveResult {
   if (pirOut.length) {
     let again = false;
     for (const {part, el} of pirOut) {
-      const powered = vAt(`${part.id}:VCC`) - vAt(`${part.id}:GND`) > 4.0;
+      // the kit's PIR module has its own regulator: 3V3 or VIN both work
+      const powered = vAt(`${part.id}:VCC`) - vAt(`${part.id}:GND`) > 2.7;
       const v = powered && part.props.motion ? v33 : 0;
       if (el.v !== v) {
         el.v = v;
         again = true;
       }
       if (!powered && part.props.motion) {
-        warnings.push({key: `pir-${part.id}`, partId: part.id, level: 'info', text: 'The motion sensor needs 5 V: connect VCC to VIN and GND to GND.'});
+        warnings.push({key: `pir-${part.id}`, partId: part.id, level: 'info', text: 'The motion sensor needs power: connect + to 3V3 or VIN and − to GND.'});
       }
     }
     if (again) sol = analyse(els, node);

@@ -4,3 +4,5 @@ _refs
 .DS_Store
 .vercel
 .env*
+.claude/*.lock
+*.tsbuildinfo

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {legSockets, pixelColors, type Part} from './parts';
+import {inRect, keepoutWorld, legSockets, clearOfHeaders, pixelColors, rectsOverlap, type Part} from './parts';
 import {SOCKET_BY_ID} from './sockets';
 import {solve, type PinState, type Wire} from './solve';
 
@@ -28,6 +28,7 @@ describe('sockets', () => {
     expect(SOCKET_BY_ID.get('bb:e3')!.bus).not.toBe(SOCKET_BY_ID.get('bb:f3')!.bus);
   });
   it('seats every leg of a button that straddles the gap', () => {
+    // a 6x6 mm switch: its legs are three pitches apart, either side of the gap
     expect(legSockets(part('b', 'button', 'bb:e5')).map((s) => s?.label)).toEqual(['e5', 'e7', 'f5', 'f7']);
   });
 });
@@ -47,7 +48,7 @@ describe('solver', () => {
   it('reads a button with the internal pull-up', () => {
     const run = (pressed: boolean) =>
       solve({
-        parts: [part('b1', 'button', 'bb:e5')],
+        parts: [part('b1', 'button', 'bb:d5')],
         wires: [wire('h1:D4', 'bb:a5'), wire('bb:a7', 'h1:GND')],
         pins: {4: {mode: 'in', pull: 'up', level: 0, pwm: null}},
         pressed: new Set(pressed ? ['b1'] : []),
@@ -63,8 +64,8 @@ describe('solver', () => {
 
   it('divides the voltage with a potentiometer', () => {
     const r = solve({
-      parts: [part('p1', 'pot', 'bb:a20', {pos: 0.25})],
-      wires: [wire('h1:3V3', 'bb:b20'), wire('h2:D34', 'bb:b21'), wire('bb:b22', 'h1:GND')],
+      parts: [part('p1', 'pot', 'bb:f20', {pos: 0.25})],
+      wires: [wire('h1:GND', 'bb:j20'), wire('h2:D34', 'bb:j21'), wire('bb:j22', 'h1:3V3')],
       pins: {},
       pressed: new Set(),
     });
@@ -110,6 +111,18 @@ describe('examples', async () => {
           expect(used.has(end), `${end} reused by ${w.id}`).toBe(false);
           used.set(end, w.id);
         }
+      }
+      // bodies must not overlap other bodies, legs or wire plugs
+      for (const p of ex.parts) {
+        const k = keepoutWorld(p);
+        if (k) expect(clearOfHeaders(k), `${p.id} covers the DevKit's headers`).toBe(true);
+        for (const o of ex.parts) {
+          if (o === p) continue;
+          const ko = keepoutWorld(o);
+          if (k && ko) expect(rectsOverlap(k, ko), `${p.id} overlaps ${o.id}`).toBe(false);
+          if (k) for (const s of legSockets(o)) expect(inRect(k, s!.x, s!.z), `${o.id} leg under ${p.id}`).toBe(false);
+        }
+        if (k) for (const w of ex.wires) for (const e of [w.a, w.b]) expect(inRect(k, SOCKET_BY_ID.get(e)!.x, SOCKET_BY_ID.get(e)!.z), `${w.id} under ${p.id}`).toBe(false);
       }
       expect(() => solve({parts: ex.parts, wires: ex.wires, pins: {}, pressed: new Set()})).not.toThrow();
     });

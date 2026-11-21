@@ -2,46 +2,33 @@
 // themselves in from end to end.
 
 import {useFrame, type ThreeEvent} from '@react-three/fiber';
-import {memo, useMemo, useRef} from 'react';
+import {memo, useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import type {Wire} from '../circuit/solve';
 import {SOCKET_BY_ID} from '../circuit/sockets';
+import {PLUG_H, RADIUS, layWires} from './wireRoute';
 import {prefersReducedMotion} from '../motion';
 import {occupancy, useStore} from '../store';
 import {ix} from './ix';
 
-const PLUG_H = 6.5;
-const SEGMENTS = 48;
-const RADIAL = 8;
+const RADIAL = 10;
+/** enough tube rings for a smooth bend: about one every 1.2 mm of cable */
+const ringsFor = (c: THREE.Curve<THREE.Vector3>) => Math.min(240, Math.max(48, Math.ceil(c.getLength() / 1.2)));
 
-function hash(s: string) {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return ((h >>> 0) % 1000) / 1000;
-}
-
-export function wireCurve(a: THREE.Vector3, b: THREE.Vector3, seed = 0.5) {
-  const dist = a.distanceTo(b);
-  const lift = Math.min(28, 4 + dist * 0.2) + (seed - 0.5) * 4;
-  const top = Math.max(a.y, b.y) + lift;
-  return new THREE.CubicBezierCurve3(a, new THREE.Vector3(a.x, top, a.z), new THREE.Vector3(b.x, top, b.z), b);
-}
-
-const WireView = memo(function WireView({wire}: {wire: Wire}) {
+const WireView = memo(function WireView({wire, curve}: {wire: Wire; curve: THREE.Curve<THREE.Vector3>}) {
   const selected = useStore((s) => s.selection?.kind === 'wire' && s.selection.id === wire.id);
   const a = SOCKET_BY_ID.get(wire.a)!;
   const b = SOCKET_BY_ID.get(wire.b)!;
-  const geo = useMemo(() => {
-    const curve = wireCurve(new THREE.Vector3(a.x, a.y + PLUG_H, a.z), new THREE.Vector3(b.x, b.y + PLUG_H, b.z), hash(wire.id));
-    return new THREE.TubeGeometry(curve, SEGMENTS, 0.62, RADIAL);
-  }, [a, b, wire.id]);
+  const rings = useMemo(() => ringsFor(curve), [curve]);
+  const geo = useMemo(() => new THREE.TubeGeometry(curve, rings, RADIUS, RADIAL), [curve, rings]);
+  useEffect(() => () => geo.dispose(), [geo]);
   const mesh = useRef<THREE.Mesh>(null);
   const grow = useRef(prefersReducedMotion() ? 1 : 0);
   useFrame((state, dt) => {
     if (grow.current >= 1 || !mesh.current) return;
     grow.current = Math.min(1, grow.current + dt / 0.28);
     const k = 1 - Math.pow(1 - grow.current, 3);
-    geo.setDrawRange(0, Math.ceil(SEGMENTS * k) * RADIAL * 6);
+    geo.setDrawRange(0, Math.ceil(rings * k) * RADIAL * 6);
     state.invalidate();
   });
   const down = (e: ThreeEvent<PointerEvent>) => {
@@ -84,10 +71,13 @@ const WireView = memo(function WireView({wire}: {wire: Wire}) {
 
 export function Wires() {
   const wires = useStore((s) => s.wires);
+  const parts = useStore((s) => s.parts);
+  const boards = useStore((s) => s.boards); // moving a breadboard moves the holes its wires end in
+  const curves = useMemo(() => layWires(parts, wires), [wires, parts, boards]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <group>
-      {wires.map((w) => (
-        <WireView key={w.id} wire={w} />
+      {wires.map((w, i) => (
+        <WireView key={w.id} wire={w} curve={curves[i]} />
       ))}
     </group>
   );

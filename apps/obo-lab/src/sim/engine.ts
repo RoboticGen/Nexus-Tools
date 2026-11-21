@@ -7,6 +7,7 @@ import {invalidate} from '@react-three/fiber';
 import {pixelColors, pixelCount} from '../circuit/parts';
 import {boardRails, packVolts} from '../circuit/power';
 import {solve, type PinState, type SolveResult} from '../circuit/solve';
+import {checkCircuit} from '../circuit/check';
 import {actions, useStore} from '../store';
 import {CTRL, STDIN_BYTES, makeShared, type FromWorker, type PinUpdate} from './protocol';
 
@@ -86,7 +87,8 @@ useStore.subscribe((s, p) => {
     stop(true);
     noPower('■ The ESP32 browned out and stopped.');
   }
-  if (s.parts !== p.parts || s.wires !== p.wires || s.pressed !== p.pressed || s.battery !== p.battery) resolve();
+  if (s.parts !== p.parts || s.wires !== p.wires || s.boards !== p.boards || s.pressed !== p.pressed || s.battery !== p.battery) resolve();
+  if (s.projectName !== p.projectName) celebrated = false;
 });
 
 function noPower(line: string) {
@@ -165,7 +167,20 @@ function applyPins(updates: PinUpdate[]) {
   }
 }
 
-let firstLightCelebrated = false;
+let celebrated = false;
+/** the first time a run makes something happen (a light, a sound, a move, a picture), cheer */
+function maybeCelebrate() {
+  if (celebrated) return;
+  const alive =
+    Object.values(out.leds).some((b) => b > 0.2) ||
+    Object.values(out.rgb).some((c) => Math.max(...c) > 0.2) ||
+    Object.values(out.buzzers).some((f) => f > 0) ||
+    Object.values(out.servos).some((a) => a != null && a > 5) ||
+    (out.oled.on && out.oled.fb.some((b) => b !== 0));
+  if (!alive) return;
+  celebrated = true;
+  useStore.setState((s) => ({celebrate: s.celebrate + 1}));
+}
 function onMessage(m: FromWorker) {
   switch (m.t) {
     case 'started':
@@ -179,10 +194,7 @@ function onMessage(m: FromWorker) {
       runSolve();
       Atomics.store(shared.view.ctrl, CTRL.ACK, m.seq);
       Atomics.notify(shared.view.ctrl, CTRL.ACK);
-      if (!firstLightCelebrated && Object.values(out.leds).some((b) => b > 0.2)) {
-        firstLightCelebrated = true;
-        useStore.setState((s) => ({celebrate: s.celebrate + 1}));
-      }
+      maybeCelebrate();
       break;
     case 'neopixel':
       pixelData.set(m.pin, {data: m.data, bpp: m.bpp});
@@ -199,15 +211,22 @@ function onMessage(m: FromWorker) {
       break;
     case 'oled':
       out.oled = {fb: m.fb, on: m.on, invert: m.invert, contrast: m.contrast, version: out.oled.version + 1};
+      maybeCelebrate();
       invalidate();
       break;
+    case 'paused':
+      useStore.setState({paused: {line: m.line, vars: m.vars}, currentLine: m.line});
+      break;
+    case 'resumed':
+      useStore.setState({paused: null});
+      break;
     case 'done':
-      useStore.setState({run: 'done', currentLine: null, awaitingInput: false});
+      useStore.setState({run: 'done', currentLine: null, paused: null, awaitingInput: false});
       actions.print('sys', 'Program finished.');
       break;
     case 'error': {
       const tip = friendly(m.kind, m.text);
-      useStore.setState({run: 'error', errorLine: m.line, currentLine: null, awaitingInput: false, tip: {text: tip, mood: 'oops'}});
+      useStore.setState({run: 'error', errorLine: m.line, currentLine: null, paused: null, awaitingInput: false, tip: {text: tip, mood: 'oops'}});
       actions.print('err', m.text);
       actions.print('sys', `Obo’s tip: ${tip}`);
       break;
@@ -237,9 +256,57 @@ function hint(kind: string, text: string): string {
 
 // ---------------------------------------------------------------------------------- run / stop
 
+// ---------------------------------------------------------------------------------- debugger
+
+function syncBreakpoints() {
+  const b = shared.view.breaks;
+  b.fill(0);
+  for (const l of useStore.getState().breakpoints) if (l > 0 && l < b.length) b[l] = 1;
+}
+useStore.subscribe((s, p) => {
+  if (s.breakpoints !== p.breakpoints) syncBreakpoints();
+});
+
+function resume(mode: 0 | 1) {
+  Atomics.store(shared.view.ctrl, CTRL.MODE, mode);
+  Atomics.add(shared.view.ctrl, CTRL.RESUME, 1);
+  Atomics.notify(shared.view.ctrl, CTRL.RESUME);
+}
+
+export const debug = {
+  /** keep going until the next breakpoint */
+  continue: () => resume(0),
+  /** run one line, then stop again; starts the program paused on line 1 if it isn't running */
+  step() {
+    const s = useStore.getState().run;
+    if (s === 'running' || s === 'booting') resume(1);
+    else run(true);
+  },
+  /** stop at the next line that runs */
+  pause() {
+    Atomics.store(shared.view.ctrl, CTRL.MODE, 2);
+    Atomics.add(shared.view.ctrl, CTRL.WAKE, 1);
+    Atomics.notify(shared.view.ctrl, CTRL.WAKE);
+  },
+  toggleBreakpoint(line: number) {
+    const b = useStore.getState().breakpoints;
+    useStore.setState({breakpoints: b.includes(line) ? b.filter((l) => l !== line) : [...b, line].sort((x, y) => x - y)});
+  },
+};
+
 let linePoll = 0;
-export function run() {
+/** start the program; first, unless `force`, check the wiring and ask before running a circuit
+ *  with problems (backwards LED, loose leg, short...) */
+export function run(stepping = false, force = false) {
   const st = useStore.getState();
+  if (!force) {
+    const problems = checkCircuit(st.parts, st.wires);
+    if (problems.length) {
+      useStore.setState({preflight: {problems, stepping}});
+      return;
+    }
+  }
+  useStore.setState({preflight: null});
   if (!canIsolate) {
     actions.print('err', 'This page must be served with cross-origin isolation (COOP/COEP headers) to run code. Use `npm run dev` or the provided vercel.json.');
     return;
@@ -250,7 +317,7 @@ export function run() {
     return;
   }
   ensureAudio();
-  useStore.setState({run: 'booting', errorLine: null, currentLine: null, console: [], tip: null});
+  useStore.setState({run: 'booting', errorLine: null, currentLine: null, console: [], tip: null, ranCode: st.code});
   actions.print('sys', `▶ Running ${st.projectName}…`);
   worker = spare ?? spawn();
   spare = null;
@@ -262,6 +329,9 @@ export function run() {
   for (const k of Object.keys(pins)) delete pins[+k];
   Atomics.store(shared.view.ctrl, CTRL.ACK, 0);
   Atomics.store(shared.view.ctrl, CTRL.LINE, 0);
+  Atomics.store(shared.view.ctrl, CTRL.MODE, stepping ? 1 : 0);
+  syncBreakpoints();
+  useStore.setState({paused: null});
   runSolve();
   worker.postMessage({t: 'run', code: st.code, trace: true, buffers: shared.buffers});
   prewarm();
@@ -275,6 +345,8 @@ export function stop(silent = false) {
     if (!silent) actions.print('sys', '■ Stopped.');
   }
   cancelAnimationFrame(linePoll);
+  Atomics.store(shared.view.ctrl, CTRL.MODE, 0);
+  useStore.setState({paused: null});
   resetInput();
   pixelData.clear();
   for (const k of Object.keys(pins)) delete pins[+k];

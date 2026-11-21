@@ -54,8 +54,9 @@ export const PART_ICONS: Record<PartType, ReactElement> = {
   ),
   buzzer: (
     <svg {...S}>
-      <circle cx="17" cy="17" r="12" fill="#1c1d20" />
-      <circle cx="17" cy="17" r="2.6" fill="#000" stroke="#3a3b40" />
+      <circle cx="17" cy="17" r="12" fill="#1c1d20" stroke="#6b7480" strokeWidth="1.2" />
+      <circle cx="17" cy="17" r="7" fill="none" stroke="#3a3f47" strokeWidth="1.4" />
+      <circle cx="17" cy="17" r="2.6" fill="#000" stroke="#55606b" />
       <path d="M28 9c2 2 3 5 3 8s-1 6-3 8" stroke="#219cbc" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   ),
@@ -185,6 +186,36 @@ export const Icon = {
       <path d="m3 7 9 5 9-5M12 12v10" />
     </svg>
   ),
+  diagram: (
+    <svg {...I}>
+      <path d="M2 7h4M11 7h3l1.5-2.5 2 5 2-5L21 7h1M22 7v10H17" />
+      <path d="M6 4v6M8.5 5.5v3" />
+      <path d="M2 7v10h6M8 17l3-3 3 3-3 3z" />
+    </svg>
+  ),
+  share: (
+    <svg {...I}>
+      <path d="M9 15l6-6M10 6.5l1.4-1.4a4 4 0 0 1 5.7 5.7L15.7 12M14 17.5l-1.4 1.4a4 4 0 0 1-5.7-5.7L8.3 12" />
+    </svg>
+  ),
+  usb: (
+    <svg {...I}>
+      <path d="M12 3v13M9 6l3-3 3 3M7 11v2l5 3 5-3v-3" />
+      <circle cx="12" cy="19" r="2" />
+      <rect x="15.5" y="8" width="3" height="2.5" rx=".5" />
+      <circle cx="7" cy="10" r="1.3" />
+    </svg>
+  ),
+  upload: (
+    <svg {...I}>
+      <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />
+    </svg>
+  ),
+  fit: (
+    <svg {...I}>
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    </svg>
+  ),
   top: (
     <svg {...I}>
       <rect x="4" y="4" width="16" height="16" rx="2" />
@@ -201,6 +232,23 @@ export const Icon = {
     <svg {...I}>
       <path d="M11 5 6 9H3v6h3l5 4z" />
       <path d="m22 9-6 6M16 9l6 6" />
+    </svg>
+  ),
+  sun: (
+    <svg {...I}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  ),
+  moon: (
+    <svg {...I}>
+      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+    </svg>
+  ),
+  learn: (
+    <svg {...I}>
+      <rect x="2.5" y="4.5" width="19" height="15" rx="3" />
+      <path d="m10 9.2 5 2.8-5 2.8z" fill="currentColor" />
     </svg>
   ),
   book: (

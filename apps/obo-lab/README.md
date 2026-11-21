@@ -22,8 +22,23 @@ npm run build      # static site in dist/
   drops where every leg lands in a free hole. Click a hole, then another hole, to add a jumper.
   Hovering a hole lights up every hole connected to it and shows its voltage. Wires connected to
   GND are coloured black and wires connected to power are red automatically.
-- **Use parts in 3D.** Hold the button down, drag the potentiometer knob, slide the light level and
-  the ultrasonic distance, and switch the PIR sensor's motion on.
+- **Use parts in 3D.** Hold the button down, drag the knob module, slide the light level and
+  the ultrasonic distance, and switch the PIR module's motion on.
+- **Real-looking parts that can't overlap.** The buzzer, 12 mm button, LDR and pin headers are
+  KiCad 10 library models; the HC-SR04 is obo-pcbs' own model; the knob and PIR modules and the
+  SG90 servo match the kit. Big parts block the holes under them, parts can't be dropped on top
+  of each other or on wires, and wires arch over parts in their way.
+- **Circuit diagram** (top bar, or key 4). The same circuit as a friendly 2D diagram: the DevKit
+  with the pins in use, simple symbols for every part, and one line per connection in the colour
+  of its wire, so students can check their wiring and learn how diagrams work. Legs that aren't
+  connected show a red “?”. While the code runs, LEDs glow and the button can be pressed there.
+- **Debug.** Click left of a line number for a breakpoint, then Step (F10), Continue/Pause (F8)
+  and watch `main.py`'s variables while it is stopped.
+- **Learn with Obo.** Short videos from the Academy's Learn with Obo series pop up the first time
+  a student uses a part they explain (and live in the *Learn* menu). Obo in the corner gives tips,
+  explains errors and cheers (with confetti) the first time a circuit comes alive.
+- **Light and dark mode**, and *⋯ → Copy a share link* (the project is packed into the URL; nothing
+  is uploaded).
 - **Learn from mistakes.** The simulator warns about an LED with no resistor, an LED in backwards,
   a short circuit, an overloaded pin or a sensor without 5 V. Python errors highlight the failing
   line and add a plain-English tip.
@@ -38,6 +53,8 @@ npm run build      # static site in dist/
 | Layer | Files | Notes |
 |---|---|---|
 | Board model | `public/models/obo-play.glb`, `tools/build_board_model.sh` | The production model from `RoboticGen/obo-pcbs`: its own `tools/export_glb.py` (KiCad 10 board, copper, mask, silkscreen, every STEP/VRML part), merged and meshopt-compressed from 9.9 MB to 0.5 MB. Rebuild with `npm run board:model -- /path/to/obo-pcbs`. |
+| Part models | `public/models/parts.glb`, `tools/build_parts_model.py`, `src/scene/PartModels.tsx` | KiCad 10 library STEP models exported with `kicad-cli` (buzzer, Würth 12 mm switch, LDR, headers) plus obo-pcbs' HC-SR04, meshopt-compressed to 100 KB; kit modules and servo modelled in code. |
+| Videos | `public/videos/`, `tools/build_videos.py`, `src/ui/Videos.tsx` | Cut with ffmpeg from the committed clips and voice lines of *Learn with Obo E01* in `RoboticGen/obo-educational-videos`, with WebVTT captions. |
 | Board geometry | `src/board/layout.ts` | Hole, header, OLED and DevKit positions from `OBO_PLAY_v4.1.kicad_pcb`, used for clicking and snapping. |
 | Sockets and parts | `src/circuit/sockets.ts`, `src/circuit/parts.ts` | Every breadboard hole, rail and header pin is a socket on a *bus* (a column strip, a rail, or a board net such as `GPIO23`). Parts are legs on the 0.1" grid plus internal buses. This is the same model as Fritzing's `.fzp`. |
 | Solver | `src/circuit/solve.ts` | Nets are found with union-find, then a small modified-nodal-analysis DC solver runs. It handles GPIO drivers, pull-ups, resistors, LEDs (piecewise-linear diodes), buttons, the pot, the LDR, PIR, HC-SR04 and servo PWM. It takes well under a millisecond and re-solves on every change. |
