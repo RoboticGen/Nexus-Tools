@@ -48,6 +48,16 @@ describe('circuit check', () => {
     expect(keys([], [w('w1', 'h2:D25', 'h1:GND')])).toContain('pin');
   });
 
+  it('treats a solar cell as the power source of its own circuit', () => {
+    const sun = at('s1', 'solar', 'f20');
+    const lamp = at('led1', 'led', 'i11', {color: 'red'});
+    const r = at('r1', 'resistor', 'h7', {ohms: 220});
+    expect(keys([sun, r, lamp], [w('w1', 'bb:g20', 'bb:j7'), w('w2', 'bb:j12', 'bb:g21')])).toEqual([]);
+    expect(keys([sun, lamp], [w('w1', 'bb:g20', 'bb:j11'), w('w2', 'bb:j12', 'bb:g21')])).toContain('nores');
+    const back = at('led1', 'led', 'i12', {color: 'red'}, 2);
+    expect(keys([sun, r, back], [w('w1', 'bb:g20', 'bb:j7'), w('w2', 'bb:j12', 'bb:g21')])).toContain('rev');
+  });
+
   it('finds a module with no power', () => {
     const pir = at('p1', 'pir', 'f16');
     expect(keys([pir], [w('w1', 'h1:GND', 'bb:j16'), w('w2', 'h2:D27', 'bb:j17')])).toContain('pwr');

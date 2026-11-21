@@ -93,6 +93,42 @@ describe('solver', () => {
   });
 });
 
+describe('solar cell', () => {
+  // panel + in f20, − in f21 -> 220 Ω (h7..h11) -> LED (i11 +, i12 −) -> back to −, no board at all
+  const light = (sun: number, ohms = 220) =>
+    solve({
+      parts: [part('s1', 'solar', 'bb:f20', {light: sun}), part('r1', 'resistor', 'bb:h7', {ohms}), part('led1', 'led', 'bb:i11')],
+      wires: [wire('bb:g20', 'bb:j7'), wire('bb:j12', 'bb:g21')],
+      pins: {},
+      pressed: new Set(),
+    });
+
+  it('lights an LED on its own, dimmer in less light and off in the dark', () => {
+    expect(light(1).leds.led1).toBeGreaterThan(0.8);
+    expect(light(0.1).leds.led1).toBeGreaterThan(0);
+    expect(light(0.1).leds.led1).toBeLessThan(light(1).leds.led1);
+    expect(light(0).leds.led1).toBe(0);
+  });
+
+  it('gives about 6 V open-circuit and sags under load', () => {
+    const open = solve({parts: [part('s1', 'solar', 'bb:f20', {light: 1})], wires: [wire('bb:g21', 'h1:GND')], pins: {}, pressed: new Set()});
+    expect(open.volts('s1:+')).toBeCloseTo(6, 1);
+    const loaded = light(1, 100);
+    expect(loaded.volts('s1:+')! - loaded.volts('s1:-')!).toBeLessThan(5);
+  });
+
+  it('warns when it puts more than 3.3 V on a pin', () => {
+    const r = solve({parts: [part('s1', 'solar', 'bb:f20', {light: 1})], wires: [wire('bb:g20', 'h2:D35'), wire('bb:g21', 'h1:GND')], pins: {}, pressed: new Set()});
+    expect(r.warnings.some((w) => w.key === 'high-GPIO35')).toBe(true);
+  });
+
+  it('never pushes more than its 60 mA, so a bare LED survives but is warned about', () => {
+    const r = light(1, 0.001);
+    expect(r.warnings.some((w) => w.key === 'hot-led1')).toBe(true);
+    expect(r.shorted).toBe(false);
+  });
+});
+
 describe('examples', async () => {
   const {EXAMPLES} = await import('../examples');
   for (const ex of EXAMPLES) {
@@ -125,6 +161,8 @@ describe('examples', async () => {
         if (k) for (const w of ex.wires) for (const e of [w.a, w.b]) expect(inRect(k, SOCKET_BY_ID.get(e)!.x, SOCKET_BY_ID.get(e)!.z), `${w.id} under ${p.id}`).toBe(false);
       }
       expect(() => solve({parts: ex.parts, wires: ex.wires, pins: {}, pressed: new Set()})).not.toThrow();
+      const high = solve({parts: ex.parts, wires: ex.wires, pins: {}, pressed: new Set()}).warnings.filter((w) => w.key.startsWith('high-'));
+      expect(high, 'a pin over 3.3 V').toEqual([]);
     });
   }
 });

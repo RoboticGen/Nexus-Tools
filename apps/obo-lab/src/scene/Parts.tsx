@@ -15,7 +15,7 @@ import {Glow} from './Glow';
 import {dragTo, planePoint} from './drag';
 import {ix} from './ix';
 import {Lead, Leg, PolarityBadges, SOCKET_Y, legsOf, metal} from './partKit';
-import {Buzzer, KnobModule, Ldr, PirModule, Resistor, ServoBody, ServoPlug, Ultrasonic} from './PartModels';
+import {Buzzer, KnobModule, Ldr, PirModule, Resistor, DESK_BODY, ServoBody, ServoPlug, SolarBody, SolarPlug, Ultrasonic} from './PartModels';
 
 // ---------------------------------------------------------------------------------- bodies
 
@@ -512,6 +512,8 @@ export function PartBody({type, props, id, ghost, place}: {type: PartType; props
       return <Buzzer id={id} />;
     case 'ldr':
       return <Ldr />;
+    case 'solar':
+      return <SolarPlug />;
     case 'pir':
       return <PirModule id={id} props={props} />;
     case 'ultrasonic':
@@ -699,10 +701,8 @@ export function Parts() {
         <PlacedPart key={p.id} part={p} />
       ))}
       {parts
-        .filter((p) => p.type === 'servo')
-        .map((p) => (
-          <ServoBody key={`body-${p.id}`} part={p} />
-        ))}
+        .filter((p) => p.type in DESK_BODY)
+        .map((p) => (p.type === 'servo' ? <ServoBody key={`body-${p.id}`} part={p} /> : <SolarBody key={`body-${p.id}`} part={p} />))}
     </group>
   );
 }

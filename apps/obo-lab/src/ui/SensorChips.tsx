@@ -7,18 +7,22 @@ import * as THREE from 'three';
 import {P} from '../board/layout';
 import type {Part} from '../circuit/parts';
 import {ix} from '../scene/ix';
+import {deskBodyAt} from '../scene/PartModels';
 import {useShallow} from 'zustand/react/shallow';
 import {actions, useStore} from '../store';
 
 /** where each sensor's chip floats, relative to its leg 0 before rotation (mm) */
 const ANCHOR: Partial<Record<Part['type'], [number, number, number]>> = {
   ldr: [P / 2, 13, 0],
+  solar: [0, 6, 0],
   pir: [P, 26, -12],
   ultrasonic: [1.5 * P, 34, 4],
 };
 
 function anchorOf(p: Part) {
   const a = ANCHOR[p.type]!;
+  // the panel lies on the desk, away from its plug
+  if (p.type === 'solar') return deskBodyAt(p).add(new THREE.Vector3(...a));
   const v = new THREE.Vector3(a[0], a[1], a[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), (-p.rot * Math.PI) / 2);
   return v.add(new THREE.Vector3(p.x, 10.1, p.z));
 }
@@ -44,7 +48,7 @@ function Chip({part}: {part: Part}) {
         useStore.setState({selection: {kind: 'part', id: part.id}, wiringFrom: null});
       }}
     >
-      {part.type === 'ldr' && (
+      {(part.type === 'ldr' || part.type === 'solar') && (
         <>
           <span aria-hidden>☀</span>
           <input type="range" min={0} max={1} step={0.01} value={p.light ?? 0.5} aria-label="Light level" onChange={(e) => actions.setProps(part.id, {light: +e.target.value}, false)} />

@@ -339,7 +339,7 @@ export function Inspector() {
           <input type="range" min={0} max={1} step={0.01} value={p.props.pos ?? 0.5} onChange={(e) => actions.setProps(p.id, {pos: +e.target.value}, false)} />
         </label>
       )}
-      {p.type === 'ldr' && (
+      {(p.type === 'ldr' || p.type === 'solar') && (
         <label className="slider">
           <span>Light</span>
           <input type="range" min={0} max={1} step={0.01} value={p.props.light ?? 0.5} onChange={(e) => actions.setProps(p.id, {light: +e.target.value}, false)} />

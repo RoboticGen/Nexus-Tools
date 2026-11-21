@@ -68,6 +68,14 @@ export const PART_ICONS: Record<PartType, ReactElement> = {
       <path d="M27 4l-3 3M31 9l-4 1" stroke="#ffb020" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   ),
+  solar: (
+    <svg {...S}>
+      <path d="M15 27v5M19 27v5" stroke={leg} strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M6 12h22l-3 15H9z" fill="#1d3a6b" stroke="#c9ced6" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M17 12v15M7.5 19.5h19" stroke="#7d94b8" strokeWidth="1" />
+      <circle cx="27" cy="6" r="3" fill="#ffb020" />
+    </svg>
+  ),
   pir: (
     <svg {...S}>
       <rect x="4" y="20" width="26" height="10" rx="1.5" fill="#1f6b3a" />

@@ -13,6 +13,7 @@ export type PartType =
   | 'pot'
   | 'buzzer'
   | 'ldr'
+  | 'solar'
   | 'pir'
   | 'ultrasonic'
   | 'servo'
@@ -29,7 +30,7 @@ export type PartProps = {
   ohms?: number;
   /** pot wiper position 0..1 */
   pos?: number;
-  /** LDR light level 0..1 */
+  /** light on an LDR or solar cell, 0 (dark) to 1 (full sun) */
   light?: number;
   /** PIR sees motion */
   motion?: boolean;
@@ -188,6 +189,18 @@ export const PARTS: Record<PartType, PartDef> = {
     height: 6,
     defaults: {light: 0.7},
   },
+  solar: {
+    type: 'solar',
+    name: 'Solar cell',
+    blurb: 'A mini 6 V, 60 mA solar panel on the desk. Its lead plugs into the breadboard: red +, black −. More light gives more voltage and current.',
+    legs: [
+      {name: '+', dc: 0, dr: 0, hint: '+ (red lead)'},
+      {name: '-', dc: 1, dr: 0, hint: '− (black lead)'},
+    ],
+    // only the lead's plug is on the breadboard; the panel lies on the desk in front of it
+    height: 7,
+    defaults: {light: 0.8},
+  },
   pir: {
     type: 'pir',
     name: 'Motion sensor',
@@ -274,7 +287,7 @@ export const PARTS: Record<PartType, PartDef> = {
   },
 };
 
-export const TRAY_ORDER: PartType[] = ['led', 'resistor', 'button', 'pot', 'buzzer', 'rgbled', 'ldr', 'pir', 'ir', 'ultrasonic', 'servo', 'neopixel', 'dht'];
+export const TRAY_ORDER: PartType[] = ['led', 'resistor', 'button', 'pot', 'buzzer', 'rgbled', 'ldr', 'solar', 'pir', 'ir', 'ultrasonic', 'servo', 'neopixel', 'dht'];
 
 // ---------------------------------------------------------------------------------- instances
 
@@ -358,7 +371,7 @@ export function legLabel(type: PartType, leg: string): {text: string; sign: '+' 
   const hint = PARTS[type].legs.find((l) => l.name === leg)?.hint ?? leg;
   if (type === 'led') return leg === 'A' ? {text: '+ long leg', sign: '+'} : {text: '− short leg', sign: '-'};
   if (type === 'rgbled' && leg === 'K') return {text: '− longest leg', sign: '-'};
-  if (type === 'buzzer') return leg === '+' ? {text: '+', sign: '+'} : {text: '−', sign: '-'};
+  if (type === 'buzzer' || type === 'solar') return leg === '+' ? {text: '+', sign: '+'} : {text: '−', sign: '-'};
   const short = hint.replace(/ \(.*\)$/, '');
   if (leg === 'GND' || /^(GND|−)/.test(short)) return {text: short === '−' ? '− GND' : short, sign: '-'};
   if (/^(VCC|V\+)$/.test(leg) || /^(VCC|V\+|\+)/.test(short)) return {text: short === '+' ? '+ power' : short, sign: '+'};

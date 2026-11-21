@@ -8,7 +8,7 @@ import {BatteryPack} from './Battery';
 import {Board} from './Board';
 import {Interaction} from './Interaction';
 import {ix} from './ix';
-import {servoBodyAt} from './PartModels';
+import {DESK_BODY, deskBodyAt} from './PartModels';
 import {boardRect} from '../circuit/boards';
 import {Parts} from './Parts';
 import {Breadboards} from './Breadboards';
@@ -45,14 +45,15 @@ function framed(name: CameraView, canvas: HTMLCanvasElement) {
   const [x, y, z, tx, ty, tz] = VIEWS[name];
   const free = freeArea(canvas);
   let k = 1;
-  // what has to fit: the board, plus any servo standing on the desk beside it
+  // what has to fit: the board, plus any servo or solar panel on the desk in front of it
   const box = {x0: -50, x1: 50, z0: -50, z1: 50};
   for (const p of useStore.getState().parts)
-    if (p.type === 'servo') {
-      const b = servoBodyAt(p);
-      box.x0 = Math.min(box.x0, b.x - 8);
-      box.x1 = Math.max(box.x1, b.x + 8);
-      box.z1 = Math.max(box.z1, b.z + 17);
+    if (p.type in DESK_BODY) {
+      const b = deskBodyAt(p);
+      const d = DESK_BODY[p.type]!;
+      box.x0 = Math.min(box.x0, b.x - d.width - 1);
+      box.x1 = Math.max(box.x1, b.x + d.width + 1);
+      box.z1 = Math.max(box.z1, b.z + d.half + 6);
     }
   for (const b of useStore.getState().boards) {
     const r = boardRect(b);
@@ -93,8 +94,8 @@ function CameraRig() {
     const [x, y, z, tx, ty, tz] = framed(name, canvas);
     if (ref.current) centreInFreeArea(ref.current, canvas, Math.hypot(x - tx, y - ty, z - tz));
   };
-  // a servo or a breadboard appearing or leaving changes what has to fit in view
-  const hasServo = useStore((s) => `${s.parts.some((p) => p.type === 'servo')}-${s.boards.length}`);
+  // a servo, solar panel or breadboard appearing or leaving changes what has to fit in view
+  const hasServo = useStore((s) => `${s.parts.some((p) => p.type in DESK_BODY)}-${s.boards.length}`);
   const firstServo = useRef(true);
   useEffect(() => {
     if (firstServo.current) {

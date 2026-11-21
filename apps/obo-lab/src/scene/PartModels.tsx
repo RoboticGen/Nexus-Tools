@@ -6,17 +6,17 @@
 
 import {useGLTF} from '@react-three/drei';
 import {useFrame, type ThreeEvent} from '@react-three/fiber';
-import {useEffect, useMemo, useRef} from 'react';
+import {useEffect, useMemo, useRef, type ReactNode} from 'react';
 import * as THREE from 'three';
 import {BB, BB_TOP, BOARD, P, TOP} from '../board/layout';
-import {legPositions, type Part, type PartProps} from '../circuit/parts';
+import {legPositions, type Part, type PartProps, type PartType} from '../circuit/parts';
 import {SOCKET_BY_ID, socketAt} from '../circuit/sockets';
 import {boardRect} from '../circuit/boards';
 import {Spring} from '../motion';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
 import {ix} from './ix';
-import {PolarityBadges, SOCKET_Y} from './partKit';
+import {Leg, PolarityBadges, SOCKET_Y} from './partKit';
 import {PLUG_H, obstacles} from './wireRoute';
 import {resistorBands} from './textures';
 
@@ -403,6 +403,79 @@ export function Ldr() {
   );
 }
 
+// ---------------------------------------------------------------------------------- solar cell
+
+function solarTex() {
+  return canvasTex('solar', 360, 260, (g) => {
+    g.fillStyle = '#e9edf2';
+    g.fillRect(0, 0, 360, 260);
+    g.fillStyle = '#16243f';
+    g.fillRect(10, 10, 340, 240);
+    // 4 x 3 cells with thin silver fingers and two busbars each
+    const cw = 340 / 4;
+    const ch = 240 / 3;
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 3; j++) {
+        const x = 10 + i * cw;
+        const y = 10 + j * ch;
+        g.fillStyle = j % 2 === i % 2 ? '#1d3a6b' : '#1a3463';
+        g.fillRect(x + 3, y + 3, cw - 6, ch - 6);
+        g.fillStyle = 'rgba(210,220,235,0.35)';
+        for (let k = 1; k < 8; k++) g.fillRect(x + 3, y + 3 + (k * (ch - 6)) / 8, cw - 6, 1);
+        g.fillStyle = 'rgba(225,232,242,0.9)';
+        g.fillRect(x + cw * 0.3, y + 3, 3, ch - 6);
+        g.fillRect(x + cw * 0.7, y + 3, 3, ch - 6);
+      }
+  });
+}
+
+const SOLAR_PLUG_TOP = 7;
+
+/** the solar cell's lead ends in a 2-pin connector on the breadboard; the panel lies on the desk */
+export function SolarPlug() {
+  return (
+    <group>
+      <PolarityBadges plus={0} minus={P} />
+      <Leg x={0} z={0} top={1.5} />
+      <Leg x={P} z={0} top={1.5} />
+      <mesh position={[P / 2, SOLAR_PLUG_TOP / 2 + 0.5, 0]} castShadow>
+        <boxGeometry args={[5.1, SOLAR_PLUG_TOP - 1, 2.5]} />
+        <meshStandardMaterial color="#1b1b1d" roughness={0.7} />
+      </mesh>
+    </group>
+  );
+}
+
+const SOLAR_HALF = 13;
+const SOLAR_LEAD = ['#d8322b', '#222428'];
+
+/** the panel on the desk in front of the breadboard, its lead running back to the plug */
+export function SolarBody({part}: {part: Part}) {
+  const tex = solarTex();
+  const body = deskBodyAt(part);
+  const cable = useDeskLead(part, body, SOLAR_LEAD, SOLAR_PLUG_TOP, body.z - SOLAR_HALF, 1.4);
+  return (
+    <DeskGroup id={part.id}>
+      {cable}
+      <group position={[body.x, 0, body.z]}>
+        <mesh position-y={0.04} rotation-x={-Math.PI / 2} renderOrder={-1}>
+          <planeGeometry args={[52, 40]} />
+          <meshBasicMaterial map={deskShadow()} transparent depthWrite={false} opacity={0.6} />
+        </mesh>
+        <mesh position-y={1.2} castShadow receiveShadow>
+          <boxGeometry args={[36, 2, SOLAR_HALF * 2]} />
+          <meshStandardMaterial attach="material-0" color="#c9ced6" />
+          <meshStandardMaterial attach="material-1" color="#c9ced6" />
+          <meshStandardMaterial attach="material-2" map={tex} roughness={0.25} metalness={0.2} />
+          <meshStandardMaterial attach="material-3" color="#2a2d33" />
+          <meshStandardMaterial attach="material-4" color="#c9ced6" />
+          <meshStandardMaterial attach="material-5" color="#c9ced6" />
+        </mesh>
+      </group>
+    </DeskGroup>
+  );
+}
+
 // ---------------------------------------------------------------------------------- HC-SR04
 
 export function Ultrasonic({id}: {id?: string}) {
@@ -459,21 +532,30 @@ export function ServoPlug() {
  *  breadboard and of the code panel's side of the view */
 /** the case's half length; it stands end-on with its lead socket facing the breadboard */
 export const SERVO_HALF = 11.4;
+const SERVO_LEAD = ['#6b3f22', '#e03131', '#f08c00'];
 const SERVO_GAP = 4.8; // from the breadboard's front edge to the case: room for the lead's bend, ears clear of the edge
 
-/** where a servo's body stands: on the desk, end-on against the breadboard's front edge and in
- *  line with its plug, so its short lead goes straight over the edge into the case */
-export function servoBodyAt(p: Pick<Part, 'x' | 'z' | 'rot'>) {
-  const legs = legPositions('servo', p.x, p.z, p.rot);
+/** parts whose body stands on the desk in front of the breadboard, joined to a plug in it by a
+ *  short lead: half its depth and width, and the gap left for the lead's bend */
+export const DESK_BODY: Partial<Record<PartType, {half: number; width: number; gap: number}>> = {
+  servo: {half: SERVO_HALF, width: 7, gap: SERVO_GAP},
+  solar: {half: SOLAR_HALF, width: 18, gap: 3},
+};
+
+/** where such a body stands: on the desk against the breadboard's front edge, in line with its
+ *  plug, so the lead goes straight over the edge */
+export function deskBodyAt(p: Pick<Part, 'type' | 'x' | 'z' | 'rot'>) {
+  const legs = legPositions(p.type, p.x, p.z, p.rot);
   const x = legs.reduce((s, l) => s + l[0], 0) / legs.length;
   const {edge, x0, x1} = frontOf(p);
-  return new THREE.Vector3(Math.min(x1, Math.max(x0, x)), -SOCKET_Y, edge + SERVO_GAP + SERVO_HALF);
+  const d = DESK_BODY[p.type]!;
+  return new THREE.Vector3(Math.min(x1, Math.max(x0, x)), -SOCKET_Y, edge + d.gap + d.half);
 }
 
 /** the front edge (z) and usable width of the breadboard a part is plugged into: the OBO PLAY's
  *  own, or an extra one on the desk */
-function frontOf(p: Pick<Part, 'x' | 'z' | 'rot'>) {
-  const legs = legPositions('servo', p.x, p.z, p.rot);
+function frontOf(p: Pick<Part, 'type' | 'x' | 'z' | 'rot'>) {
+  const legs = legPositions(p.type, p.x, p.z, p.rot);
   const board = socketAt(legs[0][0], legs[0][1], 0.6)?.board;
   const b = board ? useStore.getState().boards.find((q) => q.id === board) : undefined;
   if (b) {
@@ -495,33 +577,16 @@ function deskShadow() {
   });
 }
 
-/** servo bodies live in world space (on the table), so they never land on the breadboard */
-export function ServoBody({part}: {part: Part}) {
-  const horn = useRef<THREE.Group>(null);
-  const ang = useRef(0);
-  const label = servoLabel();
-  useFrame((state, dt) => {
-    if (!horn.current) return;
-    const target = out.servos[part.id];
-    if (target == null) return;
-    const max = (600 * Math.PI) / 180; // SG90: about 0.1 s per 60°
-    const goal = (target * Math.PI) / 180;
-    const d = goal - ang.current;
-    ang.current += Math.sign(d) * Math.min(Math.abs(d), max * dt);
-    horn.current.rotation.y = ang.current - Math.PI / 2;
-    if (Math.abs(d) > 0.001) state.invalidate();
-  });
-  const body = servoBodyAt(part);
-  // lead: out of the top of the plug, lying on the breadboard (lifted only over what's in its
-  // way), bent over the front edge and straight into the socket low on the case's end
+/** a desk body's lead: out of the top of its plug, lying on the breadboard (lifted only over
+ *  what's in its way), bent over the front edge and into the body's near face at height `endY` */
+function useDeskLead(part: Part, body: THREE.Vector3, colors: string[], top: number, face: number, endY: number) {
   const parts = useStore((s) => s.parts);
   const wires = useStore((s) => s.wires);
   const cable = useMemo(() => {
     const rot = (-part.rot * Math.PI) / 2;
-    const colors = ['#6b3f22', '#e03131', '#f08c00'];
     const edge = frontOf(part).edge;
     const lie = BB_TOP + 0.6;
-    const face = body.z - SERVO_HALF;
+    const mid = (colors.length - 1) / 2;
     // what stands between the plug and the front edge: other parts and wire plugs
     let over = lie;
     let past = part.z;
@@ -540,34 +605,41 @@ export function ServoBody({part}: {part: Part}) {
         }
       }
     return colors.map((c, i) => {
-      // each strand comes out of its hole in the top of the servo's connector
-      const local = new THREE.Vector3(i * P, PLUG_TOP - 0.4, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+      // each strand comes out of its hole in the top of the connector
+      const local = new THREE.Vector3(i * P, top - 0.4, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
       const start = new THREE.Vector3(part.x, SOCKET_Y, part.z).add(local);
-      const x = body.x + (i - 1) * 1.05; // strands side by side once they leave the plug
+      const x = body.x + (i - mid) * 1.05; // strands side by side once they leave the plug
       const pts = [start, new THREE.Vector3(start.x, start.y + 2, start.z + 2), new THREE.Vector3((start.x + x) / 2, Math.max(over, start.y - 3), start.z + 5)];
       if (over > lie) pts.push(new THREE.Vector3(x, over, past + 1.5), new THREE.Vector3(x, lie + 0.8, Math.min(past + 6, edge - 3)));
       else if (edge - start.z > 12) pts.push(new THREE.Vector3(x, lie + 0.6, start.z + 10));
       pts.push(
         new THREE.Vector3(x, lie, edge - 1.4),
         new THREE.Vector3(x, BB_TOP - 0.6, edge + 0.8),
-        new THREE.Vector3(x, 5.2, edge + 1.6),
-        new THREE.Vector3(x, 3.2, face - 0.4),
-        new THREE.Vector3(x, 3.2, face + 1.5),
+        new THREE.Vector3(x, Math.max(endY + 2, 5.2), edge + 1.6),
+        new THREE.Vector3(x, endY, face - 0.4),
+        new THREE.Vector3(x, endY, face + 1.5),
       );
       const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
       return {c, geo: new THREE.TubeGeometry(curve, 120, 0.48, 6)};
     });
-  }, [part.x, part.z, part.rot, body.x, body.z, parts, wires]);
+  }, [part.x, part.z, part.rot, body.x, body.z, parts, wires, colors, top, face, endY]);
   useEffect(() => () => cable.forEach(({geo}) => geo.dispose()), [cable]);
-  // the body is in world space, outside the part's own group, so it selects the servo itself
-  const select = (e: ThreeEvent<PointerEvent>) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    useStore.setState({selection: {kind: 'part', id: part.id}, wiringFrom: null});
-  };
+  return cable.map(({c, geo}) => (
+    <mesh key={c} geometry={geo} castShadow>
+      <meshStandardMaterial color={c} roughness={0.5} />
+    </mesh>
+  ));
+}
+
+/** desk bodies are in world space, outside their part's own group, so pointing at them selects the part */
+function DeskGroup({id, children}: {id: string; children: ReactNode}) {
   return (
     <group
-      onPointerDown={select}
+      onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        useStore.setState({selection: {kind: 'part', id}, wiringFrom: null});
+      }}
       onClick={(e) => e.stopPropagation()}
       onPointerOver={(e) => {
         e.stopPropagation();
@@ -579,11 +651,32 @@ export function ServoBody({part}: {part: Part}) {
         document.body.style.cursor = '';
       }}
     >
-      {cable.map(({c, geo}) => (
-        <mesh key={c} geometry={geo} castShadow>
-          <meshStandardMaterial color={c} roughness={0.5} />
-        </mesh>
-      ))}
+      {children}
+    </group>
+  );
+}
+
+/** servo bodies live in world space (on the table), so they never land on the breadboard */
+export function ServoBody({part}: {part: Part}) {
+  const horn = useRef<THREE.Group>(null);
+  const ang = useRef(0);
+  const label = servoLabel();
+  useFrame((state, dt) => {
+    if (!horn.current) return;
+    const target = out.servos[part.id];
+    if (target == null) return;
+    const max = (600 * Math.PI) / 180; // SG90: about 0.1 s per 60°
+    const goal = (target * Math.PI) / 180;
+    const d = goal - ang.current;
+    ang.current += Math.sign(d) * Math.min(Math.abs(d), max * dt);
+    horn.current.rotation.y = ang.current - Math.PI / 2;
+    if (Math.abs(d) > 0.001) state.invalidate();
+  });
+  const body = deskBodyAt(part);
+  const cable = useDeskLead(part, body, SERVO_LEAD, PLUG_TOP, body.z - SERVO_HALF, 3.2);
+  return (
+    <DeskGroup id={part.id}>
+      {cable}
       {/* end-on: the lead end (local +x) faces the breadboard, the shaft end faces the student */}
       <group position={[body.x, 0, body.z]} rotation-y={Math.PI / 2}>
         <mesh position-y={0.04} rotation-x={-Math.PI / 2} renderOrder={-1}>
@@ -634,7 +727,7 @@ export function ServoBody({part}: {part: Part}) {
           <ServoHorn />
         </group>
       </group>
-    </group>
+    </DeskGroup>
   );
 }
 
