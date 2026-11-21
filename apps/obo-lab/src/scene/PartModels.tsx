@@ -23,7 +23,7 @@ import {resistorBands} from './textures';
 export const PARTS_MODEL = '/models/parts.glb';
 const BOARD_TOP = 1.595; // kicad-cli puts components on a 1.6 mm board
 
-type ModelName = 'BUZZER' | 'BUTTON' | 'LDR' | 'HDR3' | 'HDR4' | 'SOCK3' | 'ULTRASONIC';
+type ModelName = 'BUZZER' | 'LDR' | 'HDR3' | 'HDR4' | 'SOCK3' | 'ULTRASONIC';
 
 /** one part from parts.glb, in mm; `rot` turns it about y, `at` moves it. Models are centred on
  *  their own bounding box (the 3-pin headers on their middle pin), not on pin 1 */
@@ -207,60 +207,6 @@ export function Resistor({props}: {props: PartProps}) {
             <meshStandardMaterial color={c} roughness={0.45} metalness={i === 3 ? 0.65 : 0} />
           </mesh>
         ))}
-      </group>
-    </group>
-  );
-}
-
-// ---------------------------------------------------------------------------------- push button
-
-const CAP_COLORS = ['#25b864', '#e5484d', '#fdb713', '#2f7dff'];
-
-/** 12 mm tactile switch (Würth 430476085716) straddling the gap, with a round coloured cap */
-export function Button({id}: {id?: string}) {
-  const pressed = useStore((s) => (id ? s.pressed.has(id) : false));
-  const cap = useRef<THREE.Group>(null);
-  const spring = useRef(new Spring(0, 0, 'snappy'));
-  const color = CAP_COLORS[id ? [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % CAP_COLORS.length : 0];
-  useFrame((state, dt) => {
-    spring.current.target = pressed ? -0.8 : 0;
-    const y = spring.current.step(dt);
-    if (cap.current) cap.current.position.y = y;
-    if (!spring.current.settled) state.invalidate();
-  });
-  const press = (e: ThreeEvent<PointerEvent>) => {
-    if (!id) return;
-    e.stopPropagation();
-    useStore.setState((s) => ({pressed: new Set(s.pressed).add(id)}));
-    const up = () => {
-      useStore.setState((s) => {
-        const next = new Set(s.pressed);
-        next.delete(id);
-        return {pressed: next};
-      });
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointerup', up);
-  };
-  return (
-    <group>
-      {/* model pins (0,0)-(12.5,5) turned so 12.5 mm runs across the gap */}
-      <Model name="BUTTON" rot={-90} at={[5.04, 0, 0.1]} />
-      <group ref={cap} position={[P, 0, 2.5 * P]}>
-        <mesh
-          position-y={10.3}
-          castShadow
-          onPointerDown={press}
-          onPointerOver={() => (document.body.style.cursor = 'pointer')}
-          onPointerOut={() => (document.body.style.cursor = '')}
-        >
-          <cylinderGeometry args={[5.1, 5.4, 3.2, 40]} />
-          <meshStandardMaterial color={color} roughness={0.35} emissive={color} emissiveIntensity={pressed ? 0.25 : 0} />
-        </mesh>
-        <mesh position-y={11.92} rotation-x={-Math.PI / 2}>
-          <ringGeometry args={[3.6, 4.4, 40]} />
-          <meshStandardMaterial color="#ffffff" transparent opacity={0.18} roughness={0.2} />
-        </mesh>
       </group>
     </group>
   );

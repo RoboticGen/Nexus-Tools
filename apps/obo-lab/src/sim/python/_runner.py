@@ -1,7 +1,10 @@
 # Started by the worker: patches time so sleeping yields to the simulator (and fires pin
-# IRQs), traces the student's lines for the editor, then runs main.py.
+# IRQs and machine.Timer callbacks), traces the student's lines for the editor, then runs main.py.
 import sys, time, js
-sys.path.append("/lib")
+# /lib first, so our asyncio replaces the browser build's (which has no asyncio.run)
+if "/lib" in sys.path:
+    sys.path.remove("/lib")
+sys.path.insert(0, "/lib")
 import machine
 
 _hw = js.obo
@@ -14,13 +17,30 @@ def _sleep_ms(ms):
         left = time.ticks_diff(end, time.ticks_ms())
         if left <= 0:
             break
-        if _hw.sleep(left):
+        if _hw.sleep(machine._ms_to_next_timer(left)):
             machine._check_irqs()
+        machine._run_timers()
     machine._check_irqs()
+    machine._run_timers()
 
 
 def _sleep(s):
     _sleep_ms(s * 1000)
+
+
+def _input(prompt=""):
+    if prompt:
+        print(prompt, end="")
+    while True:
+        line = _hw.readline()
+        if line is not None:
+            return line
+        _sleep_ms(20)  # like the real board, timers and IRQs still run while input() waits
+
+
+import builtins
+
+builtins.input = _input
 
 
 def _sleep_us(us):
@@ -65,21 +85,44 @@ def _vars():
 
 def _trace(frame, event, arg):
     if frame.f_code.co_filename == "main.py":
-        if event == "line" and _hw.line(frame.f_lineno):
+        # the debugger stops only on an explicit 1 (a stand-in board's line() may return nothing)
+        if event == "line" and _hw.line(frame.f_lineno) == 1:
             _hw.paused(frame.f_lineno, _vars())
+        if machine._timers:  # so timers also fire inside busy loops that never sleep
+            machine._run_timers()
         return _trace
     return None
 
 
+def _idle():
+    _sleep_ms(1)
+
+
+def _idle_passes(src):
+    # `pass` compiles to nothing, so `while True: pass` never reaches the tracer and timers and
+    # IRQs would never fire; a 1 ms yield in its place keeps line numbers and lets them run
+    out = []
+    for line in src.split("\n"):
+        code = line.split("#")[0].rstrip()
+        if code.strip() == "pass" or code.endswith(": pass") or code.endswith(":pass"):
+            i = line.rfind("pass", 0, len(code))
+            line = line[:i] + "_idle()" + line[i + 4 :]
+        out.append(line)
+    return "\n".join(out)
+
+
 def _run():
-    src = open("/main.py").read()
+    src = _idle_passes(open("/main.py").read())
     code = compile(src, "main.py", "exec")
-    g = {"__name__": "__main__"}
+    g = {"__name__": "__main__", "_idle": _idle}
     global _G
     _G = g
     if _hw.tracing():
         sys.settrace(_trace)
     try:
         exec(code, g)
+        # as on the real board, timers and pin interrupts keep running after main.py ends
+        while machine._timers or machine._irqs:
+            _sleep_ms(1000)
     finally:
         sys.settrace(None)

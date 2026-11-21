@@ -7,17 +7,16 @@ import {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import {legCentre, PARTS} from '../circuit/parts';
 import {buildNets} from '../circuit/solve';
-import {SOCKETS, SOCKET_BY_ID, nearestSocket, socketAt} from '../circuit/sockets';
+import {SOCKETS, SOCKET_BY_ID, socketAt} from '../circuit/sockets';
 import {Spring} from '../motion';
 import {actions, autoColor, blocked, coveringPart, occupancy, toast, useStore} from '../store';
 import {PARTS as PART_DEFS} from '../circuit/parts';
+import {PLANE_Y, dragTo, snapPart} from './drag';
 import {ix} from './ix';
 import {boardBlocked, boardRect, snapBoard} from '../circuit/boards';
 import {servoBodyAt, SERVO_HALF} from './PartModels';
 import {LegGuides} from './LegGuides';
 import {PartBody} from './Parts';
-
-const PLANE_Y = 10.1;
 
 /** the desk around each servo standing at the board's edge, which breadboards must keep clear of */
 function servoRects() {
@@ -28,11 +27,6 @@ function servoRects() {
       const b = servoBodyAt(p);
       return {x0: b.x - 7, x1: b.x + 7, z0: b.z - SERVO_HALF - 5, z1: b.z + SERVO_HALF + 5};
     });
-}
-
-function snapPart(type: Parameters<typeof legCentre>[0], rot: number, px: number, pz: number, offX: number, offZ: number) {
-  const s = nearestSocket(px + offX, pz + offZ, 4);
-  return s ? {x: s.x, z: s.z, snapped: true} : {x: px + offX, z: pz + offZ, snapped: false};
 }
 
 export function Interaction() {
@@ -53,20 +47,7 @@ export function Interaction() {
     });
     ix.overInteractive = !!sock || onBoard || !!st.placing || !!st.placingBoard || !!st.wiringFrom || !!ix.boardDrag;
 
-    if (ix.drag) {
-      const d = ix.drag;
-      const part = st.parts.find((p) => p.id === d.id);
-      if (part) {
-        if (Math.hypot(e.clientX - d.startX, e.clientY - d.startZ) > 4) d.moved = true;
-        if (d.moved) {
-          const s = snapPart(part.type, part.rot, x, z, d.offX, d.offZ);
-          d.x = s.x;
-          d.z = s.z;
-          d.reason = s.snapped ? blocked({...part, x: s.x, z: s.z}, part.id) : 'Drop it on the breadboard';
-          d.ok = !d.reason;
-        }
-      }
-    }
+    dragTo(x, z, e.clientX, e.clientY);
     if (st.placingBoard) {
       const bx = snapBoard(x);
       const bz = snapBoard(z);
@@ -88,8 +69,8 @@ export function Interaction() {
     }
     if (st.placing) {
       const [cx, cz] = legCentre(st.placing.type, st.placing.rot);
-      const s = snapPart(st.placing.type, st.placing.rot, x, z, -cx, -cz);
-      const reason = s.snapped ? blocked({type: st.placing.type, x: s.x, z: s.z, rot: st.placing.rot}) : 'Drop it on the breadboard';
+      const s = snapPart(x, z, -cx, -cz);
+      const reason = s.snapped ? blocked({type: st.placing.type, x: s.x, z: s.z, rot: st.placing.rot}) : 'Drop it on a breadboard';
       ix.ghost = {...st.placing, x: s.x, z: s.z, ok: !reason, reason, visible: true};
     }
     invalidate();
@@ -127,6 +108,15 @@ export function Interaction() {
       return;
     }
     e.stopPropagation();
+    if (st.meter) {
+      const m = st.meter;
+      if (occupancy(st.parts, st.wires).has(sock.id) || sock.id === (m.next === 'red' ? m.black : m.red)) {
+        toast('That hole is already in use. Put the probe in a free hole connected to it.');
+        return;
+      }
+      useStore.setState({meter: {...m, [m.next]: sock.id, next: m.next === 'red' ? 'black' : 'red'}});
+      return;
+    }
     if (!st.wiringFrom) {
       const used = occupancy(st.parts, st.wires);
       if (used.has(sock.id)) {
@@ -221,6 +211,8 @@ export function Interaction() {
         onPointerDown={down}
         onPointerLeave={leave}
         onClick={(e) => {
+          // a press that moved was a drag (a part or the camera), not a click on empty board
+          if (e.delta > 4) return;
           // the plane sits at breadboard height, so it is hit before anything on the table (the
           // servo): only a click on nothing else clears the selection
           if (e.intersections.some((i) => i.eventObject !== e.eventObject)) return;
@@ -239,6 +231,7 @@ export function Interaction() {
       <LegGuides />
       <WirePreview />
       <Ghost />
+      <Probes />
     </group>
   );
 }
@@ -370,6 +363,42 @@ function Ghost() {
       <group rotation-y={(-placing.rot * Math.PI) / 2}>
         <PartBody type={placing.type} props={placing.props} ghost />
       </group>
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------------- multimeter probes
+
+function Probe({socket, color}: {socket: string | null; color: string}) {
+  if (!socket) return null;
+  const s = SOCKET_BY_ID.get(socket)!;
+  // straight up and narrower than the 2.54 mm pitch, so it never covers the neighbouring holes;
+  // the long tip lifts the handle clear of leg and wire plugs
+  return (
+    <group position={[s.x, s.y, s.z]}>
+      <mesh position-y={4}>
+        <cylinderGeometry args={[0.16, 0.05, 8, 8]} />
+        <meshStandardMaterial color="#d7dbe0" metalness={0.8} roughness={0.3} />
+      </mesh>
+      <mesh position-y={13}>
+        <cylinderGeometry args={[0.95, 0.75, 10, 16]} />
+        <meshStandardMaterial color={color} roughness={0.5} />
+      </mesh>
+      <mesh position-y={8.3}>
+        <cylinderGeometry args={[1.1, 1.1, 0.6, 16]} />
+        <meshStandardMaterial color={color} roughness={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+function Probes() {
+  const meter = useStore((s) => s.meter);
+  if (!meter) return null;
+  return (
+    <group>
+      <Probe socket={meter.red} color="#e5322b" />
+      <Probe socket={meter.black} color="#26272b" />
     </group>
   );
 }

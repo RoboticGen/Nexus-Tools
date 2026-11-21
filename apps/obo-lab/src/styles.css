@@ -1,4 +1,4 @@
-/* OBO PLAY Simulator. RoboticGen Academy palette (rgen-brand-hub) in light and dark themes;
+/* OBO Lab. RoboticGen Academy palette (rgen-brand-hub) in light and dark themes;
    motion curves from the Opus Motion Library (src/motion.ts). */
 
 /* ---------------------------------------------------------------- tokens */
@@ -45,6 +45,17 @@
   --syn-def: #022f49;
   --syn-prop: #0f6fa3;
   --syn-punct: #5a6b7a;
+
+  /* names some panels use: aliases of the theme colours, so they follow dark mode */
+  --ink: var(--text);
+  --slate: var(--muted);
+  --mist: var(--surface-2);
+  --panel: var(--glass);
+  --panel-solid: var(--surface);
+  --cyan-soft: var(--accent-soft);
+  --yellow-deep: #f5a800;
+  --steel: #939598;
+  --charcoal: #1f2022;
 
   --radius: 14px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -178,51 +189,66 @@ input:focus-visible {
   gap: 10px;
   min-width: 0;
 }
-.brand-logo {
-  height: 38px;
+.brand-wordmark {
+  height: 34px;
   width: auto;
   display: block;
+  flex-shrink: 0;
 }
-.brand-text {
+:root[data-theme='dark'] .brand-wordmark {
+  filter: brightness(0) invert(1);
+}
+.project-name-wrap {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  line-height: 1.05;
-  padding-left: 12px;
-  border-left: 1px solid var(--hair);
+  align-items: center;
+  min-width: 0;
+  margin-left: 10px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition: border-color 160ms, background 160ms;
 }
-.brand-name {
-  font-weight: 850;
-  letter-spacing: 0.06em;
-  color: var(--heading);
-  font-size: 14px;
+.project-name-wrap:hover {
+  background: var(--surface-2);
 }
-.brand-sub {
-  font-size: 11px;
-  color: var(--cyan);
-  font-weight: 650;
-  letter-spacing: 0.04em;
+.project-name-wrap:has(.project-name:focus) {
+  border-color: var(--cyan);
+  background: var(--surface);
 }
 .project-name {
-  margin-left: 6px;
-  min-width: 60px;
+  min-width: 0;
   max-width: 240px;
-  flex: 1;
-  border: 1px solid transparent;
+  field-sizing: content;
+  border: 0;
   background: transparent;
-  border-radius: 8px;
-  padding: 6px 8px;
+  padding: 4px 6px;
   font: inherit;
   font-weight: 600;
   color: var(--text);
-  transition: border-color 160ms, background 160ms;
+  text-overflow: ellipsis;
+  cursor: text;
 }
-.project-name:hover {
-  background: var(--surface-2);
-}
-.project-name:focus {
+.project-name:focus,
+.project-name:focus-visible {
   outline: none;
-  border-color: var(--cyan);
-  background: var(--surface);
+}
+.icon-btn.project-edit {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.icon-btn.project-edit svg {
+  width: 15px;
+  height: 15px;
+}
+.icon-btn.project-edit:hover {
+  color: var(--heading);
+}
+.project-name-wrap:has(.project-name:focus) .project-edit {
+  color: var(--cyan);
 }
 
 .run-group {
@@ -423,8 +449,24 @@ input:focus-visible {
   overscroll-behavior: contain;
   scroll-padding: 8px;
 }
-.file-pop {
-  width: 230px;
+.menu.project-menu {
+  position: static;
+}
+.menu-pop.project-pop {
+  left: 0;
+  right: auto;
+  width: 220px;
+  transform-origin: top left;
+}
+.project-pop .menu-item {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.project-pop .menu-item svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 @keyframes pop {
   from {
@@ -549,11 +591,60 @@ body.resizing .workspace {
     transform: translateX(-16px);
   }
 }
-.tray-scroll {
-  flex: 1;
-  min-height: 0;
+.tray {
   overflow-y: auto;
-  padding: 12px 12px 4px;
+  overscroll-behavior: contain;
+  padding: 12px;
+  gap: 6px;
+}
+.tray .tray-title {
+  margin: 6px 0 0;
+}
+.tray-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px -2px -2px 0;
+}
+.tray-head .tray-title {
+  margin: 0;
+}
+.icon-btn.tray-hide {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.tray-hide svg {
+  transform: rotate(90deg);
+}
+.tray-open {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 14px 0 6px;
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  border: 1px solid var(--glass-edge);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--heading);
+  animation: slide-in 420ms var(--ease-out) both;
+}
+.tray-open svg {
+  width: 28px;
+  height: 28px;
+}
+.tray-open:hover {
+  background: var(--surface);
 }
 .tray-group + .tray-group {
   margin-top: 12px;
@@ -589,6 +680,29 @@ body.resizing .workspace {
   touch-action: none;
   animation: rise 420ms var(--ease-out) both;
   transition: transform 220ms var(--ease-back), border-color 160ms, box-shadow 200ms, background 160ms;
+}
+.tray-item > svg {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.tray-item > span:not(.tray-icon) {
+  width: 100%;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.15;
+  text-align: center;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.tray .swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  justify-items: center;
+  padding: 2px 0 2px;
 }
 .tray-icon {
   display: grid;
@@ -808,7 +922,7 @@ input[type='range'] {
   position: absolute;
   top: 14px;
   left: 240px;
-  right: 14px;
+  right: 70px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -954,6 +1068,8 @@ input[type='range'] {
   gap: 4px;
   z-index: 16;
   pointer-events: none;
+  /* entrance lives here, not on the button, so the cheer swapping the button's animation can't replay it */
+  animation: slide-up 700ms var(--ease-back) 400ms both;
 }
 .guide-obo {
   pointer-events: auto;
@@ -962,7 +1078,6 @@ input[type='range'] {
   padding: 0;
   filter: drop-shadow(0 8px 14px rgba(2, 47, 73, 0.25));
   transition: transform 260ms var(--ease-back);
-  animation: slide-up 700ms var(--ease-back) 400ms both;
 }
 .guide-obo:hover {
   transform: scale(1.08) rotate(-3deg);
@@ -993,9 +1108,27 @@ input[type='range'] {
   border-color: var(--coral);
 }
 .guide-bubble.is-cheer {
-  border-color: var(--leaf);
-  font-size: 15px;
+  padding: 8px 18px;
+  border-color: var(--navy);
+  border-radius: 999px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 18px;
   font-weight: 800;
+}
+:root[data-theme='dark'] .guide-bubble.is-cheer {
+  border-color: var(--cyan);
+  background: var(--cyan);
+}
+/* one pop as the cheer starts; the cheer pose itself keeps him bouncing */
+.guide-obo.is-cheering {
+  transform-origin: 50% 100%;
+  animation: guide-pop 520ms var(--ease-back);
+}
+@keyframes guide-pop {
+  40% {
+    transform: translateY(-14px) scale(1.1);
+  }
 }
 @keyframes bubble-in {
   from {
@@ -1010,15 +1143,15 @@ input[type='range'] {
   }
 }
 
-/* celebration bursts out of the corner Obo */
+/* confetti and sparkles burst from behind the corner Obo; the offsets put the burst origin on him */
 .celebrate {
   position: absolute;
-  right: -110px;
-  bottom: -40px;
+  right: -164px;
+  bottom: -78px;
   width: 420px;
   height: 420px;
   pointer-events: none;
-  z-index: 17;
+  z-index: -1;
 }
 .celebrate-fx {
   position: absolute;
@@ -1229,6 +1362,14 @@ input[type='range'] {
 .splash img {
   height: auto;
   animation: rise 700ms var(--ease-out) 150ms both;
+}
+.splash-wordmark {
+  width: 280px;
+  height: auto;
+  animation: rise 700ms var(--ease-out) 260ms both;
+}
+:root[data-theme='dark'] .splash-wordmark {
+  filter: brightness(0) invert(1);
 }
 .splash-title {
   font-weight: 800;
@@ -2355,4 +2496,232 @@ input[type='range'] {
   .theme-item {
     display: flex;
   }
+}
+
+/* ---------------------------------------------------------------- multimeter, board controls, code tools, serial input */
+
+.slider-value {
+  min-width: 58px;
+  font-variant-numeric: tabular-nums;
+}
+.meter-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* fixed so the panel doesn't jump as the reading changes length */
+  width: 190px;
+}
+.meter-lcd {
+  font-family: var(--mono);
+  font-size: 22px;
+  font-weight: 650;
+  text-align: right;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #1f2a1f;
+  color: #7ee2a8;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+.meter-lcd.ok {
+  color: #c9ffdf;
+  text-shadow: 0 0 8px rgba(48, 209, 88, 0.8);
+}
+.meter-ctl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.probe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 72px;
+}
+.probe-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+.probe-dot.red {
+  background: #e5322b;
+}
+.probe-dot.black {
+  background: #26272b;
+}
+/* undo, redo and camera views, in the 3D view's top-right corner */
+.view-ctl {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  border: 1px solid var(--glass-edge);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  animation: slide-in 600ms var(--ease-out) both;
+}
+.view-ctl-sep {
+  height: 1px;
+  margin: 3px 6px;
+  background: var(--hair);
+}
+.stage.show-diagram .view-ctl {
+  display: none;
+}
+.sensor-chip button.chip-reading {
+  background: transparent;
+  padding: 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+.code-head-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: var(--surface);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--heading);
+  transition: border-color 160ms, background 160ms;
+}
+.copy-btn:hover {
+  border-color: var(--cyan);
+  background: var(--surface-2);
+}
+.copy-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.console-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 10px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: #6fd3ec;
+}
+.console-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid #23394a;
+  border-radius: 8px;
+  background: #13242f;
+  color: #e9f3f7;
+  font: inherit;
+  transition: border-color 160ms, box-shadow 160ms;
+}
+.console-input input::placeholder {
+  color: #5f7a8a;
+}
+.console-input input:focus {
+  outline: none;
+  border-color: var(--cyan);
+}
+.console-input input:disabled {
+  opacity: 0.55;
+}
+.console-input.is-waiting input {
+  border-color: var(--yellow);
+  box-shadow: 0 0 0 3px rgba(253, 183, 19, 0.2);
+}
+
+@media (max-width: 900px) {
+  /* no room in the top bar, so the name floats over the 3D view's free top-left corner */
+  .project-name-wrap {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 10px;
+    max-width: calc(100% - 82px);
+    margin: 0;
+    background: var(--glass);
+    backdrop-filter: blur(14px) saturate(1.3);
+    -webkit-backdrop-filter: blur(14px) saturate(1.3);
+    border-color: var(--glass-edge);
+    box-shadow: var(--shadow);
+  }
+  .project-name {
+    display: block;
+    max-width: 100%;
+  }
+  .tray-head {
+    margin: 0;
+  }
+  .tray-hide svg {
+    transform: none;
+  }
+  .tray-open {
+    top: auto;
+    left: 10px;
+    bottom: 10px;
+  }
+  .meter .insp-icon {
+    display: none;
+  }
+  .meter-main {
+    flex: 1;
+  }
+  .warnings {
+    top: 62px;
+    left: 10px;
+    right: 62px;
+  }
+  .view-ctl {
+    top: 10px;
+    right: 10px;
+  }
+  /* anchor menus to the top bar's right edge so they can't spill off the left of the screen */
+  .topbar .menu {
+    position: static;
+  }
+  .menu-pop {
+    right: 10px;
+    max-width: calc(100vw - 20px);
+  }
+  /* Obo gets his own corner beside the parts strip instead of sitting on top of it */
+  .tray {
+    right: 82px;
+  }
+  .guide {
+    right: 8px;
+    bottom: 10px;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .guide-obo svg {
+    width: 70px;
+    height: auto;
+  }
+  .guide-bubble {
+    margin-bottom: 26px;
+    max-width: calc(100vw - 20px);
+  }
+}
+@media (max-width: 560px) {
+  .brand-wordmark {
+    display: none;
+  }
+}
+/* parts cards with a two-line name ("Temp & humidity") still fit */
+.tray .tray-item {
+  gap: 3px;
+  padding: 5px 4px 4px;
 }

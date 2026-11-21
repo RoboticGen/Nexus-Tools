@@ -4,6 +4,7 @@ import {Suspense, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {useStore, type CameraView} from '../store';
 import {prefersReducedMotion} from '../motion';
+import {BatteryPack} from './Battery';
 import {Board} from './Board';
 import {Interaction} from './Interaction';
 import {ix} from './ix';
@@ -215,10 +216,12 @@ function ChipMover() {
 export function Scene() {
   const [dpr, setDpr] = useState(Math.min(2, window.devicePixelRatio));
   const dark = useStore((s) => s.theme === 'dark');
-  const shadowKey = useStore((s) => `${s.parts.length}-${s.wires.length}-${s.boards.map((b) => `${b.x},${b.z}`).join(';')}`);
+  const shadowKey = useStore((s) => `${s.parts.length}:${s.wires.length}:${!!s.battery}:${s.boards.map((b) => `${b.x},${b.z}`).join(';')}`);
   return (
     <Canvas
       frameloop="demand"
+      // R3F debounces resizes by 50 ms by default, so the board only reframed after the code panel finished sliding
+      resize={{debounce: 0}}
       dpr={dpr}
       camera={{fov: FOV, near: 2, far: 3000, position: [150, 320, 330]}}
       gl={{antialias: true, powerPreference: 'high-performance', alpha: true}}
@@ -240,11 +243,15 @@ export function Scene() {
         </Environment>
       </Suspense>
       <group>
+        {/* the board shows first; parts (some load their models) follow in their own boundary */}
         <Suspense fallback={null}>
           <Board />
           <Breadboards />
+        </Suspense>
+        <Suspense fallback={null}>
           <Parts />
           <Wires />
+          <BatteryPack />
           <Interaction />
         </Suspense>
       </group>

@@ -4,10 +4,12 @@
 // asks for a frame with invalidate(). That keeps a blinking LED from touching the React tree.
 
 import {invalidate} from '@react-three/fiber';
+import {pixelColors, pixelCount} from '../circuit/parts';
+import {boardRails, packVolts} from '../circuit/power';
 import {solve, type PinState, type SolveResult} from '../circuit/solve';
 import {checkCircuit} from '../circuit/check';
 import {actions, useStore} from '../store';
-import {CTRL, makeShared, type FromWorker, type PinUpdate} from './protocol';
+import {CTRL, STDIN_BYTES, makeShared, type FromWorker, type PinUpdate} from './protocol';
 
 export const out = {
   leds: {} as Record<string, number>,
@@ -16,6 +18,9 @@ export const out = {
   servos: {} as Record<string, number | null>,
   buzzers: {} as Record<string, number>,
   oled: {fb: new Uint8Array(1024) as Uint8Array, on: false, invert: false, contrast: 255, version: 0},
+  /** each NeoPixel part's colours, r g b 0..1 per pixel */
+  pixels: {} as Record<string, Float32Array>,
+  pixelsVersion: 0,
   powered: true,
   result: null as SolveResult | null,
   version: 0,
@@ -34,7 +39,7 @@ function spawn() {
 }
 
 /** keep one booted interpreter waiting so Run starts instantly */
-function prewarm() {
+export function prewarm() {
   if (spare || !canIsolate) return;
   spare = spawn();
 }
@@ -51,18 +56,21 @@ export function resolve() {
 let lastWarnKey = '';
 function runSolve() {
   solveQueued = false;
-  const {parts, wires, pressed} = useStore.getState();
-  const r = solve({parts, wires, pins, pressed});
+  const {parts, wires, pressed, battery} = useStore.getState();
+  const rails = boardRails(battery);
+  const r = solve({parts, wires, pins, pressed, rails});
   out.result = r;
   out.leds = r.leds;
   out.rgb = r.rgb;
   out.onboardLed = r.onboardLed;
   out.servos = r.servos;
   out.buzzers = r.buzzers;
-  out.powered = !r.shorted;
+  out.powered = rails.on && !r.shorted;
   out.version++;
   shared.view.volts.set(r.pinVolts);
   shared.view.echo.set(r.echoUs);
+  shared.view.dht.set(r.dht);
+  updatePixels(r);
   Atomics.add(shared.view.ctrl, CTRL.WAKE, 1);
   Atomics.notify(shared.view.ctrl, CTRL.WAKE);
   sound(r.buzzers);
@@ -75,9 +83,75 @@ function runSolve() {
 }
 
 useStore.subscribe((s, p) => {
-  if (s.parts !== p.parts || s.wires !== p.wires || s.pressed !== p.pressed) resolve();
+  if (s.battery !== p.battery && (s.run === 'running' || s.run === 'booting') && !boardRails(s.battery).on) {
+    stop(true);
+    noPower('■ The ESP32 browned out and stopped.');
+  }
+  if (s.parts !== p.parts || s.wires !== p.wires || s.boards !== p.boards || s.pressed !== p.pressed || s.battery !== p.battery) resolve();
   if (s.projectName !== p.projectName) celebrated = false;
 });
+
+function noPower(line: string) {
+  const b = useStore.getState().battery;
+  const tip = b
+    ? `The battery is flat (${packVolts(b).toFixed(1)} V). BAT needs about 6.6 V to make 5 V: charge it or plug USB back in.`
+    : 'The board has no power. Plug in USB or a charged battery.';
+  actions.print('err', line);
+  actions.print('sys', `Obo’s tip: ${tip}`);
+  useStore.setState({tip: {text: tip, mood: 'oops'}});
+}
+
+// ---------------------------------------------------------------------------------- NeoPixels
+
+/** the last frame written to each GPIO, as the strip received it */
+const pixelData = new Map<number, {data: Uint8Array; bpp: number}>();
+
+function updatePixels(r: SolveResult) {
+  const {parts} = useStore.getState();
+  const next: Record<string, Float32Array> = {};
+  for (const p of parts) {
+    if (p.type !== 'neopixel') continue;
+    const count = pixelCount(p.props);
+    next[p.id] = new Float32Array(count * 3);
+    if (!r.pixelsPowered.has(p.id)) continue;
+    const net = r.netOf(`${p.id}:DIN`);
+    for (const [pin, {data, bpp}] of pixelData) {
+      if (r.netOf(`GPIO${pin}`) === net) next[p.id] = pixelColors(data, bpp, count);
+    }
+  }
+  out.pixels = next;
+  out.pixelsVersion++;
+}
+
+// ---------------------------------------------------------------------------------- serial input
+
+const typed: string[] = [];
+const encoder = new TextEncoder();
+
+/** a line typed in the serial monitor; queued like a real serial buffer until input() takes it */
+export function sendInput(line: string) {
+  const s = useStore.getState().run;
+  if (s !== 'running' && s !== 'booting') return;
+  actions.print('out', line + '\n');
+  typed.push(line);
+  feedInput();
+}
+
+function feedInput() {
+  const ctrl = shared.view.ctrl;
+  if (!typed.length || Atomics.load(ctrl, CTRL.INPUT) !== 0) return;
+  const bytes = encoder.encode(typed.shift()!).slice(0, STDIN_BYTES - 1);
+  shared.view.stdin.set(bytes);
+  Atomics.store(ctrl, CTRL.INPUT, bytes.length + 1);
+  Atomics.add(ctrl, CTRL.WAKE, 1);
+  Atomics.notify(ctrl, CTRL.WAKE);
+}
+
+function resetInput() {
+  typed.length = 0;
+  Atomics.store(shared.view.ctrl, CTRL.INPUT, 0);
+  useStore.setState({awaitingInput: false});
+}
 
 // ---------------------------------------------------------------------------------- worker messages
 
@@ -122,6 +196,19 @@ function onMessage(m: FromWorker) {
       Atomics.notify(shared.view.ctrl, CTRL.ACK);
       maybeCelebrate();
       break;
+    case 'neopixel':
+      pixelData.set(m.pin, {data: m.data, bpp: m.bpp});
+      if (out.result) updatePixels(out.result);
+      invalidate();
+      break;
+    case 'input':
+      useStore.setState({awaitingInput: true});
+      feedInput();
+      break;
+    case 'took':
+      useStore.setState({awaitingInput: false});
+      feedInput();
+      break;
     case 'oled':
       out.oled = {fb: m.fb, on: m.on, invert: m.invert, contrast: m.contrast, version: out.oled.version + 1};
       maybeCelebrate();
@@ -134,12 +221,12 @@ function onMessage(m: FromWorker) {
       useStore.setState({paused: null});
       break;
     case 'done':
-      useStore.setState({run: 'done', currentLine: null, paused: null});
+      useStore.setState({run: 'done', currentLine: null, paused: null, awaitingInput: false});
       actions.print('sys', 'Program finished.');
       break;
     case 'error': {
       const tip = friendly(m.kind, m.text);
-      useStore.setState({run: 'error', errorLine: m.line, currentLine: null, paused: null, tip: {text: tip, mood: 'oops'}});
+      useStore.setState({run: 'error', errorLine: m.line, currentLine: null, paused: null, awaitingInput: false, tip: {text: tip, mood: 'oops'}});
       actions.print('err', m.text);
       actions.print('sys', `Obo’s tip: ${tip}`);
       break;
@@ -225,6 +312,10 @@ export function run(stepping = false, force = false) {
     return;
   }
   stop(true);
+  if (!boardRails(st.battery).on) {
+    noPower('■ The ESP32 has no power, so the program can’t start.');
+    return;
+  }
   ensureAudio();
   useStore.setState({run: 'booting', errorLine: null, currentLine: null, console: [], tip: null, ranCode: st.code});
   actions.print('sys', `▶ Running ${st.projectName}…`);
@@ -256,6 +347,8 @@ export function stop(silent = false) {
   cancelAnimationFrame(linePoll);
   Atomics.store(shared.view.ctrl, CTRL.MODE, 0);
   useStore.setState({paused: null});
+  resetInput();
+  pixelData.clear();
   for (const k of Object.keys(pins)) delete pins[+k];
   out.oled = {fb: new Uint8Array(1024), on: false, invert: false, contrast: 255, version: out.oled.version + 1};
   const s = useStore.getState();
@@ -326,10 +419,23 @@ function sound(buzzers: Record<string, number>) {
   }
 }
 
+/** short square-wave beep, e.g. the multimeter's continuity tone */
+export function beep(freq = 2400, ms = 140) {
+  if (sound$.muted) return;
+  ensureAudio();
+  if (!audio || !master) return;
+  void audio.resume();
+  const osc = audio.createOscillator();
+  osc.type = 'square';
+  osc.frequency.value = freq;
+  osc.connect(master);
+  osc.start();
+  osc.stop(audio.currentTime + ms / 1000);
+}
+
 export function setMuted(m: boolean) {
   sound$.muted = m;
   runSolve();
 }
 
-prewarm();
 resolve();

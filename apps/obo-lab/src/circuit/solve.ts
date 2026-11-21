@@ -22,6 +22,8 @@ export type SolveInput = {
   pins: Record<number, PinState>;
   /** button part ids currently held down */
   pressed: ReadonlySet<string>;
+  /** board rail voltages; USB power when left out */
+  rails?: {v5: number; v33: number};
 };
 
 export type Warning = {key: string; text: string; partId?: string; level: 'info' | 'warn' | 'danger'};
@@ -38,6 +40,12 @@ export type SolveResult = {
   servos: Record<string, number | null>;
   /** echo pulse length in µs that each GPIO would measure, 0 = no echo */
   echoUs: Float64Array;
+  /** [temperature, humidity] a DHT answers with on each GPIO (pin * 2), NaN = none */
+  dht: Float64Array;
+  /** NeoPixel part ids with enough supply to light */
+  pixelsPowered: Set<string>;
+  /** IR sensor part ids with power, so their indicator LEDs light */
+  irPowered: Set<string>;
   warnings: Warning[];
   shorted: boolean;
 };
@@ -94,7 +102,7 @@ export function buildNets(parts: Part[], wires: Wire[]) {
 
 // ---------------------------------------------------------------------------------- elements
 
-type El =
+export type El =
   | {k: 'R'; a: string; b: string; r: number}
   | {k: 'V'; a: string; v: number; r: number; tag?: string}
   | {k: 'D'; a: string; b: string; vf: number; rs: number; tag: string};
@@ -129,7 +137,7 @@ function solveLinear(A: Float64Array[], rhs: Float64Array): Float64Array {
 }
 
 /** node voltages for a set of elements; diodes are iterated to a consistent on/off state */
-function analyse(els: El[], node: (k: string) => string) {
+export function analyse(els: El[], node: (k: string) => string) {
   const idx = new Map<string, number>();
   const gnd = node('GND');
   const id = (k: string) => {
@@ -200,15 +208,41 @@ function analyse(els: El[], node: (k: string) => string) {
 
 // ---------------------------------------------------------------------------------- the circuit
 
+/** resistors, pots, LDRs and held buttons: what an ohmmeter sees with the power off */
+export function passiveEls(p: Part, pressed: ReadonlySet<string>): El[] {
+  const L = (name: string) => `${p.id}:${name}`;
+  switch (p.type) {
+    case 'resistor':
+      return [{k: 'R', a: L('1'), b: L('2'), r: p.props.ohms ?? 220}];
+    case 'button':
+      return pressed.has(p.id) ? [{k: 'R', a: L('1'), b: L('2'), r: 0.05}] : [];
+    case 'pot': {
+      const pos = Math.min(1, Math.max(0, p.props.pos ?? 0.5));
+      // A = GND pin, B = VCC pin: turning right (pos -> 1) moves the wiper toward VCC
+      return [
+        {k: 'R', a: L('A'), b: L('W'), r: Math.max(1, pos * 10_000)},
+        {k: 'R', a: L('W'), b: L('B'), r: Math.max(1, (1 - pos) * 10_000)},
+      ];
+    }
+    case 'ldr': {
+      const light = Math.min(1, Math.max(0, p.props.light ?? 0.5));
+      return [{k: 'R', a: L('1'), b: L('2'), r: 10 ** (5.3 - 3 * light)}];
+    }
+    default:
+      return [];
+  }
+}
+
 export function solve(input: SolveInput): SolveResult {
   const {parts, wires, pins, pressed} = input;
+  const {v5, v33} = input.rails ?? {v5: 5, v33: V33};
   const dsu = buildNets(parts, wires);
   const node = (k: string) => dsu.find(k);
   const warnings: Warning[] = [];
   const els: El[] = [
-    {k: 'V', a: '3V3', v: V33, r: 0.05, tag: 'rail3'},
-    {k: 'V', a: '5V', v: 5, r: 0.05, tag: 'rail5'},
-    {k: 'V', a: 'EN', v: V33, r: 10_000},
+    {k: 'V', a: '3V3', v: v33, r: 0.05, tag: 'rail3'},
+    {k: 'V', a: '5V', v: v5, r: 0.05, tag: 'rail5'},
+    {k: 'V', a: 'EN', v: v33, r: 10_000},
     // DevKit blue LED on GPIO2 through its 1 kΩ resistor
     {k: 'D', a: 'GPIO2', b: 'GND', vf: 2.55, rs: 1000, tag: 'onboard'},
   ];
@@ -219,14 +253,15 @@ export function solve(input: SolveInput): SolveResult {
   for (const [pinS, st] of Object.entries(pins)) {
     const net = `GPIO${pinS}`;
     if (st.mode === 'out' || (st.mode === 'od' && st.level === 0)) {
-      const v = st.pwm ? V33 * st.pwm.duty : st.level ? V33 : 0;
+      const v = st.pwm ? v33 * st.pwm.duty : st.level ? v33 : 0;
       els.push({k: 'V', a: net, v, r: GPIO_R, tag: `pin${pinS}`});
     }
-    if (st.pull === 'up') els.push({k: 'V', a: net, v: V33, r: PULL_R});
+    if (st.pull === 'up') els.push({k: 'V', a: net, v: v33, r: PULL_R});
     if (st.pull === 'down') els.push({k: 'R', a: net, b: 'GND', r: PULL_R});
   }
 
   const pirOut: {part: Part; el: El & {k: 'V'}}[] = [];
+  const irOut: {part: Part; el: El & {k: 'V'}}[] = [];
   for (const p of parts) {
     const L = (name: string) => `${p.id}:${name}`;
     const connected = legSockets(p);
@@ -240,27 +275,9 @@ export function solve(input: SolveInput): SolveResult {
         els.push({k: 'D', a: L('G'), b: L('K'), vf: 2.1, rs: LED_RS, tag: `${p.id}#1`});
         els.push({k: 'D', a: L('B'), b: L('K'), vf: 2.8, rs: LED_RS, tag: `${p.id}#2`});
         break;
-      case 'resistor':
-        els.push({k: 'R', a: L('1'), b: L('2'), r: p.props.ohms ?? 220});
-        break;
-      case 'button':
-        if (pressed.has(p.id)) els.push({k: 'R', a: L('1'), b: L('2'), r: 0.05});
-        break;
-      case 'pot': {
-        const pos = Math.min(1, Math.max(0, p.props.pos ?? 0.5));
-        // A = GND pin, B = VCC pin: turning right (pos -> 1) moves the wiper toward VCC
-        els.push({k: 'R', a: L('A'), b: L('W'), r: Math.max(1, pos * 10_000)});
-        els.push({k: 'R', a: L('W'), b: L('B'), r: Math.max(1, (1 - pos) * 10_000)});
-        break;
-      }
       case 'buzzer':
         els.push({k: 'R', a: L('+'), b: L('-'), r: 100});
         break;
-      case 'ldr': {
-        const light = Math.min(1, Math.max(0, p.props.light ?? 0.5));
-        els.push({k: 'R', a: L('1'), b: L('2'), r: 10 ** (5.3 - 3 * light)});
-        break;
-      }
       case 'pir': {
         els.push({k: 'R', a: L('VCC'), b: L('GND'), r: 50_000});
         const el = {k: 'V' as const, a: L('OUT'), v: 0, r: 200};
@@ -276,6 +293,23 @@ export function solve(input: SolveInput): SolveResult {
         els.push({k: 'R', a: L('V+'), b: L('GND'), r: 500});
         els.push({k: 'R', a: L('SIG'), b: L('GND'), r: 100_000});
         break;
+      case 'ir': {
+        els.push({k: 'R', a: L('VCC'), b: L('GND'), r: 3_000});
+        const el = {k: 'V' as const, a: L('OUT'), v: 0, r: 1_000};
+        els.push(el);
+        irOut.push({part: p, el});
+        break;
+      }
+      case 'neopixel':
+        els.push({k: 'R', a: L('VCC'), b: L('GND'), r: 1_000});
+        els.push({k: 'R', a: L('DIN'), b: L('GND'), r: 100_000});
+        break;
+      case 'dht':
+        els.push({k: 'R', a: L('VCC'), b: L('GND'), r: 5_000});
+        els.push({k: 'R', a: L('DATA'), b: L('GND'), r: 100_000});
+        break;
+      default:
+        els.push(...passiveEls(p, pressed));
     }
   }
 
@@ -285,14 +319,34 @@ export function solve(input: SolveInput): SolveResult {
   if (pirOut.length) {
     let again = false;
     for (const {part, el} of pirOut) {
+      // the kit's PIR module has its own regulator: 3V3 or VIN both work
       const powered = vAt(`${part.id}:VCC`) - vAt(`${part.id}:GND`) > 2.7;
-      const v = powered && part.props.motion ? V33 : 0;
+      const v = powered && part.props.motion ? v33 : 0;
       if (el.v !== v) {
         el.v = v;
         again = true;
       }
       if (!powered && part.props.motion) {
         warnings.push({key: `pir-${part.id}`, partId: part.id, level: 'info', text: 'The motion sensor needs power: connect + to 3V3 or VIN and − to GND.'});
+      }
+    }
+    if (again) sol = analyse(els, node);
+  }
+  // the IR module's comparator pulls OUT low when it sees something; otherwise its pull-up holds OUT at VCC
+  const irPowered = new Set<string>();
+  if (irOut.length) {
+    let again = false;
+    for (const {part, el} of irOut) {
+      const vcc = vAt(`${part.id}:VCC`);
+      const powered = vcc - vAt(`${part.id}:GND`) > 3.0;
+      if (powered) irPowered.add(part.id);
+      const v = powered && !part.props.near ? vcc : 0;
+      if (Math.abs(el.v - v) > 1e-6) {
+        el.v = v;
+        again = true;
+      }
+      if (!powered && part.props.near) {
+        warnings.push({key: `ir-${part.id}`, partId: part.id, level: 'info', text: 'The IR sensor needs power: connect VCC to 3V3 and GND to GND.'});
       }
     }
     if (again) sol = analyse(els, node);
@@ -375,6 +429,8 @@ export function solve(input: SolveInput): SolveResult {
   const buzzers: Record<string, number> = {};
   const servos: Record<string, number | null> = {};
   const echoUs = new Float64Array(40);
+  const dht = new Float64Array(80).fill(NaN);
+  const pixelsPowered = new Set<string>();
   for (const p of parts) {
     const L = (name: string) => `${p.id}:${name}`;
     if (p.type === 'buzzer') {
@@ -390,6 +446,16 @@ export function solve(input: SolveInput): SolveResult {
         servos[p.id] = pulseMs < 0.3 || pulseMs > 3 ? null : Math.min(180, Math.max(0, ((pulseMs - 0.5) / 2) * 180));
       }
       if (!powered && pwm) warnings.push({key: `servo-${p.id}`, partId: p.id, level: 'info', text: 'The servo has a signal but no power: connect its red wire to VIN and brown to GND.'});
+    } else if (p.type === 'dht') {
+      if (vAt(L('VCC')) - vAt(L('GND')) > 3.0) {
+        for (const g of gpioNear(L('DATA'))) {
+          dht[g * 2] = p.props.tempC ?? 24;
+          dht[g * 2 + 1] = p.props.humidity ?? 55;
+        }
+      }
+    } else if (p.type === 'neopixel') {
+      // WS2812s want 5 V; at 3.3 V they still light, as students find on real boards
+      if (vAt(L('VCC')) - vAt(L('GND')) > 3.0) pixelsPowered.add(p.id);
     } else if (p.type === 'ultrasonic') {
       const vcc = vAt(L('VCC')) - vAt(L('GND'));
       const trig = gpioNear(L('TRIG')).filter((g) => pins[g]?.mode === 'out');
@@ -397,7 +463,9 @@ export function solve(input: SolveInput): SolveResult {
         const cm = Math.min(400, Math.max(2, p.props.cm ?? 30));
         for (const g of gpioNear(L('ECHO'))) echoUs[g] = cm * 58;
       } else if (vcc > 0.5 && vcc <= 4.5) {
-        warnings.push({key: `us-${p.id}`, partId: p.id, level: 'info', text: 'The HC-SR04 needs 5 V: connect VCC to VIN, not 3V3.'});
+        const sagged = node(L('VCC')) === node('5V');
+        const text = sagged ? `The HC-SR04 needs 5 V but the 5 V rail is down to ${v5.toFixed(1)} V: charge the battery or plug USB back in.` : 'The HC-SR04 needs 5 V: connect VCC to VIN, not 3V3.';
+        warnings.push({key: `us-${p.id}`, partId: p.id, level: 'info', text});
       }
     }
   }
@@ -413,6 +481,9 @@ export function solve(input: SolveInput): SolveResult {
     buzzers,
     servos,
     echoUs,
+    dht,
+    pixelsPowered,
+    irPowered,
     warnings,
     shorted,
   };

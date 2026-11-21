@@ -1,6 +1,5 @@
-// "It works!" burst: confetti and sparkles from the Opus Motion Library in Academy colours,
-// fired from the corner Obo (who cheers himself; see OboGuide). Lazy chunk: the simulator
-// never waits for Remotion to load.
+// "It works!" confetti and sparkles from the Opus Motion Library, burst out from behind the corner
+// Obo the first time a student's circuit lights up in a run. Lazy chunk: the simulator never waits for Remotion to load.
 
 import {useEffect} from 'react';
 import {MotionPlayer} from '../opus-motion';
@@ -18,7 +17,7 @@ export default function Celebrate({onDone}: {onDone: () => void}) {
         <MotionPlayer
           motion="confetti-burst"
           overlay
-          props={{palette: ACADEMY, count: 80, delay: 2, power: 0.7, x: 0.78, y: 0.82, spread: 140, shapes: ['circle', 'square', 'capsule', 'triangle']}}
+          props={{palette: ACADEMY, count: 90, delay: 4, power: 0.75, y: 0.72, shapes: ['circle', 'square', 'capsule', 'triangle']}}
           format="square"
           width={420}
           height={420}
@@ -33,7 +32,7 @@ export default function Celebrate({onDone}: {onDone: () => void}) {
         <MotionPlayer
           motion="sparkle-burst"
           overlay
-          props={{variant: 'repair', delay: 6, count: 9, colors: ['#FDB713', '#219CBC', '#43B268', '#E87A55'], x: 0.8, y: 0.74, ticks: false, taps: 1}}
+          props={{variant: 'repair', delay: 10, count: 9, colors: ['#FDB713', '#219CBC', '#43B268', '#E87A55'], y: 0.42, ticks: false, taps: 1}}
           format="square"
           width={420}
           height={420}

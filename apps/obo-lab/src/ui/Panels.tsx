@@ -1,22 +1,18 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {GPIO_INFO} from '../board/layout';
-import {LED_COLORS, PARTS, RESISTOR_VALUES, formatOhms, legLabel, legSockets, type LedColor, type Part, type PartType} from '../circuit/parts';
-import {SOCKET_BY_ID} from '../circuit/sockets';
+import {BEEP_OHMS, measureOhms, measureVolts, type MeterMode} from '../circuit/meter';
+import {boardRails, packVolts, type Battery} from '../circuit/power';
+import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatDht, formatOhms, legLabel, legSockets, pixelCount, type LedColor, type NeopixelSize, type Part, type PartProps, type PartType} from '../circuit/parts';
 import {BOARD_SPECS, type BoardSize} from '../circuit/boards';
-import {out} from '../sim/engine';
-import {actions, useStore} from '../store';
+import {SOCKET_BY_ID} from '../circuit/sockets';
+import {beep, out, sendInput} from '../sim/engine';
+import {actions, toast, useStore, type State} from '../store';
 import {ix} from '../scene/ix';
-import {Icon, PART_ICONS} from './icons';
+import {BATTERY_ICON, Icon, METER_ICON, PART_ICONS} from './icons';
 
 // ---------------------------------------------------------------------------------- parts tray
 
 const WIRE_COLORS = ['auto', '#ff3b30', '#1c1c1e', '#ffcc00', '#34c759', '#0a84ff', '#ff9f0a', '#bf5af2', '#f2f2f7'];
-
-const GROUPS: {title: string; parts: PartType[]}[] = [
-  {title: 'Lights', parts: ['led', 'rgbled']},
-  {title: 'Basics', parts: ['resistor', 'button', 'pot', 'buzzer']},
-  {title: 'Sensors & motors', parts: ['ldr', 'pir', 'ultrasonic', 'servo']},
-];
 
 /** a breadboard in the tray: wider for bigger boards */
 function BoardIcon({size}: {size: BoardSize}) {
@@ -51,13 +47,15 @@ const BOARD_ITEMS: {size: BoardSize; label: string}[] = [
 
 export function Tray() {
   const placing = useStore((s) => s.placing);
+  const wireColor = useStore((s) => s.wireColor);
+  const battery = useStore((s) => s.battery);
   const placingBoard = useStore((s) => s.placingBoard);
+  const [open, setOpen] = useState(true);
   const pickBoard = (size: BoardSize) => {
     ix.ghost = null;
     ix.boardGhost = null;
-    useStore.setState((s) => ({placingBoard: s.placingBoard === size ? null : size, placing: null, selection: null, wiringFrom: null}));
+    useStore.setState((s) => ({placingBoard: s.placingBoard === size ? null : size, placing: null, selection: null, wiringFrom: null, meter: null}));
   };
-  const wireColor = useStore((s) => s.wireColor);
   const pick = (type: PartType) => {
     if (placing?.type === type) {
       useStore.setState({placing: null});
@@ -65,94 +63,148 @@ export function Tray() {
       return;
     }
     ix.boardGhost = null;
-    useStore.setState({placing: {type, props: {}, rot: 0}, placingBoard: null, selection: null, wiringFrom: null});
+    useStore.setState({placing: {type, props: {}, rot: 0}, placingBoard: null, selection: null, wiringFrom: null, meter: null});
   };
-  let n = 0;
+  const meterOn = useStore((s) => !!s.meter);
+  if (!open)
+    return (
+      <button className="tray-open" onClick={() => setOpen(true)} title="Show parts">
+        {PART_ICONS.led}
+        Parts
+      </button>
+    );
   return (
     <aside className="tray" aria-label="Parts">
-      <div className="tray-scroll">
-        {GROUPS.map((g) => (
-          <section className="tray-group" key={g.title}>
-            <h3 className="tray-title">{g.title}</h3>
-            <div className="tray-grid">
-              {g.parts.map((t) => (
-                <button
-                  key={t}
-                  className={`tray-item ${placing?.type === t ? 'on' : ''}`}
-                  style={{animationDelay: `${120 + n++ * 30}ms`}}
-                  onPointerDown={(e) => {
-                    if (e.button === 0) pick(t);
-                  }}
-                  title={PARTS[t].blurb}
-                >
-                  <span className="tray-icon">{PART_ICONS[t]}</span>
-                  <span className="tray-label">{PARTS[t].name}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-        <section className="tray-group">
-          <h3 className="tray-title">Breadboards</h3>
-          <div className="tray-grid tray-grid-3">
-            {BOARD_ITEMS.map((b) => (
-              <button
-                key={b.size}
-                className={`tray-item ${placingBoard === b.size ? 'on' : ''}`}
-                onPointerDown={(e) => {
-                  if (e.button === 0) pickBoard(b.size);
-                }}
-                title={`${BOARD_SPECS[b.size].name}: ${BOARD_SPECS[b.size].holes} holes. Put it on the desk next to the OBO PLAY.`}
-              >
-                <span className="tray-icon">
-                  <BoardIcon size={b.size} />
-                </span>
-                <span className="tray-label">{b.label}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+      <div className="tray-head">
+        <span className="tray-title">Parts</span>
+        <button className="icon-btn tray-hide" onClick={() => setOpen(false)} title="Hide parts" aria-label="Hide parts">
+          {Icon.chevron}
+        </button>
       </div>
-      <section className="tray-group tray-wires">
-        <h3 className="tray-title">Wire colour</h3>
-        <div className="swatches" role="radiogroup" aria-label="Wire colour">
-          {WIRE_COLORS.map((c) => (
-            <button
-              key={c}
-              role="radio"
-              aria-checked={wireColor === c}
-              className={`swatch ${wireColor === c ? 'on' : ''} ${c === 'auto' ? 'auto' : ''}`}
-              style={c === 'auto' ? undefined : {background: c}}
-              onClick={() => useStore.setState({wireColor: c})}
-              title={c === 'auto' ? 'Automatic: black for GND, red for power' : c}
-            >
-              {c === 'auto' ? 'A' : ''}
-            </button>
-          ))}
-        </div>
-      </section>
+      <div className="tray-grid">
+        {TRAY_ORDER.map((t, i) => (
+          <button
+            key={t}
+            className={`tray-item ${placing?.type === t ? 'on' : ''}`}
+            style={{animationDelay: `${120 + i * 35}ms`}}
+            onPointerDown={(e) => {
+              if (e.button === 0) pick(t);
+            }}
+            title={PARTS[t].blurb}
+          >
+            {PART_ICONS[t]}
+            <span>{PARTS[t].name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="tray-title">Breadboards</div>
+      <div className="tray-grid">
+        {BOARD_ITEMS.map((b, i) => (
+          <button
+            key={b.size}
+            className={`tray-item ${placingBoard === b.size ? 'on' : ''}`}
+            style={{animationDelay: `${120 + (TRAY_ORDER.length + i) * 35}ms`}}
+            onPointerDown={(e) => {
+              if (e.button === 0) pickBoard(b.size);
+            }}
+            title={`${BOARD_SPECS[b.size].name}: ${BOARD_SPECS[b.size].holes} holes. Put it on the desk next to the OBO PLAY.`}
+          >
+            <BoardIcon size={b.size} />
+            <span>{b.label} board</span>
+          </button>
+        ))}
+      </div>
+      <div className="tray-title">Power</div>
+      <div className="tray-grid">
+        <button
+          className={`tray-item ${battery ? 'on' : ''}`}
+          style={{animationDelay: `${120 + TRAY_ORDER.length * 35}ms`}}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            ix.ghost = null;
+            actions.plugBattery();
+          }}
+          title="A 2×18650 battery holder (7.4 V). Its lead plugs into the board's BAT connector."
+        >
+          {BATTERY_ICON}
+          <span>Battery</span>
+        </button>
+      </div>
+      <div className="tray-title">Tools</div>
+      <div className="tray-grid">
+        <button
+          className={`tray-item ${meterOn ? 'on' : ''}`}
+          style={{animationDelay: `${155 + TRAY_ORDER.length * 35}ms`}}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            ix.ghost = null;
+            useStore.setState({meter: meterOn ? null : {mode: 'cont', red: null, black: null, next: 'red'}, placing: null, wiringFrom: null, selection: null});
+          }}
+          title="Put the red and black probes in two free holes or pins to test continuity, volts or resistance."
+        >
+          {METER_ICON}
+          <span>Multimeter</span>
+        </button>
+      </div>
+      <div className="tray-title">Wire</div>
+      <div className="swatches" role="radiogroup" aria-label="Wire colour">
+        {WIRE_COLORS.map((c) => (
+          <button
+            key={c}
+            role="radio"
+            aria-checked={wireColor === c}
+            className={`swatch ${wireColor === c ? 'on' : ''} ${c === 'auto' ? 'auto' : ''}`}
+            style={c === 'auto' ? undefined : {background: c}}
+            onClick={() => useStore.setState({wireColor: c})}
+            title={c === 'auto' ? 'Automatic: black for GND, red for power' : c}
+          >
+            {c === 'auto' ? 'A' : ''}
+          </button>
+        ))}
+      </div>
     </aside>
   );
 }
 
 // ---------------------------------------------------------------------------------- inspector
 
+function DhtSliders({id, props}: {id: string; props: PartProps}) {
+  const r = DHT_RANGE[props.dhtModel ?? 'dht11'];
+  const t = props.tempC ?? 24;
+  const h = props.humidity ?? 55;
+  return (
+    <>
+      <label className="slider">
+        <span className="slider-value">🌡 {formatDht(props, t)} °C</span>
+        <input type="range" min={r.t[0]} max={r.t[1]} step={r.step} value={t} aria-label="Temperature (°C)" onChange={(e) => actions.setProps(id, {tempC: +e.target.value}, false)} />
+      </label>
+      <label className="slider">
+        <span className="slider-value">💧 {formatDht(props, h)} %</span>
+        <input type="range" min={r.h[0]} max={r.h[1]} step={r.step} value={h} aria-label="Humidity (%)" onChange={(e) => actions.setProps(id, {humidity: +e.target.value}, false)} />
+      </label>
+    </>
+  );
+}
+
+/** switch DHT model, pulling the readings into the new model's range */
+function dhtModelProps(props: PartProps, dhtModel: 'dht11' | 'dht22'): PartProps {
+  const r = DHT_RANGE[dhtModel];
+  const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+  return {dhtModel, tempC: clamp(props.tempC ?? 24, r.t), humidity: clamp(props.humidity ?? 55, r.h)};
+}
+
 export function Inspector() {
   const sel = useStore((s) => s.selection);
   const part = useStore((s) => (s.selection?.kind === 'part' ? s.parts.find((p) => p.id === s.selection!.id) : undefined));
   const wire = useStore((s) => (s.selection?.kind === 'wire' ? s.wires.find((w) => w.id === s.selection!.id) : undefined));
   const placing = useStore((s) => s.placing);
+  const wiring = useStore((s) => s.wiringFrom);
+  const battery = useStore((s) => s.battery);
+  const meter = useStore((s) => s.meter);
   const placingBoard = useStore((s) => s.placingBoard);
   const board = useStore((s) => (s.selection?.kind === 'board' ? s.boards.find((b) => b.id === s.selection!.id) : undefined));
-  const wiring = useStore((s) => s.wiringFrom);
 
-  if (placing)
-    return (
-      <div className="hint" key="placing">
-        <span className="kbd">Click</span> a spot on the breadboard to drop the {/[A-Z]{2}/.test(PARTS[placing.type].name) ? PARTS[placing.type].name : PARTS[placing.type].name.toLowerCase()} · <span className="kbd">R</span> rotate ·{' '}
-        <span className="kbd">Esc</span> cancel
-      </div>
-    );
+  if (meter) return <Meter meter={meter} />;
   if (placingBoard)
     return (
       <div className="hint" key="placing-board">
@@ -176,12 +228,20 @@ export function Inspector() {
         </div>
       </div>
     );
+  if (placing)
+    return (
+      <div className="hint" key="placing">
+        <span className="kbd">Click</span> a spot on the breadboard to drop the {/[A-Z]{2}/.test(PARTS[placing.type].name) ? PARTS[placing.type].name : PARTS[placing.type].name.toLowerCase()} · <span className="kbd">R</span> rotate ·{' '}
+        <span className="kbd">Esc</span> cancel
+      </div>
+    );
   if (wiring)
     return (
       <div className="hint" key="wiring">
         Now click the hole where the wire should end · <span className="kbd">Esc</span> cancel
       </div>
     );
+  if (sel?.kind === 'battery' && battery) return <BatteryInspector battery={battery} />;
   if (!sel || (!part && !wire))
     return (
       <div className="hint" key="idle">
@@ -241,6 +301,27 @@ export function Inspector() {
           ))}
         </div>
       )}
+      {p.type === 'neopixel' && (
+        <div className="chips">
+          {(Object.entries(NEOPIXEL_SIZES) as [string, string][]).map(([n, label]) => (
+            <button key={n} className={`chip ${pixelCount(p.props) === +n ? 'on' : ''}`} onClick={() => actions.setProps(p.id, {pixels: +n as NeopixelSize})}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {p.type === 'dht' && (
+        <>
+          <div className="chips">
+            {(['dht11', 'dht22'] as const).map((m) => (
+              <button key={m} className={`chip ${(p.props.dhtModel ?? 'dht11') === m ? 'on' : ''}`} onClick={() => actions.setProps(p.id, dhtModelProps(p.props, m))}>
+                {m.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <DhtSliders id={p.id} props={p.props} />
+        </>
+      )}
       {p.type === 'pot' && (
         <label className="slider">
           <span>Knob</span>
@@ -288,6 +369,117 @@ function LegList({part}: {part: Part}) {
   );
 }
 
+function BatteryInspector({battery}: {battery: Battery}) {
+  const rails = boardRails(battery);
+  return (
+    <div className="inspector" key="battery">
+      <div className="insp-icon">{BATTERY_ICON}</div>
+      <div className="insp-body">
+        <div className="insp-title">Battery holder (2 × 18650)</div>
+        <div className="insp-blurb">
+          {packVolts(battery).toFixed(1)} V into BAT → {rails.v5.toFixed(1)} V rail → {rails.v33.toFixed(1)} V for the ESP32
+          {rails.on ? '' : ': too low, it browns out'}
+        </div>
+      </div>
+      <label className="slider">
+        <span>{Math.round(battery.charge * 100)}%</span>
+        <input type="range" min={0} max={1} step={0.01} value={battery.charge} onChange={(e) => actions.setBattery({charge: +e.target.value})} aria-label="Charge" />
+      </label>
+      <div className="chips">
+        <button className={`chip ${battery.usb ? 'on' : ''}`} onClick={() => actions.setBattery({usb: !battery.usb})}>
+          USB {battery.usb ? 'plugged in' : 'unplugged'}
+        </button>
+      </div>
+      <div className="insp-actions">
+        <button className="icon-btn danger" onClick={() => actions.remove({kind: 'battery', id: 'battery'})} title="Unplug (Del)">
+          {Icon.trash}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------- multimeter
+
+const METER_MODES: {id: MeterMode; label: string}[] = [
+  {id: 'cont', label: 'Continuity'},
+  {id: 'volts', label: 'DC volts'},
+  {id: 'ohms', label: 'Ohms'},
+];
+
+function Meter({meter}: {meter: NonNullable<State['meter']>}) {
+  const {mode, red, black, next} = meter;
+  const parts = useStore((s) => s.parts);
+  const wires = useStore((s) => s.wires);
+  const pressed = useStore((s) => s.pressed);
+  const [, setVersion] = useState(0);
+  // volts change with every pin write, which never re-renders React: follow the solver instead
+  useEffect(() => {
+    if (mode !== 'volts') return;
+    let raf = 0;
+    let seen = out.version;
+    const tick = () => {
+      if (out.version !== seen) setVersion((seen = out.version));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [mode]);
+  const both = red && black;
+  const ohms = useMemo(() => (red && black && mode !== 'volts' ? measureOhms(parts, wires, pressed, red, black) : null), [parts, wires, pressed, red, black, mode]);
+  const connected = mode === 'cont' && ohms !== null && ohms < BEEP_OHMS;
+  useEffect(() => {
+    if (connected) beep();
+  }, [connected, red, black]);
+
+  let reading = '—';
+  let note = `Tap a free hole or pin for the ${next} probe`;
+  if (both && mode === 'volts') {
+    const v = out.result ? measureVolts(out.result, red, black) : 0;
+    reading = `${(Math.abs(v) < 0.005 ? 0 : v).toFixed(2)} V`;
+    note = 'Red (+) measured against black (COM)';
+  } else if (both && ohms !== null) {
+    reading = mode === 'cont' ? (connected ? 'Connected' : 'OL') : ohms === Infinity ? 'OL' : formatOhms(+ohms.toPrecision(3));
+    note = mode === 'cont' ? (connected ? 'Beep! The probes are joined.' : 'Open: no path between the probes') : 'Measured as if the power were off';
+  }
+  const set = (m: Partial<NonNullable<State['meter']>>) => useStore.setState({meter: {...meter, ...m}});
+  const probe = (which: 'red' | 'black', at: string | null) => (
+    <button className={`chip probe-chip ${next === which ? 'on' : ''}`} onClick={() => set({next: which})} title={`Next tap places the ${which} probe`}>
+      <i className={`probe-dot ${which}`} />
+      {at ? SOCKET_BY_ID.get(at)!.label : which === 'red' ? 'Red' : 'Black'}
+    </button>
+  );
+  return (
+    <div className="inspector meter" key="meter">
+      <div className="insp-icon">{METER_ICON}</div>
+      <div className="meter-main">
+        <div className={`meter-lcd ${connected ? 'ok' : ''}`} aria-live="polite">
+          {reading}
+        </div>
+        <div className="insp-blurb">{note}</div>
+      </div>
+      <div className="meter-ctl">
+        <div className="chips" role="radiogroup" aria-label="Meter mode">
+          {METER_MODES.map((m) => (
+            <button key={m.id} role="radio" aria-checked={mode === m.id} className={`chip ${mode === m.id ? 'on' : ''}`} onClick={() => set({mode: m.id})}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <div className="chips">
+          {probe('red', red)}
+          {probe('black', black)}
+        </div>
+      </div>
+      <div className="insp-actions">
+        <button className="icon-btn" onClick={() => useStore.setState({meter: null})} title="Put the meter away (Esc)" aria-label="Put the meter away">
+          {Icon.close}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------------- hover tooltip
 
 export function SocketTooltip() {
@@ -313,7 +505,7 @@ export function SocketTooltip() {
     if (g) {
       title = `${s.label} · GPIO${g[1]}`;
       sub = GPIO_INFO[+g[1]] ?? '';
-    } else sub = s.label === 'VIN' ? '5 V from USB' : s.label === '3V3' ? '3.3 V power' : s.label === 'GND' ? 'ground (0 V)' : 'reset (enable)';
+    } else sub = s.label === 'VIN' ? '5 V rail, from USB or BAT' : s.label === '3V3' ? '3.3 V power' : s.label === 'GND' ? 'ground (0 V)' : 'reset (enable)';
   } else if (s.kind === 'hole') {
     title = `Row ${s.label[0]}, column ${s.label.slice(1)}`;
     sub = 'connected to the 4 holes in its column half';
@@ -357,6 +549,52 @@ export function Warnings() {
   );
 }
 
+export function BoardControls() {
+  const view = useStore((s) => s.view.name);
+  const canUndo = useStore((s) => s.past.length > 0);
+  const canRedo = useStore((s) => s.future.length > 0);
+  return (
+    <div className="view-ctl" role="toolbar" aria-label="Board">
+      <button className="icon-btn" onClick={actions.undo} disabled={!canUndo} title="Undo (⌘/Ctrl + Z)">
+        {Icon.undo}
+      </button>
+      <button className="icon-btn" onClick={actions.redo} disabled={!canRedo} title="Redo (⌘/Ctrl + Shift + Z)">
+        {Icon.redo}
+      </button>
+      <i className="view-ctl-sep" />
+      <button className={`icon-btn ${view === 'angle' ? 'on' : ''}`} onClick={() => actions.setView('angle')} title="3D view (1)">
+        {Icon.cube}
+      </button>
+      <button className={`icon-btn ${view === 'top' ? 'on' : ''}`} onClick={() => actions.setView('top')} title="Top view (2)">
+        {Icon.top}
+      </button>
+    </div>
+  );
+}
+
+export function CopyCode() {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <button
+      className="copy-btn"
+      onClick={() =>
+        navigator.clipboard.writeText(useStore.getState().code).then(
+          () => setCopied(true),
+          () => toast('Couldn’t copy. Select the code and press ⌘/Ctrl + C.'),
+        )
+      }
+    >
+      {copied ? Icon.check : Icon.copy}
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  );
+}
+
 export function Toast() {
   const toast = useStore((s) => s.toast);
   const [visible, setVisible] = useState(false);
@@ -378,11 +616,21 @@ export function Toast() {
 
 export function Console() {
   const lines = useStore((s) => s.console);
+  const run = useStore((s) => s.run);
+  const waiting = useStore((s) => s.awaitingInput);
   const [open, setOpen] = useState(true);
+  const [draft, setDraft] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const live = run === 'running' || run === 'booting';
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [lines, open]);
+  useEffect(() => {
+    if (!waiting) return;
+    setOpen(true);
+    field.current?.focus({preventScroll: true});
+  }, [waiting]);
   return (
     <section className={`console ${open ? 'open' : ''}`}>
       <div className="console-head">
@@ -403,6 +651,29 @@ export function Console() {
           </div>
         ))}
       </div>
+      {open && (
+        <form
+          className={`console-input ${waiting ? 'is-waiting' : ''}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendInput(draft);
+            setDraft('');
+          }}
+        >
+          <span aria-hidden>›</span>
+          <input
+            ref={field}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            disabled={!live}
+            aria-label="Send a line to your program"
+            placeholder={waiting ? 'Your program is waiting: type and press Enter' : live ? 'Type a line for input()' : 'Run a program to type here'}
+            spellCheck={false}
+            autoComplete="off"
+            enterKeyHint="send"
+          />
+        </form>
+      )}
     </section>
   );
 }

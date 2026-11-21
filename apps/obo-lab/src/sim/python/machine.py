@@ -7,6 +7,8 @@ _hw = js.obo
 _VALID = (0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33, 34, 35, 36, 39)
 _INPUT_ONLY = (34, 35, 36, 39)
 _irqs = {}
+_timers = []
+_in_timer = False
 
 
 def _pin_id(p):
@@ -201,6 +203,141 @@ class SoftI2C:
 class I2C(SoftI2C):
     def __init__(self, id=0, scl=None, sda=None, freq=400000, timeout=50000):
         super().__init__(scl if scl is not None else 22, sda if sda is not None else 21, freq)
+
+
+class Signal:
+    def __init__(self, pin, *args, invert=False, **kw):
+        self._pin = pin if isinstance(pin, Pin) else Pin(pin, *args, **kw)
+        self._invert = 1 if invert else 0
+
+    def value(self, v=None):
+        if v is None:
+            return self._pin.value() ^ self._invert
+        self._pin.value((1 if v else 0) ^ self._invert)
+
+    def __call__(self, v=None):
+        return self.value(v)
+
+    def on(self):
+        self.value(1)
+
+    def off(self):
+        self.value(0)
+
+
+class Timer:
+    ONE_SHOT = 0
+    PERIODIC = 1
+
+    def __init__(self, id=-1, **kw):
+        self._id = id
+        if kw:
+            self.init(**kw)
+
+    def init(self, mode=PERIODIC, period=-1, callback=None, freq=-1):
+        if freq > 0:
+            period = 1000 / freq
+        if period <= 0:
+            raise ValueError("period must be more than 0 ms")
+        # a hardware timer id can only run one job at a time, as on the real ESP32
+        for t in _timers:
+            if t is not self and self._id >= 0 and t._id == self._id:
+                t.deinit()
+        self._mode = mode
+        self._period = max(1, round(period))
+        self._callback = callback
+        self._next = time.ticks_add(time.ticks_ms(), self._period)
+        if self not in _timers:
+            _timers.append(self)
+
+    def deinit(self):
+        if self in _timers:
+            _timers.remove(self)
+
+    def __repr__(self):
+        return "Timer(%d)" % self._id
+
+
+def _run_timers():
+    global _in_timer
+    if _in_timer or not _timers:
+        return
+    _in_timer = True
+    try:
+        now = time.ticks_ms()
+        for t in list(_timers):
+            if time.ticks_diff(now, t._next) < 0:
+                continue
+            if t._mode == Timer.ONE_SHOT:
+                t.deinit()
+            else:
+                t._next = time.ticks_add(t._next, t._period)
+                if time.ticks_diff(now, t._next) >= 0:  # fell behind: skip missed ticks instead of bursting
+                    t._next = time.ticks_add(now, t._period)
+            if t._callback:
+                t._callback(t)
+    finally:
+        _in_timer = False
+
+
+def _ms_to_next_timer(cap):
+    if _in_timer or not _timers:
+        return cap
+    now = time.ticks_ms()
+    return max(0, min(cap, min(time.ticks_diff(t._next, now) for t in _timers)))
+
+
+class UART:
+    def __init__(self, id, baudrate=115200, **kw):
+        self._id = id
+        self.init(baudrate, **kw)
+
+    def init(self, baudrate=115200, bits=8, parity=None, stop=1, **kw):
+        self._baudrate = baudrate
+
+    def write(self, buf):
+        # UART0 is the USB serial port, so it shows in the serial monitor; nothing is wired to UART1 and 2
+        if self._id == 0:
+            print(bytes(buf).decode() if not isinstance(buf, str) else buf, end="")
+        return len(buf)
+
+    def read(self, nbytes=-1):
+        return None
+
+    def readline(self):
+        return None
+
+    def readinto(self, buf, nbytes=-1):
+        return None
+
+    def any(self):
+        return 0
+
+    def flush(self):
+        pass
+
+    def txdone(self):
+        return True
+
+    def deinit(self):
+        pass
+
+
+class RTC:
+    _offset = 0
+
+    def __init__(self, id=0):
+        pass
+
+    def datetime(self, dt=None):
+        if dt is None:
+            y, mo, d, h, mi, s, wd, _ = time.localtime(time.time() + RTC._offset)
+            return (y, mo, d, wd, h, mi, s, 0)
+        y, mo, d, wd, h, mi, s = dt[:7]
+        RTC._offset = time.mktime((y, mo, d, h, mi, s, 0, 0)) - time.time()
+
+    def init(self, dt):
+        self.datetime(dt)
 
 
 def time_pulse_us(pin, pulse_level, timeout_us=1000000):

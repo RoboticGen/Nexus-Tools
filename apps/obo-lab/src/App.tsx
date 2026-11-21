@@ -1,22 +1,29 @@
 import {Suspense, lazy, useEffect, useState} from 'react';
 import {Scene} from './scene/Scene';
 import {ix} from './scene/ix';
-import {debug, run, stop} from './sim/engine';
+import {debug, prewarm, run, stop} from './sim/engine';
 import {openSharedLink} from './share';
 import {watchForKit} from './device/kit';
 import {actions, useStore} from './store';
-import {CodePanel, DebugBar} from './ui/CodePanel';
 import {VideoCard} from './ui/Videos';
 import {Preflight} from './ui/Preflight';
 import {SensorChips} from './ui/SensorChips';
 import {LegLabels} from './ui/LegLabels';
-import {Console, Inspector, SocketTooltip, Toast, Tray, Warnings} from './ui/Panels';
+import {BoardControls, Console, CopyCode, Inspector, SocketTooltip, Toast, Tray, Warnings} from './ui/Panels';
 import {OboGuide} from './ui/OboGuide';
 import {Splash} from './ui/Splash';
 import {TopBar} from './ui/TopBar';
 
-const Celebrate = lazy(() => import('./ui/Celebrate'));
 const DiagramView = lazy(() => import('./ui/Diagram'));
+const loadCodePanel = () => import('./ui/CodePanel');
+const CodePanel = lazy(() => loadCodePanel().then((m) => ({default: m.CodePanel})));
+const DebugBar = lazy(() => loadCodePanel().then((m) => ({default: m.DebugBar})));
+
+// the MicroPython engine and the editor wait until the board is on screen, so they don't compete with it
+function afterBoardLoads() {
+  prewarm();
+  void loadCodePanel();
+}
 
 function useShortcuts() {
   useEffect(() => {
@@ -50,8 +57,8 @@ function useShortcuts() {
         e.preventDefault();
         actions.redo();
       } else if (e.key === 'Escape') {
-        if (st.placing || st.placingBoard || st.wiringFrom || st.selection) {
-          useStore.setState({placing: null, placingBoard: null, wiringFrom: null, selection: null});
+        if (st.placing || st.placingBoard || st.wiringFrom || st.selection || st.meter) {
+          useStore.setState({placing: null, placingBoard: null, wiringFrom: null, selection: null, meter: null});
           ix.ghost = null;
           ix.boardGhost = null;
         } else if (st.run === 'running') stop();
@@ -86,13 +93,16 @@ export default function App() {
     watchForKit();
   }, []);
   const [codeOpen, setCodeOpen] = useState(() => window.innerWidth > 900);
-  const [width, setWidth] = useState(440);
-  const celebrate = useStore((s) => s.celebrate);
   const diagram = useStore((s) => s.diagram);
-  const [party, setParty] = useState(0);
+  const [editorOn, setEditorOn] = useState(codeOpen);
+  const waiting = useStore((s) => s.awaitingInput);
+  // input() needs the serial monitor, which lives in the code panel
   useEffect(() => {
-    if (celebrate) setParty(celebrate);
-  }, [celebrate]);
+    if (!waiting) return;
+    setCodeOpen(true);
+    setEditorOn(true);
+  }, [waiting]);
+  const [width, setWidth] = useState(440);
 
   const drag = (e: React.PointerEvent) => {
     const x0 = e.clientX;
@@ -110,7 +120,10 @@ export default function App() {
 
   return (
     <div className="app" style={{['--code-w' as string]: `${width}px`}}>
-      <TopBar codeOpen={codeOpen} onToggleCode={() => setCodeOpen(!codeOpen)} />
+      <TopBar codeOpen={codeOpen} onToggleCode={() => {
+          setCodeOpen(!codeOpen);
+          setEditorOn(true);
+        }} />
       <main className={`workspace ${codeOpen ? 'with-code' : ''}`}>
         <section className={`stage ${diagram ? 'show-diagram' : ''}`}>
           <Scene />
@@ -123,29 +136,32 @@ export default function App() {
           )}
           <Tray />
           <Warnings />
+          <BoardControls />
           <div className="dock">
             <Inspector />
           </div>
           <OboGuide />
           <VideoCard />
           <Preflight />
-          <Splash />
+          <Splash onLoaded={afterBoardLoads} />
           <SocketTooltip />
           <Toast />
-          {party > 0 && (
-            <Suspense fallback={null}>
-              <Celebrate key={party} onDone={() => setParty(0)} />
-            </Suspense>
-          )}
         </section>
         <aside className="code" aria-label="Code">
           <div className="resizer" onPointerDown={drag} />
           <div className="code-head">
             <span>main.py</span>
-            <span className="muted">MicroPython · ESP32</span>
+            <span className="code-head-end">
+              <span className="muted">MicroPython · ESP32</span>
+              <CopyCode />
+            </span>
           </div>
-          <CodePanel />
-          <DebugBar />
+          {editorOn && (
+            <Suspense fallback={null}>
+              <CodePanel />
+              <DebugBar />
+            </Suspense>
+          )}
           <Console />
         </aside>
       </main>

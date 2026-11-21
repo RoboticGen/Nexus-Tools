@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "OBO PLAY 3D simulator: wire parts on the breadboard and run MicroPython on a virtual ESP32.",
+  "description": "OBO Lab, the OBO PLAY 3D simulator: wire parts on the breadboard and run MicroPython on a virtual ESP32.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

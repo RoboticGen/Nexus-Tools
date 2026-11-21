@@ -2,19 +2,25 @@ import {create} from 'zustand';
 import {inRect, keepoutWorld, legSockets, clearOfHeaders, PARTS, rectsOverlap, type Part, type PartProps, type PartType} from './circuit/parts';
 import {SOCKET_BY_ID, setExtraSockets} from './circuit/sockets';
 import {boardSockets, type BoardSize, type Breadboard} from './circuit/boards';
+import type {MeterMode} from './circuit/meter';
+import type {Battery} from './circuit/power';
 import type {Warning, Wire} from './circuit/solve';
 import type {Problem} from './circuit/check';
 import type {KitState} from './device/kit';
 import {EXAMPLES} from './examples';
 
-export type Selection = {kind: 'part' | 'wire' | 'board'; id: string} | null;
+export type Selection = {kind: 'part' | 'wire' | 'board' | 'battery'; id: string} | null;
 export type RunState = 'idle' | 'booting' | 'running' | 'done' | 'error';
-export type ConsoleLine = {kind: 'out' | 'err' | 'sys' | 'dev'; text: string};
+/** `open`: the program printed this line without a newline yet, so more text joins it; `dev`:
+ *  printed by a real OBO PLAY on the USB cable */
+export type ConsoleLine = {kind: 'out' | 'err' | 'sys' | 'dev'; text: string; open?: boolean};
 export type CameraView = 'angle' | 'top' | 'front' | 'code';
 
 type Circuit = {parts: Part[]; wires: Wire[]; boards: Breadboard[]};
 
 export type State = Circuit & {
+  /** 2×18650 pack plugged into the BAT connector */
+  battery: Battery | null;
   code: string;
   projectName: string;
   selection: Selection;
@@ -22,6 +28,8 @@ export type State = Circuit & {
   /** a breadboard being placed from the tray */
   placingBoard: BoardSize | null;
   wiringFrom: string | null;
+  /** multimeter tool: probe socket ids, and which probe the next tap places */
+  meter: {mode: MeterMode; red: string | null; black: string | null; next: 'red' | 'black'} | null;
   wireColor: string | 'auto';
   hoverSocket: string | null;
   /** the part under the pointer, for showing where its legs are */
@@ -29,6 +37,8 @@ export type State = Circuit & {
   pressed: Set<string>;
   run: RunState;
   console: ConsoleLine[];
+  /** the running program is blocked in input() */
+  awaitingInput: boolean;
   errorLine: number | null;
   currentLine: number | null;
   warnings: Warning[];
@@ -75,6 +85,12 @@ function load(): Partial<State> {
   return {parts: ex.parts, wires: ex.wires, boards: [], code: ex.code, projectName: ex.title};
 }
 
+/** saved files and storage are untrusted: keep only a well-formed pack */
+function asBattery(b: unknown): Battery | null {
+  const v = b as Partial<Battery> | null;
+  return v && typeof v.charge === 'number' ? {charge: Math.min(1, Math.max(0, v.charge)), usb: v.usb !== false} : null;
+}
+
 const initial = load();
 // extra breadboards' holes must exist before anything looks a socket up
 setExtraSockets((initial.boards ?? []).flatMap(boardSockets));
@@ -83,18 +99,21 @@ export const useStore = create<State>(() => ({
   parts: initial.parts ?? [],
   wires: initial.wires ?? [],
   boards: initial.boards ?? [],
+  battery: asBattery(initial.battery),
   code: initial.code ?? '',
   projectName: initial.projectName ?? 'My project',
   selection: null,
   placing: null,
   placingBoard: null,
   wiringFrom: null,
+  meter: null,
   wireColor: 'auto',
   hoverSocket: null,
   hoverPart: null,
   pressed: new Set(),
   run: 'idle',
   console: [],
+  awaitingInput: false,
   errorLine: null,
   currentLine: null,
   warnings: [],
@@ -151,12 +170,12 @@ useStore.subscribe((s, p) => {
 // autosave (debounced)
 let saveTimer = 0;
 useStore.subscribe((s, prev) => {
-  if (s.parts === prev.parts && s.wires === prev.wires && s.boards === prev.boards && s.code === prev.code && s.projectName === prev.projectName) return;
+  if (s.parts === prev.parts && s.wires === prev.wires && s.boards === prev.boards && s.battery === prev.battery && s.code === prev.code && s.projectName === prev.projectName) return;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     try {
-      const {parts, wires, boards, code, projectName} = get();
-      localStorage.setItem(SAVE_KEY, JSON.stringify({parts, wires, boards, code, projectName}));
+      const {parts, wires, boards, battery, code, projectName} = get();
+      localStorage.setItem(SAVE_KEY, JSON.stringify({parts, wires, boards, battery, code, projectName}));
     } catch {
       /* storage full or blocked: keep working without saving */
     }
@@ -282,7 +301,8 @@ export const actions = {
   },
   remove(sel: Selection) {
     if (!sel) return;
-    if (sel.kind === 'part') commit({parts: get().parts.filter((p) => p.id !== sel.id)});
+    if (sel.kind === 'battery') set({battery: null});
+    else if (sel.kind === 'part') commit({parts: get().parts.filter((p) => p.id !== sel.id)});
     else if (sel.kind === 'board') {
       // the breadboard takes the parts plugged into it and the wires to it along
       const {parts, wires, boards} = get();
@@ -319,18 +339,34 @@ export const actions = {
     const ex = EXAMPLES.find((e) => e.id === id);
     if (!ex) return;
     commit({parts: ex.parts, wires: ex.wires, boards: []});
-    set({code: ex.code, projectName: ex.title, selection: null, errorLine: null, console: []});
+    set({battery: null, code: ex.code, projectName: ex.title, selection: null, errorLine: null, console: []});
   },
-  loadProject(data: {parts: Part[]; wires: Wire[]; boards?: Breadboard[]; code: string; projectName?: string}) {
+  loadProject(data: {parts: Part[]; wires: Wire[]; boards?: Breadboard[]; battery?: unknown; code: string; projectName?: string}) {
     commit({parts: data.parts, wires: data.wires, boards: Array.isArray(data.boards) ? data.boards : []});
-    set({code: data.code, projectName: data.projectName ?? 'Imported project', selection: null, errorLine: null});
+    set({battery: asBattery(data.battery), code: data.code, projectName: data.projectName ?? 'Imported project', selection: null, errorLine: null});
+  },
+  plugBattery() {
+    if (!get().battery) set({battery: {charge: 1, usb: true}});
+    set({selection: {kind: 'battery', id: 'battery'}, placing: null, placingBoard: null, wiringFrom: null});
+  },
+  setBattery(b: Partial<Battery>) {
+    const cur = get().battery;
+    if (cur) set({battery: {...cur, ...b}});
   },
   setView(name: CameraView) {
     set({view: {name, nonce: get().view.nonce + 1}, diagram: false});
   },
   print(kind: ConsoleLine['kind'], text: string) {
-    const lines = text.replace(/\n$/, '').split('\n').map((t) => ({kind, text: t}));
-    set({console: [...get().console, ...lines].slice(-400)});
+    const parts = text.split('\n');
+    const ends = parts.pop() ?? '';
+    const lines: ConsoleLine[] = parts.map((t) => ({kind, text: t}));
+    if (ends) lines.push({kind, text: ends, open: kind === 'out'});
+    const prev = get().console;
+    const last = prev[prev.length - 1];
+    if (kind === 'out' && last?.open && lines.length) {
+      lines[0] = {...lines[0], text: last.text + lines[0].text};
+      set({console: [...prev.slice(0, -1), ...lines].slice(-400)});
+    } else set({console: [...prev, ...lines].slice(-400)});
   },
 };
 

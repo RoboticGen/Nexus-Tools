@@ -15,7 +15,10 @@ export type PartType =
   | 'ldr'
   | 'pir'
   | 'ultrasonic'
-  | 'servo';
+  | 'servo'
+  | 'neopixel'
+  | 'dht'
+  | 'ir';
 
 export type Leg = {name: string; dc: number; dr: number; hint: string};
 
@@ -30,10 +33,42 @@ export type PartProps = {
   light?: number;
   /** PIR sees motion */
   motion?: boolean;
+  /** something is in front of the IR sensor */
+  near?: boolean;
   /** HC-SR04 target distance in cm */
   cm?: number;
+  /** how many pixels the NeoPixel part has: a single pixel, a stick, a ring or a strip */
+  pixels?: NeopixelSize;
+  /** which DHT the sensor part is */
+  dhtModel?: 'dht11' | 'dht22';
+  /** what the DHT measures */
+  tempC?: number;
+  humidity?: number;
 };
 
+export const NEOPIXEL_SIZES = {1: '1 pixel', 8: 'Stick of 8', 12: 'Ring of 12', 16: 'Ring of 16', 30: 'Strip of 30'} as const;
+export type NeopixelSize = keyof typeof NEOPIXEL_SIZES;
+export const pixelCount = (props: PartProps): number => props.pixels ?? 8;
+
+/** what `count` chained pixels show for the bytes sent down DIN (GRB or GRBW), as r g b 0..1;
+ * pixels past the data stay dark, and data past the last pixel falls off the end */
+export function pixelColors(data: Uint8Array, bpp: number, count: number): Float32Array {
+  const rgb = new Float32Array(count * 3);
+  for (let i = 0; i < count && (i + 1) * bpp <= data.length; i++) {
+    const o = i * bpp;
+    const w = bpp === 4 ? data[o + 3] : 0;
+    rgb[i * 3] = Math.min(255, data[o + 1] + w) / 255;
+    rgb[i * 3 + 1] = Math.min(255, data[o] + w) / 255;
+    rgb[i * 3 + 2] = Math.min(255, data[o + 2] + w) / 255;
+  }
+  return rgb;
+}
+export const DHT_RANGE = {
+  dht11: {t: [0, 50], h: [20, 90], step: 1},
+  dht22: {t: [-40, 80], h: [0, 100], step: 0.1},
+} as const;
+/** a DHT reading at the model's own resolution: whole numbers on a DHT11, tenths on a DHT22 */
+export const formatDht = (props: PartProps, v: number) => ((props.dhtModel ?? 'dht11') === 'dht11' ? String(Math.round(v)) : v.toFixed(1));
 /** area a part's body covers, relative to leg 0 before rotation (mm): nothing else may sit there */
 export type Keepout = {x0: number; z0: number; x1: number; z1: number; top: number};
 
@@ -100,19 +135,20 @@ export const PARTS: Record<PartType, PartDef> = {
   button: {
     type: 'button',
     name: 'Push button',
-    blurb: 'Connects its left and right legs while you hold it down. It sits across the middle gap.',
+    blurb: 'Connects its left and right legs while you hold it down. Straddle the middle gap.',
     legs: [
       {name: '1', dc: 0, dr: 0, hint: 'left'},
       {name: '2', dc: 2, dr: 0, hint: 'right'},
-      {name: '3', dc: 0, dr: 5, hint: 'left'},
-      {name: '4', dc: 2, dr: 5, hint: 'right'},
+      {name: '3', dc: 0, dr: 3, hint: 'left'},
+      {name: '4', dc: 2, dr: 3, hint: 'right'},
     ],
     buses: [
       ['1', '3'],
       ['2', '4'],
     ],
-    keepout: {x0: -3.5, z0: 0.3, x1: 8.6, z1: 12.4, top: 10.5},
-    height: 10.5,
+    // a 6x6 mm body over the middle gap, between its two rows of legs
+    keepout: {x0: -0.6, z0: 0.7, x1: 5.7, z1: 6.9, top: 5.5},
+    height: 5.5,
     defaults: {},
   },
   pot: {
@@ -193,9 +229,52 @@ export const PARTS: Record<PartType, PartDef> = {
     height: 14,
     defaults: {},
   },
+  neopixel: {
+    type: 'neopixel',
+    name: 'NeoPixel',
+    blurb: 'WS2812 RGB LEDs chained on one data pin. Use neopixel.NeoPixel(Pin(n), count) with the count chosen here.',
+    legs: [
+      {name: 'VCC', dc: 0, dr: 0, hint: 'VCC (5 V)'},
+      {name: 'DIN', dc: 1, dr: 0, hint: 'DIN (data in)'},
+      {name: 'GND', dc: 2, dr: 0, hint: 'GND'},
+    ],
+    // a stick or ring standing up on its header (a 30-pixel strip lies on the desk instead)
+    keepout: {x0: -6, z0: -1.6, x1: 11, z1: 1.6, top: 30},
+    height: 30,
+    defaults: {pixels: 8},
+  },
+  dht: {
+    type: 'dht',
+    name: 'Temp & humidity',
+    blurb: 'A DHT11 or DHT22 sensor. Read it with dht.DHT11(Pin(n)).measure().',
+    legs: [
+      {name: 'VCC', dc: 0, dr: 0, hint: 'VCC (3.3–5 V)'},
+      {name: 'DATA', dc: 1, dr: 0, hint: 'DATA'},
+      {name: 'GND', dc: 2, dr: 0, hint: 'GND'},
+    ],
+    // the sensor's grille stands up from its legs (a DHT22 is the taller of the two)
+    keepout: {x0: -5.5, z0: -3.2, x1: 10.6, z1: 3.2, top: 30},
+    height: 30,
+    defaults: {dhtModel: 'dht11', tempC: 24, humidity: 55},
+  },
+  ir: {
+    type: 'ir',
+    name: 'IR sensor',
+    blurb: 'FC-51 IR obstacle sensor. OUT goes LOW when something is in front of it. Read it with Pin(n, Pin.IN).',
+    // in the order printed on the module's header
+    legs: [
+      {name: 'OUT', dc: 0, dr: 0, hint: 'OUT (LOW = object)'},
+      {name: 'GND', dc: 1, dr: 0, hint: 'GND'},
+      {name: 'VCC', dc: 2, dr: 0, hint: 'VCC (3.3–5 V)'},
+    ],
+    // the module stands up on its header with the trimmer facing the student
+    keepout: {x0: -4.6, z0: -1.4, x1: 9.7, z1: 4.6, top: 37},
+    height: 37,
+    defaults: {near: false},
+  },
 };
 
-export const TRAY_ORDER: PartType[] = ['led', 'resistor', 'button', 'pot', 'buzzer', 'rgbled', 'ldr', 'pir', 'ultrasonic', 'servo'];
+export const TRAY_ORDER: PartType[] = ['led', 'resistor', 'button', 'pot', 'buzzer', 'rgbled', 'ldr', 'pir', 'ir', 'ultrasonic', 'servo', 'neopixel', 'dht'];
 
 // ---------------------------------------------------------------------------------- instances
 

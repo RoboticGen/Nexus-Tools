@@ -1,42 +1,32 @@
 import {useEffect, useRef, useState} from 'react';
 import {EXAMPLES} from '../examples';
-import {shareLink} from '../share';
-import {useVideos} from './Videos';
 import {run, setMuted, sound$, stop} from '../sim/engine';
 import {actions, toast, useStore} from '../store';
 import {Icon} from './icons';
+import {shareLink} from '../share';
+import {useVideos} from './Videos';
 import {connectKit, disconnectKit, stopKit, uploadToKit} from '../device/kit';
 import {librariesFor} from '../device/libraries';
 
 export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCode: () => void}) {
   const state = useStore((s) => s.run);
-  const name = useStore((s) => s.projectName);
   const line = useStore((s) => s.currentLine);
-  const canUndo = useStore((s) => s.past.length > 0);
-  const canRedo = useStore((s) => s.future.length > 0);
   const [muted, setMute] = useState(sound$.muted);
   const running = state === 'running' || state === 'booting';
   const paused = useStore((s) => s.paused);
   const diagram = useStore((s) => s.diagram);
   // the code was edited since this run started
   const stale = useStore((s) => (s.run === 'running' || s.run === 'booting') && s.ranCode !== null && s.code !== s.ranCode);
+  const toggleSound = () => {
+    setMuted(!muted);
+    setMute(!muted);
+  };
 
   return (
     <header className="topbar">
       <div className="brand">
-        <img className="brand-logo only-light" src="/brand/academy-logo.png" alt="RoboticGen Academy" width={120} height={38} />
-        <img className="brand-logo only-dark" src="/brand/academy-logo-dark.png" alt="RoboticGen Academy" width={120} height={38} />
-        <div className="brand-text">
-          <span className="brand-name">OBO PLAY</span>
-          <span className="brand-sub">Simulator</span>
-        </div>
-        <input
-          className="project-name"
-          value={name}
-          aria-label="Project name"
-          onChange={(e) => useStore.setState({projectName: e.target.value})}
-          spellCheck={false}
-        />
+        <img className="brand-wordmark" src="/brand/obo-lab-wordmark.webp" alt="OBO Lab" width={163} height={34} />
+        <ProjectName />
       </div>
 
       <div className="run-group">
@@ -63,43 +53,61 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
         <KitMenu />
         <ExamplesMenu />
         <LearnMenu />
-        <div className="seg" role="group" aria-label="History">
-          <button className="icon-btn" onClick={actions.undo} disabled={!canUndo} title="Undo (⌘/Ctrl + Z)">
-            {Icon.undo}
-          </button>
-          <button className="icon-btn" onClick={actions.redo} disabled={!canRedo} title="Redo (⌘/Ctrl + Shift + Z)">
-            {Icon.redo}
-          </button>
-        </div>
-        <div className="seg" role="group" aria-label="Camera">
-          <button className="icon-btn" onClick={() => actions.setView('angle')} title="3D view (1)">
-            {Icon.cube}
-          </button>
-          <button className="icon-btn" onClick={() => actions.setView('top')} title="Top view (2)">
-            {Icon.top}
-          </button>
-        </div>
         <button className={`icon-btn diagram-btn ${diagram ? 'on' : ''}`} onClick={() => useStore.setState({diagram: !diagram})} title="Circuit diagram (4)" aria-pressed={diagram}>
           {Icon.diagram}
           <span>Diagram</span>
         </button>
-        <button
-          className="icon-btn"
-          onClick={() => {
-            setMuted(!muted);
-            setMute(!muted);
-          }}
-          title={muted ? 'Sound off' : 'Sound on'}
-        >
+        <button className="icon-btn sound-btn" onClick={toggleSound} title={muted ? 'Sound off' : 'Sound on'}>
           {muted ? Icon.mute : Icon.sound}
         </button>
         <ThemeToggle />
-        <FileMenu />
         <button className={`icon-btn code-toggle ${codeOpen ? 'on' : ''}`} onClick={onToggleCode} title="Show code">
           {Icon.code}
         </button>
       </div>
     </header>
+  );
+}
+
+function ProjectName() {
+  const name = useStore((s) => s.projectName);
+  const input = useRef<HTMLInputElement>(null);
+  const before = useRef(name);
+  const rename = (projectName: string) => useStore.setState({projectName});
+  return (
+    <div className="project-name-wrap">
+      <input
+        ref={input}
+        className="project-name"
+        value={name}
+        size={Math.max(4, name.length)}
+        maxLength={60}
+        aria-label="Project name"
+        spellCheck={false}
+        onFocus={() => (before.current = name)}
+        onChange={(e) => rename(e.target.value)}
+        onBlur={(e) => !e.target.value.trim() && rename(before.current)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') {
+            rename(before.current);
+            e.currentTarget.blur();
+          }
+        }}
+      />
+      <button
+        className="icon-btn project-edit"
+        title="Rename project"
+        aria-label="Rename project"
+        onClick={() => {
+          input.current?.focus();
+          input.current?.select();
+        }}
+      >
+        {Icon.edit}
+      </button>
+      <ProjectMenu />
+    </div>
   );
 }
 
@@ -125,7 +133,7 @@ function ExamplesMenu() {
   const groups = ['Basics', 'Projects'] as const;
   return (
     <div className="menu" ref={ref}>
-      <button className="pill-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button className="pill-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Examples">
         {Icon.book}
         <span className="pill-label">Examples</span>
       </button>
@@ -279,13 +287,13 @@ function LearnMenu() {
   );
 }
 
-function FileMenu() {
+function ProjectMenu() {
   const [open, setOpen] = useState(false);
   const ref = useClickAway(open, () => setOpen(false));
   const file = useRef<HTMLInputElement>(null);
   const save = () => {
-    const {parts, wires, boards, code, projectName} = useStore.getState();
-    const blob = new Blob([JSON.stringify({app: 'obo-play-sim', version: 1, projectName, parts, wires, boards, code}, null, 2)], {type: 'application/json'});
+    const {parts, wires, boards, battery, code, projectName} = useStore.getState();
+    const blob = new Blob([JSON.stringify({app: 'obo-play-sim', version: 1, projectName, parts, wires, boards, battery, code}, null, 2)], {type: 'application/json'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `${projectName.replace(/[^\w-]+/g, '-').toLowerCase() || 'project'}.obo.json`;
@@ -301,16 +309,16 @@ function FileMenu() {
       actions.loadProject(data);
       toast(`Opened ${f.name}`);
     } catch {
-      toast('That file isn’t an OBO PLAY project');
+      toast('That file isn’t an OBO Lab project');
     }
   };
   return (
-    <div className="menu" ref={ref}>
-      <button className="icon-btn" onClick={() => setOpen(!open)} aria-expanded={open} title="Project">
-        {Icon.more}
+    <div className="menu project-menu" ref={ref}>
+      <button className="icon-btn project-edit" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Project menu" title="New, open or save">
+        {Icon.chevron}
       </button>
       {open && (
-        <div className="menu-pop file-pop">
+        <div className="menu-pop project-pop">
           {/* on small phones the theme switch lives here instead of in the bar */}
           <button
             className="menu-item compact theme-item"
@@ -319,7 +327,7 @@ function FileMenu() {
               setOpen(false);
             }}
           >
-            {useStore.getState().theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            {useStore.getState().theme === 'dark' ? Icon.sun : Icon.moon} {useStore.getState().theme === 'dark' ? 'Light mode' : 'Dark mode'}
           </button>
           <button
             className="menu-item compact"
@@ -328,13 +336,19 @@ function FileMenu() {
               setOpen(false);
             }}
           >
-            Copy a share link
+            {Icon.share} Copy a share link
           </button>
           <button className="menu-item compact" onClick={save}>
-            Save project to a file
+            {Icon.download} Save to a file
           </button>
-          <button className="menu-item compact" onClick={() => file.current?.click()}>
-            Open a project file…
+          <button
+            className="menu-item compact"
+            onClick={() => {
+              file.current?.click();
+              setOpen(false);
+            }}
+          >
+            {Icon.folder} Open a file…
           </button>
           <button
             className="menu-item compact danger"
@@ -345,11 +359,17 @@ function FileMenu() {
               setOpen(false);
             }}
           >
-            New empty board
+            {Icon.plus} New empty project
           </button>
-          <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && open_(e.target.files[0])} />
         </div>
       )}
+      {/* outside the popup, so closing the menu doesn't unmount it while the file picker is open */}
+      <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = ''; // lets the same file be opened again
+          if (f) open_(f);
+        }}
+      />
     </div>
   );
 }
