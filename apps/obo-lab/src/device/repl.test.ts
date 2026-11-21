@@ -67,10 +67,12 @@ describe('raw REPL', () => {
     expect(steps.at(-1)).toBe(1);
   });
 
-  it('explains when no MicroPython answers', async () => {
+  it('says when the board is silent, and when it answers but isn’t MicroPython', async () => {
     const {repl} = fakeBoard({micropython: false});
-    await expect(repl.enter()).rejects.toBeInstanceOf(ReplError);
-  }, 6000);
+    await expect(repl.enter()).rejects.toThrow(/isn’t answering at all/);
+    const arduino = new RawRepl({write: async () => void setTimeout(() => arduino.feed('Hello from Arduino\r\n'), 1)});
+    await expect(arduino.enter()).rejects.toThrow(/not as MicroPython/);
+  }, 9000);
 
   it('passes program output on when no command is running', () => {
     const {repl} = fakeBoard();

@@ -13,6 +13,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class RawRepl {
   private buf = '';
+  /** characters received since enter() started: none at all means the chip isn't talking */
+  private heard = 0;
   private wake: (() => void)[] = [];
   /** true while a command owns the conversation; otherwise text goes to `onText` (program output) */
   busy = false;
@@ -27,6 +29,7 @@ export class RawRepl {
       return;
     }
     this.buf += text;
+    this.heard += text.length;
     this.wake.splice(0).forEach((f) => f());
   }
 
@@ -69,6 +72,7 @@ export class RawRepl {
   async enter() {
     this.busy = true;
     this.buf = '';
+    this.heard = 0;
     await this.send('\r\x03\x03');
     await sleep(120);
     this.buf = '';
@@ -77,7 +81,11 @@ export class RawRepl {
       await this.until(BANNER, 3000);
     } catch {
       this.busy = false;
-      throw new ReplError('No MicroPython answered. Check the board has MicroPython on it and nothing else (like Arduino code) is running.');
+      if (!this.heard)
+        throw new ReplError(
+          'The board isn’t answering at all. Check the ESP32’s red power light is on, press its EN button, and try another USB cable or port (some cables only charge).',
+        );
+      throw new ReplError('The board answered, but not as MicroPython. It may be running Arduino code: it needs MicroPython on it first.');
     }
   }
 
