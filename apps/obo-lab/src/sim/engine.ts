@@ -5,6 +5,7 @@
 
 import {invalidate} from '@react-three/fiber';
 import {solve, type PinState, type SolveResult} from '../circuit/solve';
+import {checkCircuit} from '../circuit/check';
 import {actions, useStore} from '../store';
 import {CTRL, makeShared, type FromWorker, type PinUpdate} from './protocol';
 
@@ -207,8 +208,18 @@ export const debug = {
 };
 
 let linePoll = 0;
-export function run(stepping = false) {
+/** start the program; first, unless `force`, check the wiring and ask before running a circuit
+ *  with problems (backwards LED, loose leg, short...) */
+export function run(stepping = false, force = false) {
   const st = useStore.getState();
+  if (!force) {
+    const problems = checkCircuit(st.parts, st.wires);
+    if (problems.length) {
+      useStore.setState({preflight: {problems, stepping}});
+      return;
+    }
+  }
+  useStore.setState({preflight: null});
   if (!canIsolate) {
     actions.print('err', 'This page must be served with cross-origin isolation (COOP/COEP headers) to run code. Use `npm run dev` or the provided vercel.json.');
     return;

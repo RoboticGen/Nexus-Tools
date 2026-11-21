@@ -142,6 +142,19 @@ export const Icon = {
       <path d="M2 7v10h6M8 17l3-3 3 3-3 3z" />
     </svg>
   ),
+  usb: (
+    <svg {...I}>
+      <path d="M12 3v13M9 6l3-3 3 3M7 11v2l5 3 5-3v-3" />
+      <circle cx="12" cy="19" r="2" />
+      <rect x="15.5" y="8" width="3" height="2.5" rx=".5" />
+      <circle cx="7" cy="10" r="1.3" />
+    </svg>
+  ),
+  upload: (
+    <svg {...I}>
+      <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />
+    </svg>
+  ),
   fit: (
     <svg {...I}>
       <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />

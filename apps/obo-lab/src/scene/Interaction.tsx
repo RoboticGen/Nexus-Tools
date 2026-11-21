@@ -12,6 +12,7 @@ import {Spring} from '../motion';
 import {actions, autoColor, blocked, coveringPart, occupancy, toast, useStore} from '../store';
 import {PARTS as PART_DEFS} from '../circuit/parts';
 import {ix} from './ix';
+import {LegGuides} from './LegGuides';
 import {PartBody} from './Parts';
 
 const PLANE_Y = 10.1;
@@ -157,6 +158,7 @@ export function Interaction() {
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
       </mesh>
       <NetHighlight />
+      <LegGuides />
       <WirePreview />
       <Ghost />
     </group>

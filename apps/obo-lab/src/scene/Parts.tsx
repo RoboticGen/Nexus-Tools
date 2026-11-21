@@ -2,7 +2,7 @@
 // with no model downloads. Parts animate with springs: they drop into the holes, lift while
 // dragged and press/turn when used.
 
-import {useFrame, type ThreeEvent} from '@react-three/fiber';
+import {useFrame, useThree, type ThreeEvent} from '@react-three/fiber';
 import {memo, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {P} from '../board/layout';
@@ -12,10 +12,24 @@ import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
 import {Glow} from './Glow';
 import {ix} from './ix';
-import {Leg, SOCKET_Y, legsOf} from './partKit';
+import {Lead, Leg, PolarityBadges, SOCKET_Y, legsOf} from './partKit';
 import {Button, Buzzer, KnobModule, Ldr, PirModule, Resistor, ServoBody, ServoPlug, Ultrasonic} from './PartModels';
 
 // ---------------------------------------------------------------------------------- bodies
+
+/** a 5 mm LED's rim, with the flat that marks the cathode (−) side facing +x */
+function ledRim() {
+  const r = 2.9;
+  const flat = 2.3;
+  const a = Math.acos(flat / r);
+  const s = new THREE.Shape();
+  s.absarc(0, 0, r, a, Math.PI * 2 - a, false);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, {depth: 0.9, bevelEnabled: false, curveSegments: 28});
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+const LED_RIM = ledRim();
 
 function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean}) {
   const color = LED_COLORS[props.color ?? 'red'].hex;
@@ -34,7 +48,7 @@ function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean
     const flicker = hot ? 0.75 + 0.25 * Math.sin(state.clock.elapsedTime * 47) : 1;
     const b = cur.current * flicker;
     mat.emissiveIntensity = 0.05 + b * 3.2;
-    mat.opacity = 0.78 + b * 0.2;
+    mat.opacity = (0.78 + b * 0.2) * (useStore.getState().wiringFrom ? 0.36 : 1);
     if (glow.current) {
       glow.current.material.opacity = Math.min(1, b * 1.1);
       glow.current.visible = b > 0.01;
@@ -44,12 +58,15 @@ function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean
   });
   return (
     <group>
-      <Leg x={0} z={0} top={3.2} />
+      {/* anode (+): the long leg, with the kink real LEDs have; cathode (−): straight, short */}
+      <Leg x={0} z={0} top={1.1} />
+      <Lead from={[0, 1.1, 0]} to={[0.55, 1.8, 0]} />
+      <Lead from={[0.55, 1.8, 0]} to={[0.1, 2.5, 0]} />
+      <Leg x={0.1} z={0} top={3.2} bottom={2.5} />
       <Leg x={P} z={0} top={3.2} bottom={-1.2} />
+      {!ghost && <PolarityBadges plus={0} minus={P} />}
       <group position={[P / 2, 0, 0]}>
-        <mesh position-y={3.6} material={mat}>
-          <cylinderGeometry args={[2.9, 2.9, 0.9, 24]} />
-        </mesh>
+        <mesh position-y={3.15} material={mat} geometry={LED_RIM} />
         <mesh position-y={6.2} material={mat}>
           <cylinderGeometry args={[2.5, 2.5, 4.4, 24]} />
         </mesh>
@@ -160,6 +177,7 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
     y: new Spring(prefersReducedMotion() ? 0 : 22, 0, 'pop'),
   });
   const [hover, setHover] = useState(false);
+  const invalidate = useThree((s) => s.invalidate);
 
   useEffect(() => {
     const s = springs.current;
@@ -194,6 +212,24 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
     if (!(s.x.settled && s.y.settled && s.z.settled)) state.invalidate();
   });
 
+  // while a wire is being drawn, parts turn see-through so the holes next to their legs show
+  const wiring = useStore((s) => !!s.wiringFrom);
+  useEffect(() => {
+    group.current?.traverse((o) => {
+      const mats = (o as THREE.Mesh).material;
+      if (!mats || (o as THREE.Mesh).userData.keepOpaque) return;
+      for (const m of Array.isArray(mats) ? mats : [mats]) {
+        m.userData.solid ??= {opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite};
+        const solid = m.userData.solid;
+        m.transparent = wiring || solid.transparent;
+        m.opacity = wiring ? Math.min(solid.opacity, 0.28) : solid.opacity;
+        m.depthWrite = wiring ? false : solid.depthWrite;
+        m.needsUpdate = true;
+      }
+    });
+    invalidate();
+  }, [wiring, invalidate]);
+
   const fp = footprint(part.type, part.rot);
   const down = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
@@ -213,11 +249,13 @@ export const PlacedPart = memo(function PlacedPart({part}: {part: Part}) {
         e.stopPropagation();
         ix.overInteractive = true;
         setHover(true);
+        if (useStore.getState().hoverPart !== part.id) useStore.setState({hoverPart: part.id});
         document.body.style.cursor = document.body.style.cursor || 'grab';
       }}
       onPointerOut={() => {
         ix.overInteractive = false;
         setHover(false);
+        if (useStore.getState().hoverPart === part.id) useStore.setState({hoverPart: null});
         document.body.style.cursor = '';
       }}
     >

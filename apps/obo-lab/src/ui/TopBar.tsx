@@ -5,6 +5,8 @@ import {useVideos} from './Videos';
 import {run, setMuted, sound$, stop} from '../sim/engine';
 import {actions, toast, useStore} from '../store';
 import {Icon} from './icons';
+import {connectKit, disconnectKit, stopKit, uploadToKit} from '../device/kit';
+import {librariesFor} from '../device/libraries';
 
 export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCode: () => void}) {
   const state = useStore((s) => s.run);
@@ -58,6 +60,7 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
       </div>
 
       <div className="tools">
+        <KitMenu />
         <ExamplesMenu />
         <LearnMenu />
         <div className="seg" role="group" aria-label="History">
@@ -164,6 +167,78 @@ function ThemeToggle() {
         {theme === 'dark' ? Icon.moon : Icon.sun}
       </span>
     </button>
+  );
+}
+
+/** the real OBO PLAY on a USB cable: connect, upload and run, stop */
+function KitMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useClickAway(open, () => setOpen(false));
+  const kit = useStore((s) => s.kit);
+  const code = useStore((s) => s.code);
+  const libs = librariesFor(code);
+  const on = kit.status === 'ready' || kit.status === 'busy';
+  return (
+    <div className="menu" ref={ref}>
+      <button className={`pill-btn kit-btn ${on ? 'is-on' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} title="Upload to your OBO PLAY over USB">
+        {Icon.usb}
+        <span className="pill-label">Kit</span>
+        <i className="kit-dot" />
+      </button>
+      {open && (
+        <div className="menu-pop kit-pop">
+          <div className="menu-label">Your OBO PLAY</div>
+          {kit.status === 'unsupported' && (
+            <p className="kit-note">Uploading to a real board needs Google Chrome or Microsoft Edge on a computer, and a USB cable.</p>
+          )}
+          {(kit.status === 'off' || kit.status === 'connecting') && (
+            <>
+              <p className="kit-note">Plug the board into this computer with a USB cable, then connect. Next time it connects by itself as soon as you plug it in.</p>
+              <button className="primary-btn kit-wide" onClick={connectKit} disabled={kit.status === 'connecting'}>
+                {kit.status === 'connecting' ? 'Connecting…' : 'Connect board'}
+              </button>
+              <p className="kit-hint">In the list, pick the port called CP2102, CH340 or USB Serial.</p>
+            </>
+          )}
+          {on && (
+            <>
+              <div className="kit-status">
+                <i className="kit-dot" /> Connected <span className="muted">· {kit.label}</span>
+              </div>
+              {kit.status === 'busy' ? (
+                <div className="kit-progress">
+                  <span>{kit.step}</span>
+                  <div className="kit-bar">
+                    <i style={{width: `${Math.round((kit.progress ?? 0) * 100)}%`}} />
+                  </div>
+                </div>
+              ) : (
+                <div className="kit-actions">
+                  <button className="primary-btn" onClick={uploadToKit}>
+                    {Icon.upload} Upload &amp; run
+                  </button>
+                  <button className="ghost-btn" onClick={stopKit} title="Stop the program on the board (Ctrl-C)">
+                    {Icon.stop} Stop
+                  </button>
+                </div>
+              )}
+              <p className="kit-hint">
+                Saves your code on the board as main.py, so it runs every time the board starts. Its prints show in the serial monitor.
+                {libs.length > 0 && (
+                  <>
+                    {' '}
+                    Needs {libs.map((l) => l.file).join(', ')}: copied over if the board doesn't have it.
+                  </>
+                )}
+              </p>
+              <button className="menu-item kit-disconnect" onClick={disconnectKit} disabled={kit.status === 'busy'}>
+                Disconnect
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

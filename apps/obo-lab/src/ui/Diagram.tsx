@@ -4,6 +4,8 @@
 
 import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {LED_COLORS, PARTS, formatOhms, type Part} from '../circuit/parts';
+import {checkCircuit} from '../circuit/check';
+import type {Wire} from '../circuit/solve';
 import {TWO_LEG, layoutDiagram, type DNode, type Term} from '../circuit/diagram';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
@@ -275,11 +277,17 @@ const LEGEND: {key: string; label: string; sym: ReactNode}[] = [
 ];
 
 /** a one-line verdict on the wiring, from the diagram and the simulator's own warnings */
-function WiringCheck({open}: {open: number}) {
+/** a one-line verdict on the wiring: the same checks Run does, then the simulator's own warnings */
+function WiringCheck({parts, wires}: {parts: Part[]; wires: Wire[]}) {
+  const problems = useMemo(() => checkCircuit(parts, wires), [parts, wires]);
+  const first = problems[0];
+  if (first) {
+    const more = problems.length > 1 ? ` (+${problems.length - 1} more)` : '';
+    return <span className={`dia-check ${first.level === 'danger' ? 'bad' : 'warn'}`}>⚠ {first.text}{more}</span>;
+  }
   const warn = out.result?.warnings.find((w) => w.level !== 'info');
   if (warn) return <span className="dia-check bad">⚠ {warn.text}</span>;
-  if (open) return <span className="dia-check warn">{open === 1 ? '1 leg isn’t connected' : `${open} legs aren’t connected`}: look for the red ?</span>;
-  return <span className="dia-check ok">✓ Every leg is connected</span>;
+  return <span className="dia-check ok">✓ Every leg is connected and nothing is backwards</span>;
 }
 
 type View = {k: number; x: number; y: number};
@@ -344,7 +352,6 @@ export default function DiagramView() {
   const svg = useRef<SVGSVGElement>(null);
   const pz = usePanZoom(svg);
   const running = useStore((s) => s.run === 'running');
-  const open = d.nodes.reduce((n, node) => n + node.terms.filter((t) => t.kind === 'open').length, 0);
   const hotNets = hot?.part ? new Set(d.nodes.find((n) => n.id === hot.part)?.terms.map((t) => t.net)) : hot?.net ? new Set([hot.net]) : null;
 
   const press = (id: string, down: boolean) =>
@@ -361,7 +368,7 @@ export default function DiagramView() {
         <div className="dia-title">
           <strong>Circuit diagram</strong>
           <span>Each line is one connection. Its colour matches your wire, so you can check them one by one.</span>
-          {!d.empty && <WiringCheck open={open} />}
+          {!d.empty && <WiringCheck parts={parts} wires={wires} />}
         </div>
         <div className="dia-zoom" role="group" aria-label="Zoom">
           <button className="icon-btn" onClick={() => pz.zoomAt(1 / 1.25)} aria-label="Zoom out">

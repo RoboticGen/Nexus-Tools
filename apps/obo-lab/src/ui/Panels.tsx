@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {GPIO_INFO} from '../board/layout';
-import {LED_COLORS, PARTS, RESISTOR_VALUES, formatOhms, type LedColor, type PartType} from '../circuit/parts';
+import {LED_COLORS, PARTS, RESISTOR_VALUES, formatOhms, legLabel, legSockets, type LedColor, type Part, type PartType} from '../circuit/parts';
 import {SOCKET_BY_ID} from '../circuit/sockets';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
@@ -134,6 +134,7 @@ export function Inspector() {
       <div className="insp-body">
         <div className="insp-title">{def.name}</div>
         <div className="insp-blurb">{def.blurb}</div>
+        <LegList part={p} />
       </div>
       {p.type === 'led' && (
         <div className="chips">
@@ -183,6 +184,23 @@ export function Inspector() {
           {Icon.trash}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** which hole each leg is in: "+ long leg → e10" */
+function LegList({part}: {part: Part}) {
+  const socks = legSockets(part);
+  return (
+    <div className="insp-legs">
+      {PARTS[part.type].legs.map((l, i) => {
+        const {text, sign} = legLabel(part.type, l.name);
+        return (
+          <span key={l.name} className={`insp-leg ${sign === '+' ? 'plus' : sign === '-' ? 'minus' : ''}`}>
+            {text} <b>{socks[i]?.label ?? 'not in a hole'}</b>
+          </span>
+        );
+      })}
     </div>
   );
 }

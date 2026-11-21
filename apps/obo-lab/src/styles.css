@@ -379,6 +379,7 @@ input:focus-visible {
   }
 }
 .pill-btn {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1479,6 +1480,9 @@ input[type='range'] {
 .ln-err {
   color: #ff8a80;
 }
+.ln-dev {
+  color: #7ee2a8;
+}
 .ln-sys {
   color: #6fd3ec;
 }
@@ -1489,9 +1493,12 @@ input[type='range'] {
 /* ---------------------------------------------------------------- small screens */
 
 /* mid widths: the toolbar gives up its labels before anything can overlap */
-@media (max-width: 1280px) {
+@media (max-width: 1360px) {
   .topbar {
     grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .project-name {
+    display: none;
   }
   .diagram-btn {
     width: 36px;
@@ -1501,12 +1508,7 @@ input[type='range'] {
     display: none;
   }
 }
-@media (max-width: 1180px) {
-  .project-name {
-    display: none;
-  }
-}
-@media (max-width: 1100px) {
+@media (max-width: 1240px) {
   .pill-label {
     display: none;
   }
@@ -1676,6 +1678,7 @@ input[type='range'] {
 }
 .stage.show-diagram .tray,
 .stage.show-diagram .dock,
+.stage.show-diagram .leg-labels,
 .stage.show-diagram .sensor-chips {
   display: none;
 }
@@ -2034,4 +2037,283 @@ input[type='range'] {
   .dia-line .dia-flow {
     animation: none;
   }
+}
+
+/* ---------------------------------------------------------------- leg guides */
+
+.leg-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 6;
+}
+.leg-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  will-change: transform;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1.5px solid var(--leg);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+  font-size: 11.5px;
+  font-weight: 750;
+  color: var(--heading);
+  white-space: nowrap;
+  animation: leg-in 180ms var(--ease-out);
+}
+.leg-label i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--leg);
+}
+@keyframes leg-in {
+  from {
+    opacity: 0;
+  }
+}
+.insp-legs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.insp-leg b {
+  color: var(--heading);
+  font-family: var(--mono);
+  font-weight: 700;
+}
+.insp-leg.plus {
+  color: #d1342b;
+}
+.insp-leg.minus {
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------- run check */
+
+.preflight-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(2, 47, 73, 0.28);
+  backdrop-filter: blur(3px);
+  animation: leg-in 160ms var(--ease-out);
+}
+.preflight {
+  width: min(520px, 100%);
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  padding: 20px 20px 16px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--hair);
+  box-shadow: var(--shadow-lg);
+  animation: preflight-in 320ms var(--ease-back);
+}
+@keyframes preflight-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+.preflight-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.preflight-head h2 {
+  margin: 0 0 3px;
+  font-size: 17px;
+  color: var(--heading);
+}
+.preflight-head p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.preflight-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 20px;
+  background: var(--yellow-soft);
+}
+.preflight-badge.danger {
+  background: rgba(255, 69, 58, 0.16);
+}
+.preflight-list {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.preflight-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border-left: 4px solid var(--warn);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
+}
+.preflight-list li.danger {
+  border-left-color: var(--danger);
+}
+.preflight-icon svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+.preflight-text {
+  flex: 1;
+}
+.preflight-text b {
+  display: block;
+  color: var(--heading);
+  font-size: 12px;
+}
+.preflight-list .chip {
+  flex: none;
+  color: var(--heading);
+}
+.preflight-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.primary-btn,
+.ghost-btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-weight: 750;
+  font-size: 14px;
+  transition: transform 200ms var(--ease-back), background 160ms;
+}
+.primary-btn {
+  border: 0;
+  background: var(--yellow);
+  color: var(--navy);
+}
+.ghost-btn {
+  border: 1px solid var(--hair);
+  background: var(--surface);
+  color: var(--heading);
+}
+.primary-btn:active,
+.ghost-btn:active {
+  transform: scale(0.95);
+}
+
+/* ---------------------------------------------------------------- real kit (USB) */
+
+.kit-btn {
+  position: relative;
+}
+.kit-btn .kit-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hair);
+}
+.kit-btn.is-on .kit-dot,
+.kit-status .kit-dot {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(48, 209, 88, 0.2);
+}
+.kit-pop {
+  width: 320px;
+  padding: 10px 12px 8px;
+}
+.kit-note,
+.kit-hint {
+  margin: 6px 2px 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.kit-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.kit-wide {
+  width: 100%;
+}
+.kit-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 2px 10px;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--heading);
+}
+.kit-status .kit-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.kit-actions {
+  display: flex;
+  gap: 8px;
+}
+.kit-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kit-actions .primary-btn {
+  flex: 1;
+  justify-content: center;
+}
+.kit-actions svg {
+  width: 15px;
+  height: 15px;
+}
+.kit-progress {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--heading);
+}
+.kit-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.kit-bar i {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+  transition: width 200ms;
+}
+.kit-disconnect {
+  width: 100%;
+  justify-content: center;
+  color: var(--muted);
 }

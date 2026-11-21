@@ -3,10 +3,13 @@ import {Scene} from './scene/Scene';
 import {ix} from './scene/ix';
 import {debug, run, stop} from './sim/engine';
 import {openSharedLink} from './share';
+import {watchForKit} from './device/kit';
 import {actions, useStore} from './store';
 import {CodePanel, DebugBar} from './ui/CodePanel';
 import {VideoCard} from './ui/Videos';
+import {Preflight} from './ui/Preflight';
 import {SensorChips} from './ui/SensorChips';
+import {LegLabels} from './ui/LegLabels';
 import {Console, Inspector, SocketTooltip, Toast, Tray, Warnings} from './ui/Panels';
 import {OboGuide} from './ui/OboGuide';
 import {Splash} from './ui/Splash';
@@ -79,6 +82,7 @@ export default function App() {
   useTheme();
   useEffect(() => {
     openSharedLink();
+    watchForKit();
   }, []);
   const [codeOpen, setCodeOpen] = useState(() => window.innerWidth > 900);
   const [width, setWidth] = useState(440);
@@ -110,6 +114,7 @@ export default function App() {
         <section className={`stage ${diagram ? 'show-diagram' : ''}`}>
           <Scene />
           <SensorChips />
+          <LegLabels />
           {diagram && (
             <Suspense fallback={null}>
               <DiagramView />
@@ -122,6 +127,7 @@ export default function App() {
           </div>
           <OboGuide />
           <VideoCard />
+          <Preflight />
           <Splash />
           <SocketTooltip />
           <Toast />

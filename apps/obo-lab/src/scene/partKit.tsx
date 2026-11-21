@@ -38,3 +38,48 @@ export function Lead({from, to, r = 0.26}: {from: [number, number, number]; to: 
 }
 
 export const legsOf = (type: PartType) => PARTS[type].legs.map((l) => [l.dc * P, l.dr * P] as const);
+
+// ---------------------------------------------------------------------------------- polarity
+
+const badgeCache = new Map<string, THREE.Texture>();
+/** a small round "+" / "−" sticker drawn on the breadboard next to a leg */
+export function polarityBadge(sign: '+' | '-') {
+  let t = badgeCache.get(sign);
+  if (t) return t;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = sign === '+' ? '#e5322d' : '#1f2a36';
+  g.beginPath();
+  g.arc(32, 32, 30, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#fff';
+  g.lineWidth = 8;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(18, 32);
+  g.lineTo(46, 32);
+  if (sign === '+') {
+    g.moveTo(32, 18);
+    g.lineTo(32, 46);
+  }
+  g.stroke();
+  t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  badgeCache.set(sign, t);
+  return t;
+}
+
+/** "+" and "−" stickers in front of two legs (local x positions), so polarity reads at a glance */
+export function PolarityBadges({plus, minus}: {plus: number; minus: number}) {
+  return (
+    <>
+      {([['+', plus], ['-', minus]] as const).map(([sign, x]) => (
+        <mesh key={sign} position={[x, 0.07, 1.6]} rotation-x={-Math.PI / 2} renderOrder={2} userData={{keepOpaque: true}}>
+          <circleGeometry args={[0.95, 20]} />
+          <meshBasicMaterial map={polarityBadge(sign)} transparent depthWrite={false} toneMapped={false} />
+        </mesh>
+      ))}
+    </>
+  );
+}

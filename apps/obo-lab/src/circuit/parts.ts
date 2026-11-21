@@ -272,3 +272,16 @@ export const inRect = (r: Rect, x: number, z: number) => x > r.x0 + EPS && x < r
 /** a module may overhang the breadboard's front and sides (it rests on its pins), but not its
  *  back edge, where the DevKit's headers, the DevKit and the OLED stand */
 export const clearOfHeaders = (r: Rect) => r.z0 >= BB.cz - BB.d / 2 - 0.5;
+
+/** what to call a leg where students see it: an LED's legs by polarity and length, others by
+ *  their printed name ("GND", "TRIG"); `sign` drives the colour: + red, − dark, signal coloured */
+export function legLabel(type: PartType, leg: string): {text: string; sign: '+' | '-' | null} {
+  const hint = PARTS[type].legs.find((l) => l.name === leg)?.hint ?? leg;
+  if (type === 'led') return leg === 'A' ? {text: '+ long leg', sign: '+'} : {text: '− short leg', sign: '-'};
+  if (type === 'rgbled' && leg === 'K') return {text: '− longest leg', sign: '-'};
+  if (type === 'buzzer') return leg === '+' ? {text: '+', sign: '+'} : {text: '−', sign: '-'};
+  const short = hint.replace(/ \(.*\)$/, '');
+  if (leg === 'GND' || /^(GND|−)/.test(short)) return {text: short === '−' ? '− GND' : short, sign: '-'};
+  if (/^(VCC|V\+)$/.test(leg) || /^(VCC|V\+|\+)/.test(short)) return {text: short === '+' ? '+ power' : short, sign: '+'};
+  return {text: short, sign: null};
+}

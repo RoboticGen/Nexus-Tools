@@ -2,11 +2,13 @@ import {create} from 'zustand';
 import {inRect, keepoutWorld, legSockets, clearOfHeaders, PARTS, rectsOverlap, type Part, type PartProps, type PartType} from './circuit/parts';
 import {SOCKET_BY_ID} from './circuit/sockets';
 import type {Warning, Wire} from './circuit/solve';
+import type {Problem} from './circuit/check';
+import type {KitState} from './device/kit';
 import {EXAMPLES} from './examples';
 
 export type Selection = {kind: 'part' | 'wire'; id: string} | null;
 export type RunState = 'idle' | 'booting' | 'running' | 'done' | 'error';
-export type ConsoleLine = {kind: 'out' | 'err' | 'sys'; text: string};
+export type ConsoleLine = {kind: 'out' | 'err' | 'sys' | 'dev'; text: string};
 export type CameraView = 'angle' | 'top' | 'front' | 'code';
 
 type Circuit = {parts: Part[]; wires: Wire[]};
@@ -19,6 +21,8 @@ export type State = Circuit & {
   wiringFrom: string | null;
   wireColor: string | 'auto';
   hoverSocket: string | null;
+  /** the part under the pointer, for showing where its legs are */
+  hoverPart: string | null;
   pressed: Set<string>;
   run: RunState;
   console: ConsoleLine[];
@@ -43,6 +47,10 @@ export type State = Circuit & {
   seenVideos: string[];
   /** show the circuit as a 2D diagram instead of the 3D board */
   diagram: boolean;
+  /** wiring problems found when Run was pressed, waiting for "fix it" or "run anyway" */
+  preflight: {problems: Problem[]; stepping: boolean} | null;
+  /** the real OBO PLAY on a USB cable (device/kit.ts) */
+  kit: KitState;
 };
 
 const SAVE_KEY = 'obo-play-sim:v1';
@@ -76,6 +84,7 @@ export const useStore = create<State>(() => ({
   wiringFrom: null,
   wireColor: 'auto',
   hoverSocket: null,
+  hoverPart: null,
   pressed: new Set(),
   run: 'idle',
   console: [],
@@ -95,6 +104,8 @@ export const useStore = create<State>(() => ({
   video: null,
   seenVideos: readJSON('obo-play-sim:seen', [] as string[]),
   diagram: false,
+  preflight: null,
+  kit: {status: 'off'},
 }));
 
 function readJSON<T>(key: string, fallback: T): T {

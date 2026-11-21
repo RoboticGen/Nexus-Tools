@@ -15,7 +15,7 @@ import {Spring} from '../motion';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
 import {ix} from './ix';
-import {SOCKET_Y} from './partKit';
+import {PolarityBadges, SOCKET_Y} from './partKit';
 import {PLUG_H, obstacles} from './wireRoute';
 import {resistorBands} from './textures';
 
@@ -432,6 +432,7 @@ export function Buzzer({id}: {id?: string}) {
   });
   return (
     <group>
+      {id && <PolarityBadges plus={0} minus={3 * P} />}
       <group ref={body}>
         <Model name="BUZZER" />
       </group>
