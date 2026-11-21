@@ -1730,19 +1730,25 @@ input[type='range'] {
     height: 96px;
     flex-direction: row;
     border-radius: 16px;
-  }
-  .tray-scroll {
-    display: flex;
-    gap: 10px;
     overflow-x: auto;
     overflow-y: hidden;
-    padding: 8px;
+    overscroll-behavior-x: contain;
+  }
+  /* the hide button stays put while the strip scrolls under it */
+  .tray-head {
+    position: sticky;
+    left: -12px;
+    z-index: 1;
+    margin: -12px 0 -12px -12px;
+    padding: 0 4px 0 12px;
+    background: var(--surface);
   }
   .tray-group + .tray-group {
     margin-top: 0;
   }
   .tray-grid {
     display: flex;
+    flex: none;
     gap: 6px;
   }
   .tray-item {

@@ -74,7 +74,18 @@ export function Tray() {
       </button>
     );
   return (
-    <aside className="tray" aria-label="Parts">
+    <aside
+      className="tray"
+      aria-label="Parts"
+      onWheel={(e) => {
+        // laid out as a strip on narrow screens: let a plain mouse wheel move it sideways
+        const el = e.currentTarget;
+        const strip = el.scrollWidth > el.clientWidth && el.scrollHeight <= el.clientHeight;
+        if (!strip || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        // Firefox counts wheel steps in lines or pages, not pixels
+        el.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
+      }}
+    >
       <div className="tray-head">
         <span className="tray-title">Parts</span>
         <button className="icon-btn tray-hide" onClick={() => setOpen(false)} title="Hide parts" aria-label="Hide parts">
