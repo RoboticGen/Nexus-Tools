@@ -195,9 +195,6 @@ input:focus-visible {
   display: block;
   flex-shrink: 0;
 }
-:root[data-theme='dark'] .brand-wordmark {
-  filter: brightness(0) invert(1);
-}
 .project-name-wrap {
   position: relative;
   display: flex;
@@ -1367,9 +1364,6 @@ input[type='range'] {
   width: 280px;
   height: auto;
   animation: rise 700ms var(--ease-out) 260ms both;
-}
-:root[data-theme='dark'] .splash-wordmark {
-  filter: brightness(0) invert(1);
 }
 .splash-title {
   font-weight: 800;
