@@ -68,25 +68,32 @@ export class RawRepl {
     }
   }
 
-  /** stop whatever is running and switch to raw mode */
+  /** stop whatever is running and switch to raw mode. Opening the port resets an ESP32, and a
+   *  board may be busy booting or running main.py: interrupt, wait for the prompt, ask for raw
+   *  mode, and try again a few times before giving up */
   async enter() {
     this.busy = true;
-    this.buf = '';
     this.heard = 0;
-    await this.send('\r\x03\x03');
-    await sleep(120);
-    this.buf = '';
-    await this.send('\r\x01');
-    try {
-      await this.until(BANNER, 3000);
-    } catch {
-      this.busy = false;
-      if (!this.heard)
-        throw new ReplError(
-          'The board isn’t answering at all. Check the ESP32’s red power light is on, press its EN button, and try another USB cable or port (some cables only charge).',
-        );
-      throw new ReplError('The board answered, but not as MicroPython. It may be running Arduino code: it needs MicroPython on it first.');
+    for (let attempt = 0; attempt < 4; attempt++) {
+      this.buf = '';
+      await this.send('\r\x03\x03');
+      await this.until('>>>', 1500).catch(() => {});
+      await sleep(50);
+      this.buf = '';
+      await this.send('\r\x01');
+      try {
+        await this.until(BANNER, 1500);
+        return;
+      } catch {
+        /* still booting, or the program ignored Ctrl-C: once more */
+      }
     }
+    this.busy = false;
+    if (!this.heard)
+      throw new ReplError(
+        'The board isn’t answering at all. Check the ESP32’s red power light is on, press its EN button, and try another USB cable or port (some cables only charge).',
+      );
+    throw new ReplError('The board answered, but not as MicroPython. It may be running Arduino code: it needs MicroPython on it first.');
   }
 
   /** run `code` and return what it printed; Python errors become a ReplError with the traceback.
