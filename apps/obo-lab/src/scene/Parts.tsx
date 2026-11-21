@@ -87,7 +87,7 @@ function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean
       <Lead from={[0.55, 1.8, 0]} to={[0.1, 2.5, 0]} />
       <Leg x={0.1} z={0} top={3.2} bottom={2.5} />
       <Leg x={P} z={0} top={3.2} bottom={-1.2} />
-      {!ghost && <PolarityBadges plus={0} minus={P} />}
+      <PolarityBadges plus={0} minus={P} />
       <group position={[P / 2, 0, 0]}>
         <mesh position-y={3.15} material={mat} geometry={LED_RIM} />
         <mesh position-y={6.2} material={mat}>

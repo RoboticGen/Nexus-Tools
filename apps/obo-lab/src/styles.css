@@ -1825,7 +1825,6 @@ input[type='range'] {
 }
 .stage.show-diagram .tray,
 .stage.show-diagram .dock,
-.stage.show-diagram .leg-labels,
 .stage.show-diagram .sensor-chips {
   display: none;
 }
@@ -2190,43 +2189,6 @@ input[type='range'] {
   .dia-line .dia-flow {
     animation: none;
   }
-}
-
-/* ---------------------------------------------------------------- leg guides */
-
-.leg-labels {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 6;
-}
-.leg-label {
-  position: absolute;
-  left: 0;
-  top: 0;
-  visibility: hidden;
-  will-change: transform;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px 3px 6px;
-  border-radius: 999px;
-  background: var(--glass);
-  border: 1.5px solid var(--leg);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
-  font-size: 11.5px;
-  font-weight: 750;
-  color: var(--heading);
-  white-space: nowrap;
-  animation: leg-in 180ms var(--ease-out);
-}
-.leg-label i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--leg);
 }
 @keyframes leg-in {
   from {

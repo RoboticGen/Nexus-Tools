@@ -1,6 +1,6 @@
 // Where a part's legs are, once its body hides them: pointing at (or selecting) a part rings the
 // hole under each leg and lights every hole joined to it in that leg's colour, so a student can
-// see which free holes to plug a wire into. ui/LegLabels names each leg just in front of it.
+// see which free holes to plug a wire into.
 
 import {useFrame} from '@react-three/fiber';
 import {useEffect, useMemo, useRef} from 'react';
@@ -13,22 +13,20 @@ import {ix} from './ix';
 const SIGNAL = ['#ff9f0a', '#30d158', '#bf5af2', '#0a84ff', '#64d2ff'];
 export const SIGN_COLOR = {'+': '#ff453a', '-': '#5b6876'} as const;
 
-export type Guide = {leg: string; text: string; color: string; socket: Socket; strip: Socket[]; end: Socket};
+type Guide = {leg: string; color: string; socket: Socket; strip: Socket[]};
 
-/** each leg's hole, the holes joined to it (a breadboard column, or the nearest stretch of a
- *  rail) and the strip's far end, where its label goes */
-export function legGuides(part: Part): Guide[] {
+/** each leg's hole and the holes joined to it (a breadboard column, or the nearest stretch of a rail) */
+function legGuides(part: Part): Guide[] {
   const socks = legSockets(part);
   let n = 0;
   return PARTS[part.type].legs.flatMap((l, i) => {
     const s = socks[i];
     if (!s) return [];
-    const {text, sign} = legLabel(part.type, l.name);
+    const {sign} = legLabel(part.type, l.name);
     const color = sign ? SIGN_COLOR[sign] : SIGNAL[n++ % SIGNAL.length];
     let strip = s.kind === 'header' ? [] : SOCKETS.filter((q) => q.bus === s.bus && q.id !== s.id);
     if (s.kind === 'rail') strip = strip.sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x)).slice(0, 6);
-    const end = strip.reduce((far, q) => (Math.hypot(q.x - s.x, q.z - s.z) > Math.hypot(far.x - s.x, far.z - s.z) ? q : far), s);
-    return [{leg: l.name, text, color, socket: s, strip, end}];
+    return [{leg: l.name, color, socket: s, strip}];
   });
 }
 

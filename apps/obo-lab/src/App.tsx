@@ -8,7 +8,6 @@ import {actions, useStore} from './store';
 import {VideoCard} from './ui/Videos';
 import {Preflight} from './ui/Preflight';
 import {SensorChips} from './ui/SensorChips';
-import {LegLabels} from './ui/LegLabels';
 import {BoardControls, Console, CopyCode, Inspector, SocketTooltip, Toast, Tray, Warnings} from './ui/Panels';
 import {OboGuide} from './ui/OboGuide';
 import {Splash} from './ui/Splash';
@@ -128,7 +127,6 @@ export default function App() {
         <section className={`stage ${diagram ? 'show-diagram' : ''}`}>
           <Scene />
           <SensorChips />
-          <LegLabels />
           {diagram && (
             <Suspense fallback={null}>
               <DiagramView />

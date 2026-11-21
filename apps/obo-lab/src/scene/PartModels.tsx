@@ -379,7 +379,7 @@ export function Buzzer({id}: {id?: string}) {
   });
   return (
     <group>
-      {id && <PolarityBadges plus={0} minus={3 * P} />}
+      <PolarityBadges plus={0} minus={3 * P} />
       <group ref={body}>
         <Model name="BUZZER" />
       </group>
