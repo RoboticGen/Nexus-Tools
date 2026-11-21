@@ -9,7 +9,7 @@ import {useFrame, type ThreeEvent} from '@react-three/fiber';
 import {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import {BB, BB_TOP, BOARD, P, TOP} from '../board/layout';
-import {legPositions, type Part, type PartProps} from '../circuit/parts';
+import {keepoutWorld, legPositions, type Part, type PartProps} from '../circuit/parts';
 import {SOCKET_BY_ID, socketAt} from '../circuit/sockets';
 import {boardRect} from '../circuit/boards';
 import {Spring} from '../motion';
@@ -441,6 +441,29 @@ export function Ultrasonic({id}: {id?: string}) {
 
 // ---------------------------------------------------------------------------------- SG90 servo
 
+/** "GND 5V SIG" in the servo wires' colours, for the front of its connector */
+function plugTex() {
+  return canvasTex('servo-plug', 296, 88, (g) => {
+    g.fillStyle = 'rgba(28, 32, 38, 0.86)';
+    g.beginPath();
+    g.roundRect(2, 6, 292, 76, 30);
+    g.fill();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `800 30px ${FONT}`;
+    (
+      [
+        ['GND', '#c08a5c'],
+        ['5V', '#ff5a52'],
+        ['SIG', '#ffb04a'],
+      ] as const
+    ).forEach(([t, c], i) => {
+      g.fillStyle = c;
+      g.fillText(t, 49 + i * 99, 46);
+    });
+  });
+}
+
 /** height of the top of the servo's connector above the breadboard (SOCK3 is 11.6 mm tall,
  *  centred 2.54 mm up, less the KiCad board thickness) */
 const PLUG_TOP = 2.54 - BOARD_TOP + 5.8;
@@ -451,6 +474,12 @@ export function ServoPlug() {
     <group>
       <Model name="HDR3" rot={90} at={[P, 0, 0]} />
       <Model name="SOCK3" rot={90} at={[P, 2.54, 0]} />
+      {/* which wire is which, on the breadboard just in front of the connector, under the lead
+          as it arches up out of the top: brown GND, red 5 V, orange signal */}
+      <mesh position={[P, 0.07, 3.1]} rotation-x={-Math.PI / 2} renderOrder={2}>
+        <planeGeometry args={[7.6, 2.3]} />
+        <meshBasicMaterial map={plugTex()} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
     </group>
   );
 }
@@ -463,11 +492,31 @@ const SERVO_GAP = 4.8; // from the breadboard's front edge to the case: room for
 
 /** where a servo's body stands: on the desk, end-on against the breadboard's front edge and in
  *  line with its plug, so its short lead goes straight over the edge into the case */
-export function servoBodyAt(p: Pick<Part, 'x' | 'z' | 'rot'>) {
+export function servoBodyAt(p: Pick<Part, 'x' | 'z' | 'rot'> & {id?: string}) {
   const legs = legPositions('servo', p.x, p.z, p.rot);
-  const x = legs.reduce((s, l) => s + l[0], 0) / legs.length;
+  const plugX = legs.reduce((s, l) => s + l[0], 0) / legs.length;
   const {edge, x0, x1} = frontOf(p);
-  return new THREE.Vector3(Math.min(x1, Math.max(x0, x)), -SOCKET_Y, edge + SERVO_GAP + SERVO_HALF);
+  const z = edge + SERVO_GAP + SERVO_HALF;
+  // the case (and its ears) on the desk, if it stood at x
+  const footprint = (x: number) => ({x0: x - 7.5, x1: x + 7.5, z0: edge, z1: z + SERVO_HALF + 3});
+  const hit = (a: ReturnType<typeof footprint>, b: {x0: number; x1: number; z0: number; z1: number}) =>
+    a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
+  // what already stands past the edge: parts hanging over it (an ultrasonic's transducers) and the
+  // servos placed before this one
+  const parts = useStore.getState().parts;
+  const me = parts.findIndex((q) => q.id === p.id);
+  const taken = parts.flatMap((q, i) => {
+    if (q.id === p.id) return [];
+    if (q.type === 'servo') return me >= 0 && i < me ? [footprint(servoBodyAt(q).x)] : [];
+    const k = keepoutWorld(q);
+    return k && k.z1 > edge ? [k] : [];
+  });
+  // the nearest free spot along the edge, starting in line with the plug
+  for (const dx of [0, 9, -9, 18, -18, 27, -27, 36, -36, 45, -45, 54, -54]) {
+    const x = Math.min(x1, Math.max(x0, plugX + dx));
+    if (!taken.some((t) => hit(footprint(x), t))) return new THREE.Vector3(x, -SOCKET_Y, z);
+  }
+  return new THREE.Vector3(Math.min(x1, Math.max(x0, plugX)), -SOCKET_Y, z);
 }
 
 /** the front edge (z) and usable width of the breadboard a part is plugged into: the OBO PLAY's

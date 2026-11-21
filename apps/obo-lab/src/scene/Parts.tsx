@@ -257,6 +257,36 @@ function Button({id}: {id?: string}) {
 const irEmitter = new THREE.MeshStandardMaterial({color: '#dfe8f3', transparent: true, opacity: 0.78, roughness: 0.12});
 const irReceiver = new THREE.MeshStandardMaterial({color: '#202024', transparent: true, opacity: 0.95, roughness: 0.2});
 
+const silkCache = new Map<string, THREE.Texture>();
+/** white silkscreen pin names over a module's header (one per 2.54 mm), with a title above */
+function pinSilk(key: string, labels: string[], title: string, w: number, h: number, bg: string) {
+  let t = silkCache.get(key);
+  if (t) return t;
+  const S = 40; // px per mm
+  const c = document.createElement('canvas');
+  c.width = w * S;
+  c.height = h * S;
+  const g = c.getContext('2d')!;
+  g.fillStyle = bg;
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#f2f5fa';
+  g.strokeStyle = '#f2f5fa';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  // each name has to fit over its own pin, 2.54 mm apart
+  g.font = `800 ${0.78 * S}px system-ui, sans-serif`;
+  labels.forEach((l, i) => g.fillText(l, (w / 2 + (i - (labels.length - 1) / 2) * P) * S, (h - 1.3) * S, 2.3 * S));
+  g.lineWidth = 0.15 * S;
+  g.strokeRect((w / 2 - (labels.length / 2) * P) * S, (h - 2.5) * S, labels.length * P * S, 2.3 * S);
+  g.font = `700 ${1.1 * S}px system-ui, sans-serif`;
+  g.fillText(title, (w / 2) * S, 0.9 * S);
+  t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  silkCache.set(key, t);
+  return t;
+}
+
 function IrSensor({id, props}: {id?: string; props: PartProps}) {
   const power = useRef<THREE.MeshStandardMaterial>(null);
   const seen = useRef<THREE.MeshStandardMaterial>(null);
@@ -275,6 +305,11 @@ function IrSensor({id, props}: {id?: string; props: PartProps}) {
         <mesh>
           <boxGeometry args={[14, 31, 1.6]} />
           <meshStandardMaterial color="#1d5fbf" roughness={0.45} />
+        </mesh>
+        {/* pin names printed over the header, in its order: OUT, GND, VCC */}
+        <mesh position={[0, -12.9, 0.81]}>
+          <planeGeometry args={[14, 5]} />
+          <meshStandardMaterial map={pinSilk('ir', ['OUT', 'GND', 'VCC'], 'FC-51', 14, 5, '#1d5fbf')} roughness={0.5} />
         </mesh>
         {/* the IR LED (clear) and its receiver (dark) are 5 mm LEDs looking up, away from the header */}
         {(
