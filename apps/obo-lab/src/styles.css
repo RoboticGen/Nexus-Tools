@@ -1751,6 +1751,11 @@ input[type='range'] {
     flex: none;
     gap: 6px;
   }
+  /* section names are hidden here, so a hairline marks where each section ends */
+  .tray-grid {
+    padding-right: 7px;
+    border-right: 1px solid var(--hair);
+  }
   .tray-item {
     flex: none;
     width: auto;

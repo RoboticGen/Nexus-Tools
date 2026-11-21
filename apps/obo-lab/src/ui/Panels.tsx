@@ -1,8 +1,8 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
 import {GPIO_INFO} from '../board/layout';
 import {BEEP_OHMS, measureOhms, measureVolts, type MeterMode} from '../circuit/meter';
 import {boardRails, packVolts, type Battery} from '../circuit/power';
-import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_ORDER, formatDht, formatOhms, legLabel, legSockets, pixelCount, type LedColor, type NeopixelSize, type Part, type PartProps, type PartType} from '../circuit/parts';
+import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_GROUPS, formatDht, formatOhms, legLabel, legSockets, pixelCount, type LedColor, type NeopixelSize, type Part, type PartProps, type PartType} from '../circuit/parts';
 import {BOARD_SPECS, type BoardSize} from '../circuit/boards';
 import {SOCKET_BY_ID} from '../circuit/sockets';
 import {beep, out, sendInput} from '../sim/engine';
@@ -66,6 +66,7 @@ export function Tray() {
     useStore.setState({placing: {type, props: {}, rot: 0}, placingBoard: null, selection: null, wiringFrom: null, meter: null});
   };
   const meterOn = useStore((s) => !!s.meter);
+  let order = 0;
   if (!open)
     return (
       <button className="tray-open" onClick={() => setOpen(true)} title="Show parts">
@@ -92,29 +93,49 @@ export function Tray() {
           {Icon.chevron}
         </button>
       </div>
-      <div className="tray-grid">
-        {TRAY_ORDER.map((t, i) => (
-          <button
-            key={t}
-            className={`tray-item ${placing?.type === t ? 'on' : ''}`}
-            style={{animationDelay: `${120 + i * 35}ms`}}
-            onPointerDown={(e) => {
-              if (e.button === 0) pick(t);
-            }}
-            title={PARTS[t].blurb}
-          >
-            {PART_ICONS[t]}
-            <span>{PARTS[t].name}</span>
-          </button>
-        ))}
-      </div>
+      {TRAY_GROUPS.map((g) => (
+        <Fragment key={g.title}>
+          <div className="tray-title">{g.title}</div>
+          <div className="tray-grid" role="group" aria-label={g.title}>
+            {g.types.map((t) => (
+              <button
+                key={t}
+                className={`tray-item ${placing?.type === t ? 'on' : ''}`}
+                style={{animationDelay: `${120 + order++ * 35}ms`}}
+                onPointerDown={(e) => {
+                  if (e.button === 0) pick(t);
+                }}
+                title={PARTS[t].blurb}
+              >
+                {PART_ICONS[t]}
+                <span>{PARTS[t].name}</span>
+              </button>
+            ))}
+            {g.battery && (
+              <button
+                className={`tray-item ${battery ? 'on' : ''}`}
+                style={{animationDelay: `${120 + order++ * 35}ms`}}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  ix.ghost = null;
+                  actions.plugBattery();
+                }}
+                title="A 2×18650 battery holder (7.4 V). Its lead plugs into the board's BAT connector."
+              >
+                {BATTERY_ICON}
+                <span>Battery</span>
+              </button>
+            )}
+          </div>
+        </Fragment>
+      ))}
       <div className="tray-title">Breadboards</div>
       <div className="tray-grid">
-        {BOARD_ITEMS.map((b, i) => (
+        {BOARD_ITEMS.map((b) => (
           <button
             key={b.size}
             className={`tray-item ${placingBoard === b.size ? 'on' : ''}`}
-            style={{animationDelay: `${120 + (TRAY_ORDER.length + i) * 35}ms`}}
+            style={{animationDelay: `${120 + order++ * 35}ms`}}
             onPointerDown={(e) => {
               if (e.button === 0) pickBoard(b.size);
             }}
@@ -125,27 +146,11 @@ export function Tray() {
           </button>
         ))}
       </div>
-      <div className="tray-title">Power</div>
-      <div className="tray-grid">
-        <button
-          className={`tray-item ${battery ? 'on' : ''}`}
-          style={{animationDelay: `${120 + TRAY_ORDER.length * 35}ms`}}
-          onPointerDown={(e) => {
-            if (e.button !== 0) return;
-            ix.ghost = null;
-            actions.plugBattery();
-          }}
-          title="A 2×18650 battery holder (7.4 V). Its lead plugs into the board's BAT connector."
-        >
-          {BATTERY_ICON}
-          <span>Battery</span>
-        </button>
-      </div>
       <div className="tray-title">Tools</div>
       <div className="tray-grid">
         <button
           className={`tray-item ${meterOn ? 'on' : ''}`}
-          style={{animationDelay: `${155 + TRAY_ORDER.length * 35}ms`}}
+          style={{animationDelay: `${120 + order++ * 35}ms`}}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             ix.ghost = null;

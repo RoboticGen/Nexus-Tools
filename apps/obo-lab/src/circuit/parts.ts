@@ -287,7 +287,14 @@ export const PARTS: Record<PartType, PartDef> = {
   },
 };
 
-export const TRAY_ORDER: PartType[] = ['led', 'resistor', 'button', 'pot', 'buzzer', 'rgbled', 'ldr', 'solar', 'pir', 'ir', 'ultrasonic', 'servo', 'neopixel', 'dht'];
+/** the tray's sections, close to Wokwi's so students find parts in the same places there */
+export const TRAY_GROUPS: {title: string; types: PartType[]; battery?: true}[] = [
+  {title: 'Basics', types: ['led', 'resistor', 'button', 'pot']},
+  {title: 'Sensors', types: ['ldr', 'pir', 'ir', 'ultrasonic', 'dht']},
+  {title: 'Lights & sound', types: ['rgbled', 'neopixel', 'buzzer']},
+  {title: 'Motors', types: ['servo']},
+  {title: 'Power', types: ['solar'], battery: true},
+];
 
 // ---------------------------------------------------------------------------------- instances
 

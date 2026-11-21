@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {inRect, keepoutWorld, legSockets, clearOfHeaders, pixelColors, rectsOverlap, type Part} from './parts';
+import {inRect, keepoutWorld, legSockets, clearOfHeaders, pixelColors, rectsOverlap, PARTS, TRAY_GROUPS, type Part} from './parts';
 import {SOCKET_BY_ID} from './sockets';
 import {solve, type PinState, type Wire} from './solve';
 
@@ -19,6 +19,12 @@ const blink = (level: 0 | 1, extra: Partial<{ohms: number}> = {}) =>
     pins: {4: out(level)},
     pressed: new Set(),
   });
+
+describe('tray', () => {
+  it('lists every part exactly once', () => {
+    expect(TRAY_GROUPS.flatMap((g) => g.types).sort()).toEqual(Object.keys(PARTS).sort());
+  });
+});
 
 describe('sockets', () => {
   it('maps header labels to GPIO nets and holes to column strips', () => {
