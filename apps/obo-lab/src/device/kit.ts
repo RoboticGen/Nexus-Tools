@@ -26,6 +26,9 @@ export const kitSupported = typeof navigator !== 'undefined' && 'serial' in navi
 let port: SerialPort | null = null;
 let writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
 let reading: Promise<void> | null = null;
+let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+/** the student pressed Disconnect: don't reconnect this board until it's plugged in again */
+let leftAlone: SerialPort | null = null;
 let repl: RawRepl | null = null;
 
 const set = (k: Partial<KitState>) => useStore.setState((s) => ({kit: {...s.kit, ...k}}));
@@ -41,8 +44,8 @@ function printDevice(text: string) {
 
 async function readLoop(p: SerialPort) {
   const dec = new TextDecoder();
-  while (p.readable) {
-    const reader = p.readable.getReader();
+  while (p.readable && port === p) {
+    reader = p.readable.getReader();
     try {
       for (;;) {
         const {value, done} = await reader.read();
@@ -52,7 +55,8 @@ async function readLoop(p: SerialPort) {
     } catch {
       break; // unplugged
     } finally {
-      reader.releaseLock();
+      reader?.releaseLock();
+      reader = null;
     }
   }
 }
@@ -94,17 +98,29 @@ export async function connectKit() {
 
 export async function disconnectKit() {
   const p = port;
+  leftAlone = p;
   port = null;
   repl = null;
+  // a port only closes once nothing holds its streams: stop the reader, let go of the writer
+  try {
+    await reader?.cancel();
+  } catch {
+    /* already closed */
+  }
+  await reading?.catch(() => {});
   try {
     writer?.releaseLock();
-    await p?.close();
   } catch {
-    /* already gone */
+    /* already released */
   }
   writer = null;
-  await reading?.catch(() => {});
+  try {
+    await p?.close();
+  } catch {
+    /* unplugged already */
+  }
   set({status: kitSupported ? 'off' : 'unsupported', label: undefined, progress: undefined, step: undefined});
+  if (p) actions.print('sys', '🔌 Disconnected. The board is free for other apps (Thonny, Arduino).');
 }
 
 /** copy missing libraries, save the program as main.py and restart the board to run it */
@@ -151,13 +167,15 @@ export function watchForKit() {
     return;
   }
   navigator.serial.getPorts().then((ports) => ports[0] && open(ports[0], true));
+  // (a fresh page load is a new start, so it may reconnect an allowed board)
   navigator.serial.addEventListener('connect', (e) => {
     const p = e.target as SerialPort;
+    if (leftAlone === p) leftAlone = null; // plugged in again: connecting is welcome again
     if (!port) open(p, true);
   });
   navigator.serial.addEventListener('disconnect', (e) => {
     if (e.target === port) {
-      disconnectKit();
+      disconnectKit().then(() => (leftAlone = null));
       toast('OBO PLAY unplugged');
       actions.print('sys', '🔌 OBO PLAY unplugged');
     }
