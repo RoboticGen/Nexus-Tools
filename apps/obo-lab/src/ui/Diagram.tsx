@@ -191,6 +191,7 @@ function liveNote(part: Part) {
     return a == null ? 'waiting for PWM' : `${Math.round(a)}°`;
   }
   if (part.type === 'rgbled') return '';
+  if (part.type === 'solar') return `${Math.round((part.props.light ?? 0.8) * 100)}% sun`;
   return '';
 }
 

@@ -14,18 +14,19 @@ import {PARTS as PART_DEFS} from '../circuit/parts';
 import {PLANE_Y, dragTo, snapPart} from './drag';
 import {ix} from './ix';
 import {boardBlocked, boardRect, snapBoard} from '../circuit/boards';
-import {servoBodyAt, SERVO_HALF} from './PartModels';
+import {DESK_BODY, deskBodyAt} from './PartModels';
 import {LegGuides} from './LegGuides';
 import {PartBody} from './Parts';
 
-/** the desk around each servo standing at the board's edge, which breadboards must keep clear of */
+/** the desk around each servo or solar panel at the board's edge, which breadboards must keep clear of */
 function servoRects() {
   return useStore
     .getState()
-    .parts.filter((p) => p.type === 'servo')
+    .parts.filter((p) => p.type in DESK_BODY)
     .map((p) => {
-      const b = servoBodyAt(p);
-      return {x0: b.x - 7, x1: b.x + 7, z0: b.z - SERVO_HALF - 5, z1: b.z + SERVO_HALF + 5};
+      const b = deskBodyAt(p);
+      const d = DESK_BODY[p.type]!;
+      return {x0: b.x - d.width, x1: b.x + d.width, z0: b.z - d.half - 5, z1: b.z + d.half + 5};
     });
 }
 

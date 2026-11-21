@@ -85,6 +85,9 @@ function load(): Partial<State> {
   return {parts: ex.parts, wires: ex.wires, boards: [], code: ex.code, projectName: ex.title};
 }
 
+/** a project from a newer version can hold parts this one doesn't know, which would crash the scene */
+const knownParts = (parts: Part[]) => parts.filter((p) => p && p.type in PARTS);
+
 /** saved files and storage are untrusted: keep only a well-formed pack */
 function asBattery(b: unknown): Battery | null {
   const v = b as Partial<Battery> | null;
@@ -96,7 +99,7 @@ const initial = load();
 setExtraSockets((initial.boards ?? []).flatMap(boardSockets));
 
 export const useStore = create<State>(() => ({
-  parts: initial.parts ?? [],
+  parts: knownParts(initial.parts ?? []),
   wires: initial.wires ?? [],
   boards: initial.boards ?? [],
   battery: asBattery(initial.battery),
@@ -342,7 +345,9 @@ export const actions = {
     set({battery: null, code: ex.code, projectName: ex.title, selection: null, errorLine: null, console: []});
   },
   loadProject(data: {parts: Part[]; wires: Wire[]; boards?: Breadboard[]; battery?: unknown; code: string; projectName?: string}) {
-    commit({parts: data.parts, wires: data.wires, boards: Array.isArray(data.boards) ? data.boards : []});
+    const parts = knownParts(data.parts);
+    if (parts.length < data.parts.length) toast(`Left out ${data.parts.length - parts.length} part(s) this version doesn’t have`);
+    commit({parts, wires: data.wires, boards: Array.isArray(data.boards) ? data.boards : []});
     set({battery: asBattery(data.battery), code: data.code, projectName: data.projectName ?? 'Imported project', selection: null, errorLine: null});
   },
   plugBattery() {

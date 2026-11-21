@@ -657,6 +657,57 @@ while True:
 `,
   },
   {
+    id: 'solar-light',
+    title: 'Solar light',
+    group: 'Projects',
+    summary: 'A solar cell lights an LED on its own, with no battery or board: hold the button.',
+    ...circuit((c) => {
+      c.part('solar', 'j20', {light: 0.8});
+      c.part('button', 'e5');
+      c.part('resistor', 'h7', {ohms: 220});
+      c.part('led', 'i11', {color: 'yellow'});
+      c.wire('f20', 'j5', RED);
+      c.wire('j12', 'f21', BLACK);
+    }),
+    code: `"""
+Solar light (Lighting Up a Community): the solar cell powers the LED by itself,
+with no battery and no code. Hold the button to light it, then move the sun
+slider on the panel and watch the LED dim as the light fades.
+"""
+print("This circuit runs on sunlight. Hold the button!")
+`,
+  },
+  {
+    id: 'solar-meter',
+    title: 'Solar meter',
+    group: 'Projects',
+    summary: 'Two resistors halve the solar cell\'s voltage so GPIO35 can measure it.',
+    ...circuit((c) => {
+      c.part('solar', 'j20', {light: 0.8});
+      c.part('resistor', 'd3', {ohms: 10000});
+      c.part('resistor', 'c7', {ohms: 10000});
+      c.wire('f20', 'a3', RED);
+      c.wire('a7', 'h2:D35');
+      c.wire('a11', 'h1:GND', BLACK);
+      c.wire('f21', 'h2:GND', BLACK);
+    }),
+    code: `"""
+Solar meter: the panel gives up to 6 V but an ESP32 pin only reads up to 3.3 V,
+so two 10 kΩ resistors halve it first. Move the sun slider and watch the volts.
+"""
+import machine
+import time
+
+adc = machine.ADC(machine.Pin(35))
+adc.atten(machine.ADC.ATTN_11DB)
+
+while True:
+    volts = adc.read() / 4095 * 3.3 * 2
+    print("panel: %.2f V" % volts)
+    time.sleep(0.5)
+`,
+  },
+  {
     id: 'distance',
     title: 'Distance meter',
     group: 'Projects',

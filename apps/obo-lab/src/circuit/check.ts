@@ -40,7 +40,13 @@ export function checkCircuit(parts: Part[], wires: Wire[]): Problem[] {
 
   // which side of the circuit a net is on: straight to a pin/power, straight to GND, or through
   // a resistor to one of those
-  const direct = (n: string) => (n === dsu.find('GND') ? 'gnd' : isSource(n) || [...POWER].some((r) => dsu.find(r) === n) ? 'src' : null);
+  const board = (n: string) => (n === dsu.find('GND') ? 'gnd' : isSource(n) || [...POWER].some((r) => dsu.find(r) === n) ? 'src' : null);
+  // a solar cell powers a circuit on its own: its + is a source and its − the circuit's ground
+  const solarPlus = new Set(parts.filter((p) => p.type === 'solar').map((p) => net(p, '+')));
+  const solarMinus = new Set(parts.filter((p) => p.type === 'solar').map((p) => net(p, '-')));
+  const direct = (n: string) => board(n) ?? (solarPlus.has(n) ? 'src' : solarMinus.has(n) ? 'gnd' : null);
+  const srcName = (n: string) => (solarPlus.has(n) && !board(n) ? "the solar cell's +" : pinName(n));
+  const gndName = (n: string) => (solarMinus.has(n) && !board(n) ? 'its − lead' : 'GND');
   const side = (n: string): 'gnd' | 'src' | null => {
     const d = direct(n);
     if (d) return d;
@@ -65,7 +71,7 @@ export function checkCircuit(parts: Part[], wires: Wire[]): Problem[] {
       const n = net(p, l.name);
       const i = def.legs.indexOf(l);
       const s = socks[i];
-      const boardPin = n === dsu.find('GND') || direct(n) === 'src';
+      const boardPin = board(n) !== null;
       if (!boardPin && (touch.get(n) ?? 0) <= 1)
         out.push({key: `open-${p.id}-${l.name}`, level: 'warn', partId: p.id, text: `The ${name}'s ${legLabel(p.type, l.name).text} (${s?.label ?? '?'}) isn't connected to anything. Add a wire from its column.`});
     }
@@ -80,7 +86,7 @@ export function checkCircuit(parts: Part[], wires: Wire[]): Problem[] {
       if (side(a) === 'gnd' && side(k) === 'src')
         out.push({key: `rev-${p.id}`, level: 'warn', partId: p.id, text: 'This LED is backwards: its long leg (+) goes to GND and its short leg (−) to the pin. Turn it around.'});
       else if (direct(a) === 'src' && direct(k) === 'gnd')
-        out.push({key: `nores-${p.id}`, level: 'warn', partId: p.id, text: `This LED has no resistor: ${pinName(a)} goes straight through it to GND, which can burn it out. Add a 220 Ω resistor.`});
+        out.push({key: `nores-${p.id}`, level: 'warn', partId: p.id, text: `This LED has no resistor: ${srcName(a)} goes straight through it to ${gndName(k)}, which can burn it out. Add a 220 Ω resistor.`});
     }
     if (p.type === 'buzzer' && side(net(p, '+')) === 'gnd' && side(net(p, '-')) === 'src')
       out.push({key: `rev-${p.id}`, level: 'warn', partId: p.id, text: 'The buzzer is backwards: its + leg goes to GND. Turn it around.'});

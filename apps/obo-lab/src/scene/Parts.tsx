@@ -15,7 +15,7 @@ import {Glow} from './Glow';
 import {dragTo, planePoint} from './drag';
 import {ix} from './ix';
 import {Lead, Leg, PolarityBadges, SOCKET_Y, legsOf, metal} from './partKit';
-import {Buzzer, KnobModule, Ldr, PirModule, Resistor, ServoBody, ServoPlug, Ultrasonic} from './PartModels';
+import {Buzzer, KnobModule, Ldr, PirModule, Resistor, DESK_BODY, ServoBody, ServoPlug, SolarBody, SolarPlug, Ultrasonic} from './PartModels';
 
 // ---------------------------------------------------------------------------------- bodies
 
@@ -87,7 +87,7 @@ function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean
       <Lead from={[0.55, 1.8, 0]} to={[0.1, 2.5, 0]} />
       <Leg x={0.1} z={0} top={3.2} bottom={2.5} />
       <Leg x={P} z={0} top={3.2} bottom={-1.2} />
-      {!ghost && <PolarityBadges plus={0} minus={P} />}
+      <PolarityBadges plus={0} minus={P} />
       <group position={[P / 2, 0, 0]}>
         <mesh position-y={3.15} material={mat} geometry={LED_RIM} />
         <mesh position-y={6.2} material={mat}>
@@ -547,6 +547,8 @@ export function PartBody({type, props, id, ghost, place}: {type: PartType; props
       return <Buzzer id={id} />;
     case 'ldr':
       return <Ldr />;
+    case 'solar':
+      return <SolarPlug />;
     case 'pir':
       return <PirModule id={id} props={props} />;
     case 'ultrasonic':
@@ -734,10 +736,8 @@ export function Parts() {
         <PlacedPart key={p.id} part={p} />
       ))}
       {parts
-        .filter((p) => p.type === 'servo')
-        .map((p) => (
-          <ServoBody key={`body-${p.id}`} part={p} />
-        ))}
+        .filter((p) => p.type in DESK_BODY)
+        .map((p) => (p.type === 'servo' ? <ServoBody key={`body-${p.id}`} part={p} /> : <SolarBody key={`body-${p.id}`} part={p} />))}
     </group>
   );
 }

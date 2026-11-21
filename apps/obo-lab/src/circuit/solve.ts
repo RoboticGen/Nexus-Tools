@@ -104,7 +104,8 @@ export function buildNets(parts: Part[], wires: Wire[]) {
 
 export type El =
   | {k: 'R'; a: string; b: string; r: number}
-  | {k: 'V'; a: string; v: number; r: number; tag?: string}
+  /** a source of v volts behind r ohms, from b (GND when left out) to a */
+  | {k: 'V'; a: string; b?: string; v: number; r: number; tag?: string}
   | {k: 'D'; a: string; b: string; vf: number; rs: number; tag: string};
 
 function solveLinear(A: Float64Array[], rhs: Float64Array): Float64Array {
@@ -147,7 +148,7 @@ export function analyse(els: El[], node: (k: string) => string) {
     if (i === undefined) idx.set(n, (i = idx.size));
     return i;
   };
-  const pins = els.map((e) => (e.k === 'V' ? [id(e.a), -1] : [id(e.a), id(e.b)]));
+  const pins = els.map((e) => (e.k === 'V' && !e.b ? [id(e.a), -1] : [id(e.a), id(e.b!)]));
   const n = idx.size;
   const on = els.map(() => false);
   let x: Float64Array = new Float64Array(n);
@@ -168,8 +169,9 @@ export function analyse(els: El[], node: (k: string) => string) {
       const [p, q] = pins[i];
       if (e.k === 'R') G(p, q, 1 / Math.max(e.r, 1e-3));
       else if (e.k === 'V') {
-        G(p, -1, 1 / e.r);
+        G(p, q, 1 / e.r);
         if (p >= 0) b[p] += e.v / e.r;
+        if (q >= 0) b[q] -= e.v / e.r;
       } else if (on[i]) {
         const g = 1 / e.rs;
         G(p, q, g);
@@ -200,7 +202,7 @@ export function analyse(els: El[], node: (k: string) => string) {
     const e = els[i];
     const [p, q] = pins[i];
     if (e.k === 'R') return (V(p) - V(q)) / e.r;
-    if (e.k === 'V') return (e.v - V(p)) / e.r;
+    if (e.k === 'V') return (e.v - V(p) + V(q)) / e.r;
     return on[i] ? (V(p) - V(q) - e.vf) / e.rs : 0;
   };
   return {volts, current, touched: (k: string) => idx.has(node(k)) || node(k) === gnd};
@@ -231,6 +233,17 @@ export function passiveEls(p: Part, pressed: ReadonlySet<string>): El[] {
     default:
       return [];
   }
+}
+
+const SOLAR_VOC = 6;
+const SOLAR_ISC = 0.06;
+/** a mini panel as a source behind a resistance; volts and current both rise with light.
+ *  shortcut: a straight-line I–V with no knee at the max power point; fine for LEDs and meters */
+export function solarSource(light: number) {
+  const l = Math.min(1, Math.max(0, light));
+  if (l < 0.01) return {v: 0, r: 1e6};
+  const v = SOLAR_VOC * (0.75 + 0.25 * l);
+  return {v, r: v / (SOLAR_ISC * l)};
 }
 
 export function solve(input: SolveInput): SolveResult {
@@ -307,6 +320,9 @@ export function solve(input: SolveInput): SolveResult {
       case 'dht':
         els.push({k: 'R', a: L('VCC'), b: L('GND'), r: 5_000});
         els.push({k: 'R', a: L('DATA'), b: L('GND'), r: 100_000});
+        break;
+      case 'solar':
+        els.push({k: 'V', a: L('+'), b: L('-'), ...solarSource(p.props.light ?? 0.8)});
         break;
       default:
         els.push(...passiveEls(p, pressed));
@@ -400,6 +416,8 @@ export function solve(input: SolveInput): SolveResult {
     const st = pins[g];
     const root = node(net);
     if (st && st.mode === 'in' && !st.pull && (degree.get(root) ?? 0) === 0 && !/^(GND|3V3|5V|EN)$/.test(root)) pinFloating[g] = true;
+    if (pinVolts[g] > 3.6)
+      warnings.push({key: `high-${net}`, level: 'danger', text: `${net} is getting ${pinVolts[g].toFixed(1)} V, but ESP32 pins take 3.3 V at most. Add a voltage divider (two resistors) in front of it.`});
   }
 
   // GPIO nets reachable from a net directly or through one resistor

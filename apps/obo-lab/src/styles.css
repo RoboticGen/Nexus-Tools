@@ -1730,19 +1730,25 @@ input[type='range'] {
     height: 96px;
     flex-direction: row;
     border-radius: 16px;
-  }
-  .tray-scroll {
-    display: flex;
-    gap: 10px;
     overflow-x: auto;
     overflow-y: hidden;
-    padding: 8px;
+    overscroll-behavior-x: contain;
+  }
+  /* the hide button stays put while the strip scrolls under it */
+  .tray-head {
+    position: sticky;
+    left: -12px;
+    z-index: 1;
+    margin: -12px 0 -12px -12px;
+    padding: 0 4px 0 12px;
+    background: var(--surface);
   }
   .tray-group + .tray-group {
     margin-top: 0;
   }
   .tray-grid {
     display: flex;
+    flex: none;
     gap: 6px;
   }
   .tray-item {
@@ -1825,7 +1831,6 @@ input[type='range'] {
 }
 .stage.show-diagram .tray,
 .stage.show-diagram .dock,
-.stage.show-diagram .leg-labels,
 .stage.show-diagram .sensor-chips {
   display: none;
 }
@@ -2190,43 +2195,6 @@ input[type='range'] {
   .dia-line .dia-flow {
     animation: none;
   }
-}
-
-/* ---------------------------------------------------------------- leg guides */
-
-.leg-labels {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 6;
-}
-.leg-label {
-  position: absolute;
-  left: 0;
-  top: 0;
-  visibility: hidden;
-  will-change: transform;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px 3px 6px;
-  border-radius: 999px;
-  background: var(--glass);
-  border: 1.5px solid var(--leg);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
-  font-size: 11.5px;
-  font-weight: 750;
-  color: var(--heading);
-  white-space: nowrap;
-  animation: leg-in 180ms var(--ease-out);
-}
-.leg-label i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--leg);
 }
 @keyframes leg-in {
   from {
