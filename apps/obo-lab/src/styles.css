@@ -531,7 +531,7 @@ body.resizing .workspace {
   left: 14px;
   top: 14px;
   bottom: 14px;
-  width: 200px;
+  width: 212px;
   display: flex;
   flex-direction: column;
   border-radius: 20px;
@@ -570,7 +570,7 @@ body.resizing .workspace {
 .tray-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: 82px;
+  grid-auto-rows: 74px;
   gap: 8px;
 }
 .tray-item {
@@ -680,7 +680,7 @@ body.resizing .workspace {
 /* bottom dock: hint or inspector */
 .dock {
   position: absolute;
-  left: 228px;
+  left: 240px;
   right: 130px;
   bottom: 16px;
   display: flex;
@@ -807,7 +807,7 @@ input[type='range'] {
 .warnings {
   position: absolute;
   top: 14px;
-  left: 228px;
+  left: 240px;
   right: 14px;
   display: flex;
   flex-direction: column;
@@ -1605,9 +1605,15 @@ input[type='range'] {
     gap: 6px;
   }
   .tray-item {
-    width: 68px;
+    flex: none;
+    width: auto;
+    min-width: 68px;
     height: 72px;
-    padding: 6px 2px;
+    padding: 6px 8px;
+  }
+  .tray-label {
+    white-space: nowrap;
+    display: block;
   }
   .tray-title,
   .tray-wires {
@@ -1707,6 +1713,7 @@ input[type='range'] {
   padding: 16px 22px 6px;
 }
 .diagram-head .dia-title {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1972,6 +1979,7 @@ input[type='range'] {
   cursor: grabbing;
 }
 .diagram-head .dia-zoom {
+  flex: none;
   display: flex;
   margin-left: auto;
   padding: 2px;
@@ -1990,6 +1998,10 @@ input[type='range'] {
 }
 .diagram-head .dia-check {
   align-self: flex-start;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-top: 6px;
   padding: 3px 10px;
   border-radius: 999px;
@@ -2316,4 +2328,31 @@ input[type='range'] {
   width: 100%;
   justify-content: center;
   color: var(--muted);
+}
+
+/* breadboards in the tray: three to a row */
+.tray-grid.tray-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 70px;
+  gap: 6px;
+}
+
+/* the ⋯ menu's theme item only shows when the bar's theme button is hidden */
+.theme-item {
+  display: none;
+}
+@media (max-width: 900px) {
+  .topbar .tools .pill-btn {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+@media (max-width: 420px) {
+  .topbar .tools .theme-btn {
+    display: none;
+  }
+  .theme-item {
+    display: flex;
+  }
 }

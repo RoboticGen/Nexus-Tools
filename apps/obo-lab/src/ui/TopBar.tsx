@@ -284,8 +284,8 @@ function FileMenu() {
   const ref = useClickAway(open, () => setOpen(false));
   const file = useRef<HTMLInputElement>(null);
   const save = () => {
-    const {parts, wires, code, projectName} = useStore.getState();
-    const blob = new Blob([JSON.stringify({app: 'obo-play-sim', version: 1, projectName, parts, wires, code}, null, 2)], {type: 'application/json'});
+    const {parts, wires, boards, code, projectName} = useStore.getState();
+    const blob = new Blob([JSON.stringify({app: 'obo-play-sim', version: 1, projectName, parts, wires, boards, code}, null, 2)], {type: 'application/json'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `${projectName.replace(/[^\w-]+/g, '-').toLowerCase() || 'project'}.obo.json`;
@@ -311,6 +311,16 @@ function FileMenu() {
       </button>
       {open && (
         <div className="menu-pop file-pop">
+          {/* on small phones the theme switch lives here instead of in the bar */}
+          <button
+            className="menu-item compact theme-item"
+            onClick={() => {
+              useStore.setState((s) => ({theme: s.theme === 'dark' ? 'light' : 'dark'}));
+              setOpen(false);
+            }}
+          >
+            {useStore.getState().theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          </button>
           <button
             className="menu-item compact"
             onClick={() => {

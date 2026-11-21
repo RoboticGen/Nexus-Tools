@@ -12,10 +12,23 @@ import {Spring} from '../motion';
 import {actions, autoColor, blocked, coveringPart, occupancy, toast, useStore} from '../store';
 import {PARTS as PART_DEFS} from '../circuit/parts';
 import {ix} from './ix';
+import {boardBlocked, boardRect, snapBoard} from '../circuit/boards';
+import {servoBodyAt, SERVO_HALF} from './PartModels';
 import {LegGuides} from './LegGuides';
 import {PartBody} from './Parts';
 
 const PLANE_Y = 10.1;
+
+/** the desk around each servo standing at the board's edge, which breadboards must keep clear of */
+function servoRects() {
+  return useStore
+    .getState()
+    .parts.filter((p) => p.type === 'servo')
+    .map((p) => {
+      const b = servoBodyAt(p);
+      return {x0: b.x - 7, x1: b.x + 7, z0: b.z - SERVO_HALF - 5, z1: b.z + SERVO_HALF + 5};
+    });
+}
 
 function snapPart(type: Parameters<typeof legCentre>[0], rot: number, px: number, pz: number, offX: number, offZ: number) {
   const s = nearestSocket(px + offX, pz + offZ, 4);
@@ -33,7 +46,12 @@ export function Interaction() {
     const sock = socketAt(x, z, 1.35);
     const id = sock?.id ?? null;
     if (id !== st.hoverSocket) useStore.setState({hoverSocket: id});
-    ix.overInteractive = !!sock || !!st.placing || !!st.wiringFrom;
+    // over a hole, a breadboard's body or while placing: left-drag belongs to us, not the camera
+    const onBoard = st.boards.some((q) => {
+      const r = boardRect(q);
+      return x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
+    });
+    ix.overInteractive = !!sock || onBoard || !!st.placing || !!st.placingBoard || !!st.wiringFrom || !!ix.boardDrag;
 
     if (ix.drag) {
       const d = ix.drag;
@@ -49,6 +67,25 @@ export function Interaction() {
         }
       }
     }
+    if (st.placingBoard) {
+      const bx = snapBoard(x);
+      const bz = snapBoard(z);
+      const reason = boardBlocked({size: st.placingBoard, x: bx, z: bz}, st.boards, servoRects());
+      ix.boardGhost = {size: st.placingBoard, x: bx, z: bz, ok: !reason, reason, visible: true};
+    }
+    if (ix.boardDrag) {
+      const d = ix.boardDrag;
+      const b = st.boards.find((q) => q.id === d.id);
+      if (b) {
+        if (Math.hypot(e.clientX - d.startX, e.clientY - d.startZ) > 4) d.moved = true;
+        if (d.moved) {
+          const bx = snapBoard(x + d.offX);
+          const bz = snapBoard(z + d.offZ);
+          const reason = boardBlocked({size: b.size, x: bx, z: bz}, st.boards, servoRects(), b.id);
+          ix.boardGhost = {size: b.size, x: bx, z: bz, ok: !reason, reason, visible: true};
+        }
+      }
+    }
     if (st.placing) {
       const [cx, cz] = legCentre(st.placing.type, st.placing.rot);
       const s = snapPart(st.placing.type, st.placing.rot, x, z, -cx, -cz);
@@ -61,6 +98,7 @@ export function Interaction() {
   const leave = () => {
     ix.pointer.on = false;
     if (ix.ghost) ix.ghost.visible = false;
+    if (ix.boardGhost && !ix.boardDrag) ix.boardGhost.visible = false;
     if (useStore.getState().hoverSocket) useStore.setState({hoverSocket: null});
     invalidate();
   };
@@ -68,10 +106,24 @@ export function Interaction() {
   const down = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
     const st = useStore.getState();
-    if (st.placing) return;
+    if (st.placing || st.placingBoard) return;
     const sock = socketAt(e.point.x, e.point.z, 1.35);
     if (!sock) {
-      if (st.wiringFrom) useStore.setState({wiringFrom: null});
+      if (st.wiringFrom) {
+        useStore.setState({wiringFrom: null});
+        return;
+      }
+      // a breadboard on the desk: select it, and drag it to move it
+      const b = st.boards.find((q) => {
+        const r = boardRect(q);
+        return e.point.x > r.x0 && e.point.x < r.x1 && e.point.z > r.z0 && e.point.z < r.z1;
+      });
+      if (b) {
+        e.stopPropagation();
+        useStore.setState({selection: {kind: 'board', id: b.id}});
+        ix.boardDrag = {id: b.id, offX: b.x - e.point.x, offZ: b.z - e.point.z, moved: false, startX: e.clientX, startZ: e.clientY};
+        ix.overInteractive = true;
+      }
       return;
     }
     e.stopPropagation();
@@ -94,6 +146,28 @@ export function Interaction() {
   useEffect(() => {
     const up = () => {
       const st = useStore.getState();
+      if (ix.boardDrag) {
+        const d = ix.boardDrag;
+        const g = ix.boardGhost;
+        ix.boardDrag = null;
+        ix.boardGhost = null;
+        if (d.moved && g) {
+          if (g.ok) actions.moveBoard(d.id, g.x, g.z);
+          else toast(g.reason ?? 'It doesn’t fit there');
+        }
+        invalidate();
+        return;
+      }
+      if (st.placingBoard && ix.boardGhost?.visible) {
+        const g = ix.boardGhost;
+        if (g.ok) {
+          actions.addBoard(g.size, g.x, g.z);
+          useStore.setState({placingBoard: null});
+          ix.boardGhost = null;
+        } else toast(g.reason ?? 'It doesn’t fit there');
+        invalidate();
+        return;
+      }
       if (ix.drag) {
         const d = ix.drag;
         ix.drag = null;
@@ -151,7 +225,11 @@ export function Interaction() {
           // servo): only a click on nothing else clears the selection
           if (e.intersections.some((i) => i.eventObject !== e.eventObject)) return;
           const st = useStore.getState();
-          if (!st.placing && !st.wiringFrom && !socketAt(e.point.x, e.point.z, 1.35) && st.selection) useStore.setState({selection: null});
+          const onBoard = st.boards.some((q) => {
+            const r = boardRect(q);
+            return e.point.x > r.x0 && e.point.x < r.x1 && e.point.z > r.z0 && e.point.z < r.z1;
+          });
+          if (!onBoard && !st.placing && !st.placingBoard && !st.wiringFrom && !socketAt(e.point.x, e.point.z, 1.35) && st.selection) useStore.setState({selection: null});
         }}
       >
         <planeGeometry args={[600, 600]} />

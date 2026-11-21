@@ -8,14 +8,16 @@ import {Board} from './Board';
 import {Interaction} from './Interaction';
 import {ix} from './ix';
 import {servoBodyAt} from './PartModels';
+import {boardRect} from '../circuit/boards';
 import {Parts} from './Parts';
+import {Breadboards} from './Breadboards';
 import {Wires} from './Wires';
 
 const VIEWS: Record<CameraView, [number, number, number, number, number, number]> = {
-  angle: [-8, 150, 168, -8, 0, 14],
-  top: [-8, 212, 24, -8, 0, 6],
-  front: [-10, 62, 172, -10, 8, 12],
-  code: [-28, 150, 165, -6, 0, 6],
+  angle: [0, 150, 168, 0, 0, 14],
+  top: [0, 212, 24, 0, 0, 6],
+  front: [0, 62, 172, 0, 8, 12],
+  code: [-20, 150, 165, 0, 0, 6],
 };
 
 const FOV = 32;
@@ -51,11 +53,19 @@ function framed(name: CameraView, canvas: HTMLCanvasElement) {
       box.x1 = Math.max(box.x1, b.x + 8);
       box.z1 = Math.max(box.z1, b.z + 17);
     }
+  for (const b of useStore.getState().boards) {
+    const r = boardRect(b);
+    box.x0 = Math.min(box.x0, r.x0);
+    box.x1 = Math.max(box.x1, r.x1);
+    box.z0 = Math.min(box.z0, r.z0);
+    box.z1 = Math.max(box.z1, r.z1);
+  }
   const dx = (box.x0 + box.x1) / 2;
   const dz = ((box.z0 + box.z1) / 2) * 0.9;
   if (free) {
     const span = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-    const w = box.x1 - box.x0 + 12;
+    // the near edge looks wider than the far one in perspective: allow for it
+    const w = (box.x1 - box.x0) * (name === 'top' ? 1.12 : 1.3);
     const h = (box.z1 - box.z0) * (name === 'top' ? 1.04 : 0.92);
     const d = Math.max((w * free.H) / (0.9 * free.w * span), (h * free.H) / (0.9 * free.h * span));
     k = THREE.MathUtils.clamp(d / Math.hypot(x - tx, y - ty, z - tz), 0.8, 3);
@@ -82,8 +92,8 @@ function CameraRig() {
     const [x, y, z, tx, ty, tz] = framed(name, canvas);
     if (ref.current) centreInFreeArea(ref.current, canvas, Math.hypot(x - tx, y - ty, z - tz));
   };
-  // a servo appearing or leaving changes what has to fit in view
-  const hasServo = useStore((s) => s.parts.some((p) => p.type === 'servo'));
+  // a servo or a breadboard appearing or leaving changes what has to fit in view
+  const hasServo = useStore((s) => `${s.parts.some((p) => p.type === 'servo')}-${s.boards.length}`);
   const firstServo = useRef(true);
   useEffect(() => {
     if (firstServo.current) {
@@ -96,11 +106,33 @@ function CameraRig() {
     ref.current?.setLookAt(x, y, z, tx, ty, tz, true);
   }, [hasServo]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // keep the board in the middle of the free area when the window or the code panel resizes
+  // placing a breadboard needs desk space around the OBO PLAY: pull the camera back
+  const placingBoard = useStore((s) => s.placingBoard);
   useEffect(() => {
-    centre(useStore.getState().view.name);
+    const c = ref.current;
+    if (!placingBoard || !c) return;
+    const want = framed('angle', canvas);
+    const far = Math.hypot(want[0] - want[3], want[1] - want[4], want[2] - want[5]) * (placingBoard === 'full' ? 2.1 : 1.75);
+    if (c.distance < far) c.dollyTo(far, true);
+  }, [placingBoard]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // when the window or the code panel resizes, fit the board to the new space again, unless the
+  // student has moved the camera themselves (then only keep it centred)
+  const userMoved = useRef(false);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const name = useStore.getState().view.name;
+    centre(name);
+    if (!userMoved.current && !useStore.getState().placingBoard) {
+      const [x, y, z, tx, ty, tz] = framed(name, canvas);
+      c.setLookAt(x, y, z, tx, ty, tz, true);
+    }
     invalidate();
   }, [size.width, size.height]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    userMoved.current = false;
+  }, [view]);
 
   // fly in on first load
   useEffect(() => {
@@ -131,7 +163,7 @@ function CameraRig() {
   useFrame(() => {
     const c = ref.current;
     if (!c) return;
-    const busy = ix.overInteractive || !!ix.drag || !!useStore.getState().placing;
+    const busy = ix.overInteractive || !!ix.drag || !!ix.boardDrag || !!useStore.getState().placing || !!useStore.getState().placingBoard;
     const left = busy ? 0 : 1; // ACTION.NONE / ACTION.ROTATE
     if (c.mouseButtons.left !== left) {
       c.mouseButtons.left = left;
@@ -150,6 +182,9 @@ function CameraRig() {
       draggingSmoothTime={0.08}
       dollyToCursor
       onChange={() => invalidate()}
+      onControlStart={() => {
+        userMoved.current = true;
+      }}
     />
   );
 }
@@ -180,7 +215,7 @@ function ChipMover() {
 export function Scene() {
   const [dpr, setDpr] = useState(Math.min(2, window.devicePixelRatio));
   const dark = useStore((s) => s.theme === 'dark');
-  const shadowKey = useStore((s) => s.parts.length + s.wires.length);
+  const shadowKey = useStore((s) => `${s.parts.length}-${s.wires.length}-${s.boards.map((b) => `${b.x},${b.z}`).join(';')}`);
   return (
     <Canvas
       frameloop="demand"
@@ -207,6 +242,7 @@ export function Scene() {
       <group>
         <Suspense fallback={null}>
           <Board />
+          <Breadboards />
           <Parts />
           <Wires />
           <Interaction />
@@ -216,7 +252,7 @@ export function Scene() {
         <circleGeometry args={[900, 64]} />
         <meshStandardMaterial color={dark ? '#13212c' : '#e8eef3'} roughness={0.95} />
       </mesh>
-      <ContactShadows key={`${shadowKey}-${dark}`} position={[0, 0, 0]} scale={300} resolution={512} blur={2.6} opacity={dark ? 0.7 : 0.42} far={60} frames={1} color={dark ? '#000000' : '#0b2a40'} />
+      <ContactShadows key={`${shadowKey}-${dark}`} position={[0, 0, 0]} scale={500} resolution={1024} blur={2.6} opacity={dark ? 0.7 : 0.42} far={60} frames={1} color={dark ? '#000000' : '#0b2a40'} />
       <CameraRig />
       <ChipMover />
     </Canvas>

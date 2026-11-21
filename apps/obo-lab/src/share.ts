@@ -1,11 +1,12 @@
 // Share a project as a link: the circuit and code are compressed into the URL fragment, so
 // nothing is uploaded anywhere. Opening the link loads the project.
 
+import type {Breadboard} from './circuit/boards';
 import type {Part} from './circuit/parts';
 import type {Wire} from './circuit/solve';
 import {actions, toast, useStore} from './store';
 
-type Project = {projectName: string; parts: Part[]; wires: Wire[]; code: string};
+type Project = {projectName: string; parts: Part[]; wires: Wire[]; boards?: Breadboard[]; code: string};
 
 const toB64 = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -15,8 +16,8 @@ async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionS
 }
 
 export async function shareLink() {
-  const {projectName, parts, wires, code} = useStore.getState();
-  const json = new TextEncoder().encode(JSON.stringify({projectName, parts, wires, code}));
+  const {projectName, parts, wires, boards, code} = useStore.getState();
+  const json = new TextEncoder().encode(JSON.stringify({projectName, parts, wires, boards, code}));
   const packed = toB64(await pipe(json, new CompressionStream('deflate-raw')));
   const url = `${location.origin}${location.pathname}#p=${packed}`;
   try {

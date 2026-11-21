@@ -282,8 +282,12 @@ function WiringCheck({parts, wires}: {parts: Part[]; wires: Wire[]}) {
   const problems = useMemo(() => checkCircuit(parts, wires), [parts, wires]);
   const first = problems[0];
   if (first) {
-    const more = problems.length > 1 ? ` (+${problems.length - 1} more)` : '';
-    return <span className={`dia-check ${first.level === 'danger' ? 'bad' : 'warn'}`}>⚠ {first.text}{more}</span>;
+    const text = problems.length > 1 ? `${problems.length} problems · ${first.text}` : first.text;
+    return (
+      <span className={`dia-check ${first.level === 'danger' ? 'bad' : 'warn'}`} title={problems.map((p) => p.text).join('\n')}>
+        ⚠ {text}
+      </span>
+    );
   }
   const warn = out.result?.warnings.find((w) => w.level !== 'info');
   if (warn) return <span className="dia-check bad">⚠ {warn.text}</span>;

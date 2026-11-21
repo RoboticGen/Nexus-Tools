@@ -10,7 +10,8 @@ import {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import {BB, BB_TOP, BOARD, P, TOP} from '../board/layout';
 import {legPositions, type Part, type PartProps} from '../circuit/parts';
-import {SOCKET_BY_ID} from '../circuit/sockets';
+import {SOCKET_BY_ID, socketAt} from '../circuit/sockets';
+import {boardRect} from '../circuit/boards';
 import {Spring} from '../motion';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
@@ -519,7 +520,21 @@ const SERVO_GAP = 4.8; // from the breadboard's front edge to the case: room for
 export function servoBodyAt(p: Pick<Part, 'x' | 'z' | 'rot'>) {
   const legs = legPositions('servo', p.x, p.z, p.rot);
   const x = legs.reduce((s, l) => s + l[0], 0) / legs.length;
-  return new THREE.Vector3(Math.min(40, Math.max(-40, x)), -SOCKET_Y, BB.cz + BB.d / 2 + SERVO_GAP + SERVO_HALF);
+  const {edge, x0, x1} = frontOf(p);
+  return new THREE.Vector3(Math.min(x1, Math.max(x0, x)), -SOCKET_Y, edge + SERVO_GAP + SERVO_HALF);
+}
+
+/** the front edge (z) and usable width of the breadboard a part is plugged into: the OBO PLAY's
+ *  own, or an extra one on the desk */
+function frontOf(p: Pick<Part, 'x' | 'z' | 'rot'>) {
+  const legs = legPositions('servo', p.x, p.z, p.rot);
+  const board = socketAt(legs[0][0], legs[0][1], 0.6)?.board;
+  const b = board ? useStore.getState().boards.find((q) => q.id === board) : undefined;
+  if (b) {
+    const r = boardRect(b);
+    return {edge: r.z1, x0: r.x0 + 8, x1: r.x1 - 8};
+  }
+  return {edge: BB.cz + BB.d / 2, x0: -40, x1: 40};
 }
 
 /** a soft dark blob under things that stand on the desk, so they sit on it instead of floating */
@@ -558,7 +573,7 @@ export function ServoBody({part}: {part: Part}) {
   const cable = useMemo(() => {
     const rot = (-part.rot * Math.PI) / 2;
     const colors = ['#6b3f22', '#e03131', '#f08c00'];
-    const edge = BB.cz + BB.d / 2;
+    const edge = frontOf(part).edge;
     const lie = BB_TOP + 0.6;
     const face = body.z - SERVO_HALF;
     // what stands between the plug and the front edge: other parts and wire plugs

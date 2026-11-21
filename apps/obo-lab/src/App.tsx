@@ -50,9 +50,10 @@ function useShortcuts() {
         e.preventDefault();
         actions.redo();
       } else if (e.key === 'Escape') {
-        if (st.placing || st.wiringFrom || st.selection) {
-          useStore.setState({placing: null, wiringFrom: null, selection: null});
+        if (st.placing || st.placingBoard || st.wiringFrom || st.selection) {
+          useStore.setState({placing: null, placingBoard: null, wiringFrom: null, selection: null});
           ix.ghost = null;
+          ix.boardGhost = null;
         } else if (st.run === 'running') stop();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         if (st.selection) actions.remove(st.selection);

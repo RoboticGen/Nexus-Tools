@@ -2,6 +2,7 @@
 // re-renders nothing.
 
 import type {Vector3} from 'three';
+import type {BoardSize} from '../circuit/boards';
 import type {PartProps, PartType} from '../circuit/parts';
 
 export const ix = {
@@ -11,6 +12,10 @@ export const ix = {
   drag: null as null | {id: string; offX: number; offZ: number; x: number; z: number; ok: boolean; reason?: string | null; moved: boolean; startX: number; startZ: number},
   /** part being placed from the tray */
   ghost: null as null | {type: PartType; props: PartProps; rot: number; x: number; z: number; ok: boolean; reason?: string | null; visible: boolean},
+  /** where a breadboard being placed (or dragged) would land */
+  boardGhost: null as null | {size: BoardSize; x: number; z: number; ok: boolean; reason?: string | null; visible: boolean},
+  /** breadboard being dragged across the desk */
+  boardDrag: null as null | {id: string; offX: number; offZ: number; moved: boolean; startX: number; startZ: number},
   /** pointer is over something that uses left-drag (part, hole), so the camera must not orbit */
   overInteractive: false,
   /** a wire drag started on this socket by pointerdown */

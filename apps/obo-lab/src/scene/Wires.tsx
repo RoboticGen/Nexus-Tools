@@ -72,7 +72,8 @@ const WireView = memo(function WireView({wire, curve}: {wire: Wire; curve: THREE
 export function Wires() {
   const wires = useStore((s) => s.wires);
   const parts = useStore((s) => s.parts);
-  const curves = useMemo(() => layWires(parts, wires), [wires, parts]);
+  const boards = useStore((s) => s.boards); // moving a breadboard moves the holes its wires end in
+  const curves = useMemo(() => layWires(parts, wires), [wires, parts, boards]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <group>
       {wires.map((w, i) => (

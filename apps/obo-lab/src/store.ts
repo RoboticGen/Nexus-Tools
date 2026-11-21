@@ -1,23 +1,26 @@
 import {create} from 'zustand';
 import {inRect, keepoutWorld, legSockets, clearOfHeaders, PARTS, rectsOverlap, type Part, type PartProps, type PartType} from './circuit/parts';
-import {SOCKET_BY_ID} from './circuit/sockets';
+import {SOCKET_BY_ID, setExtraSockets} from './circuit/sockets';
+import {boardSockets, type BoardSize, type Breadboard} from './circuit/boards';
 import type {Warning, Wire} from './circuit/solve';
 import type {Problem} from './circuit/check';
 import type {KitState} from './device/kit';
 import {EXAMPLES} from './examples';
 
-export type Selection = {kind: 'part' | 'wire'; id: string} | null;
+export type Selection = {kind: 'part' | 'wire' | 'board'; id: string} | null;
 export type RunState = 'idle' | 'booting' | 'running' | 'done' | 'error';
 export type ConsoleLine = {kind: 'out' | 'err' | 'sys' | 'dev'; text: string};
 export type CameraView = 'angle' | 'top' | 'front' | 'code';
 
-type Circuit = {parts: Part[]; wires: Wire[]};
+type Circuit = {parts: Part[]; wires: Wire[]; boards: Breadboard[]};
 
 export type State = Circuit & {
   code: string;
   projectName: string;
   selection: Selection;
   placing: {type: PartType; props: PartProps; rot: number} | null;
+  /** a breadboard being placed from the tray */
+  placingBoard: BoardSize | null;
   wiringFrom: string | null;
   wireColor: string | 'auto';
   hoverSocket: string | null;
@@ -69,18 +72,22 @@ function load(): Partial<State> {
     /* private mode or corrupt save: start fresh */
   }
   const ex = EXAMPLES[0];
-  return {parts: ex.parts, wires: ex.wires, code: ex.code, projectName: ex.title};
+  return {parts: ex.parts, wires: ex.wires, boards: [], code: ex.code, projectName: ex.title};
 }
 
 const initial = load();
+// extra breadboards' holes must exist before anything looks a socket up
+setExtraSockets((initial.boards ?? []).flatMap(boardSockets));
 
 export const useStore = create<State>(() => ({
   parts: initial.parts ?? [],
   wires: initial.wires ?? [],
+  boards: initial.boards ?? [],
   code: initial.code ?? '',
   projectName: initial.projectName ?? 'My project',
   selection: null,
   placing: null,
+  placingBoard: null,
   wiringFrom: null,
   wireColor: 'auto',
   hoverSocket: null,
@@ -135,15 +142,21 @@ useStore.subscribe((s, p) => {
 const get = useStore.getState;
 const set = useStore.setState;
 
+// keep the extra breadboards' holes in step with the boards (subscribed first, so it runs before
+// any component reads the new state)
+useStore.subscribe((s, p) => {
+  if (s.boards !== p.boards) setExtraSockets(s.boards.flatMap(boardSockets));
+});
+
 // autosave (debounced)
 let saveTimer = 0;
 useStore.subscribe((s, prev) => {
-  if (s.parts === prev.parts && s.wires === prev.wires && s.code === prev.code && s.projectName === prev.projectName) return;
+  if (s.parts === prev.parts && s.wires === prev.wires && s.boards === prev.boards && s.code === prev.code && s.projectName === prev.projectName) return;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     try {
-      const {parts, wires, code, projectName} = get();
-      localStorage.setItem(SAVE_KEY, JSON.stringify({parts, wires, code, projectName}));
+      const {parts, wires, boards, code, projectName} = get();
+      localStorage.setItem(SAVE_KEY, JSON.stringify({parts, wires, boards, code, projectName}));
     } catch {
       /* storage full or blocked: keep working without saving */
     }
@@ -179,7 +192,7 @@ export function blocked(p: Pick<Part, 'type' | 'x' | 'z' | 'rot'>, skip?: string
   if (socks.some((s) => !s)) return 'Every leg needs a hole to go in';
   if (socks.some((s) => used.has(s!.id))) return 'Something is already in one of those holes';
   const mine = keepoutWorld(p);
-  if (mine && !clearOfHeaders(mine)) return 'It would bump into the DevKit’s headers';
+  if (mine && !socks[0]?.board && !clearOfHeaders(mine)) return 'It would bump into the DevKit’s headers';
   for (const o of parts) {
     if (o.id === skip) continue;
     const theirs = keepoutWorld(o);
@@ -214,22 +227,22 @@ export function coveringPart(socketId: string) {
 // ---------------------------------------------------------------------------------- edits (undoable)
 
 function commit(next: Partial<Circuit>) {
-  const {parts, wires, past} = get();
-  set({...next, past: [...past.slice(-60), {parts, wires}], future: []});
+  const {parts, wires, boards, past} = get();
+  set({...next, past: [...past.slice(-60), {parts, wires, boards}], future: []});
 }
 
 export const actions = {
   undo() {
-    const {past, future, parts, wires} = get();
+    const {past, future, parts, wires, boards} = get();
     const prev = past[past.length - 1];
     if (!prev) return;
-    set({...prev, past: past.slice(0, -1), future: [{parts, wires}, ...future], selection: null});
+    set({...prev, past: past.slice(0, -1), future: [{parts, wires, boards}, ...future], selection: null});
   },
   redo() {
-    const {past, future, parts, wires} = get();
+    const {past, future, parts, wires, boards} = get();
     const next = future[0];
     if (!next) return;
-    set({...next, future: future.slice(1), past: [...past, {parts, wires}], selection: null});
+    set({...next, future: future.slice(1), past: [...past, {parts, wires, boards}], selection: null});
   },
   addPart(type: PartType, x: number, z: number, rot: number, props: PartProps) {
     const id = newId(type.slice(0, 3));
@@ -270,21 +283,46 @@ export const actions = {
   remove(sel: Selection) {
     if (!sel) return;
     if (sel.kind === 'part') commit({parts: get().parts.filter((p) => p.id !== sel.id)});
-    else commit({wires: get().wires.filter((w) => w.id !== sel.id)});
+    else if (sel.kind === 'board') {
+      // the breadboard takes the parts plugged into it and the wires to it along
+      const {parts, wires, boards} = get();
+      const on = (id: string) => SOCKET_BY_ID.get(id)?.board === sel.id;
+      const gone = parts.filter((p) => legSockets(p).some((s) => s?.board === sel.id));
+      commit({boards: boards.filter((b) => b.id !== sel.id), parts: parts.filter((p) => !gone.includes(p)), wires: wires.filter((w) => !on(w.a) && !on(w.b))});
+      if (gone.length) toast(`Removed the breadboard and the ${gone.length === 1 ? 'part' : `${gone.length} parts`} on it`);
+    } else commit({wires: get().wires.filter((w) => w.id !== sel.id)});
     set({selection: null});
   },
+  addBoard(size: BoardSize, x: number, z: number) {
+    const id = newId('brd');
+    commit({boards: [...get().boards, {id, size, x, z}]});
+    set({selection: {kind: 'board', id}});
+    return id;
+  },
+  /** move a breadboard; the parts on it move with it (wires follow their holes) */
+  moveBoard(id: string, x: number, z: number) {
+    const {boards, parts} = get();
+    const b = boards.find((q) => q.id === id);
+    if (!b) return;
+    const dx = x - b.x;
+    const dz = z - b.z;
+    commit({
+      boards: boards.map((q) => (q.id === id ? {...q, x, z} : q)),
+      parts: parts.map((p) => (legSockets(p)[0]?.board === id ? {...p, x: p.x + dx, z: p.z + dz} : p)),
+    });
+  },
   clearBoard() {
-    commit({parts: [], wires: []});
+    commit({parts: [], wires: [], boards: []});
     set({selection: null});
   },
   loadExample(id: string) {
     const ex = EXAMPLES.find((e) => e.id === id);
     if (!ex) return;
-    commit({parts: ex.parts, wires: ex.wires});
+    commit({parts: ex.parts, wires: ex.wires, boards: []});
     set({code: ex.code, projectName: ex.title, selection: null, errorLine: null, console: []});
   },
-  loadProject(data: {parts: Part[]; wires: Wire[]; code: string; projectName?: string}) {
-    commit({parts: data.parts, wires: data.wires});
+  loadProject(data: {parts: Part[]; wires: Wire[]; boards?: Breadboard[]; code: string; projectName?: string}) {
+    commit({parts: data.parts, wires: data.wires, boards: Array.isArray(data.boards) ? data.boards : []});
     set({code: data.code, projectName: data.projectName ?? 'Imported project', selection: null, errorLine: null});
   },
   setView(name: CameraView) {

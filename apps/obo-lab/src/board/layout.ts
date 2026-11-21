@@ -24,7 +24,7 @@ export const ROWS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
 export type Row = (typeof ROWS)[number];
 
 /** model y (up = toward the headers) of a terminal row */
-const rowModelY = (r: number) => (r < 5 ? 3 * P / 2 + (4 - r) * P : -(3 * P / 2 + (r - 5) * P));
+export const rowModelY = (r: number) => (r < 5 ? 3 * P / 2 + (4 - r) * P : -(3 * P / 2 + (r - 5) * P));
 export const holeX = (col: number) => BB.cx + (col - 1 - 14.5) * P;
 export const holeZ = (rowIndex: number) => BB.cz - rowModelY(rowIndex);
 
