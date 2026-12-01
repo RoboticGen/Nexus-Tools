@@ -17,7 +17,6 @@
     "@nexus-tools/auth": "workspace:*",
     "@nexus-tools/blockly-python-generator": "workspace:*",
     "@nexus-tools/design-system": "workspace:*",
-    "@nexus-tools/skulpt-executor": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "blockly": "^13.2.1",
@@ -26,6 +25,7 @@
     "next-auth": "^4.24.15",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "skulpt": "1.2.0",
     "sonner": "^2.0.8",
     "three": "^0.186.1"
   },
@@ -43,7 +43,6 @@
     "meshoptimizer": "1.3.0",
     "postcss": "^8.5.26",
     "rimraf": "^6.1.3",
-    "skulpt": "1.2.0",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
     "vitest": "^5.1.0"

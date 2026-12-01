@@ -132,7 +132,12 @@ function pythonError(err: PyObject) {
 }
 
 /** Compiles `code` and returns the sim's per-tick program: each call runs it until it next waits. */
-export function pythonProgram(Sk: Skulpt, code: string, print: (text: string) => void): (robot: RobotApi) => void {
+export function pythonProgram(
+  Sk: Skulpt,
+  code: string,
+  print: (text: string) => void,
+  onComplete?: () => void,
+): (robot: RobotApi) => void {
   let robot: RobotApi | null = null;
   let freePass = false; // the next while-loop pass may still run in this tick
   let wakeAt = -Infinity;
@@ -182,11 +187,11 @@ export function pythonProgram(Sk: Skulpt, code: string, print: (text: string) =>
 
   Sk.configure({
     output: (text: string) => {
-      // a program printing every tick shouldn't grow the page without bound
-      if (printed < MAX_OUTPUT) {
-        print(text);
-        printed += text.length;
-      } else if (printed !== Infinity) {
+      if (printed === Infinity) return;
+      const chunk = text.slice(0, MAX_OUTPUT - printed);
+      if (chunk) print(chunk);
+      printed += chunk.length;
+      if (chunk.length < text.length) {
         print("\n[Output limit reached: later print() calls aren't shown.]\n");
         printed = Infinity;
       }
@@ -230,6 +235,7 @@ export function pythonProgram(Sk: Skulpt, code: string, print: (text: string) =>
       wakeAt = state.data?.type === SLEEP ? state.data.until : -Infinity;
     } else {
       finished = true;
+      onComplete?.();
     }
   };
 }

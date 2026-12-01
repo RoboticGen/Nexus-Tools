@@ -13,7 +13,8 @@ import { Car, Grid3x3, Joystick, Map as MapIcon, Play, Puzzle, RotateCcw, Square
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
 import { TRACK_PRESETS, type Track } from "@/sim/track";
 
-import type { Mode, PlaygroundSim, Snapshot } from "@/sim/playground-sim";
+import type { Mode, Snapshot } from "@/sim/playground-sim";
+import type { SimulationClient } from "@/sim/simulation-client";
 
 const VIEWS = [
   { name: "chase", label: "Chase view: follow the car (1)", icon: Car },
@@ -21,13 +22,14 @@ const VIEWS = [
 ] as const;
 
 const ENGINE_BADGE = {
+  idle: { tone: "neutral", label: "Simulation idle" },
   loading: { tone: "info", label: "Loading physics" },
   ready: { tone: "success", label: "MuJoCo ready" },
   error: { tone: "danger", label: "Physics failed" },
 } as const;
 
 export function WorldPanel({
-  sim,
+  simulation,
   snap,
   track,
   trackKey,
@@ -38,8 +40,8 @@ export function WorldPanel({
   onTrackChange,
   onViewChange,
 }: {
-  sim: PlaygroundSim | null;
-  snap: Snapshot | null;
+  simulation: SimulationClient;
+  snap: Snapshot;
   track: Track;
   trackKey: string;
   view: { name: CameraView; nonce: number };
@@ -49,7 +51,7 @@ export function WorldPanel({
   onTrackChange: (key: string) => void;
   onViewChange: (name: CameraView) => void;
 }) {
-  const engine = snap?.engine ?? "loading";
+  const engine = snap.engine;
   const badge = ENGINE_BADGE[engine];
   return (
     <Panel
@@ -80,11 +82,11 @@ export function WorldPanel({
             </SelectContent>
           </Select>
           <ToolbarSeparator />
-          <Button size="sm" onClick={onRun} disabled={engine !== "ready"}>
+          <Button size="sm" onClick={onRun}>
             {snap?.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
             {snap?.running ? "Stop" : "Run"} {program}
           </Button>
-          <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" onClick={() => sim?.resetCar()}>
+          <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" onClick={() => simulation.resetCar()}>
             <RotateCcw aria-hidden="true" />
           </Button>
           <ToolbarSeparator />
@@ -93,7 +95,7 @@ export function WorldPanel({
             variant="outline"
             size="sm"
             value={snap?.mode ?? "program"}
-            onValueChange={(v) => v && sim?.setMode(v as Mode)}
+            onValueChange={(v) => v && simulation.setMode(v as Mode)}
             aria-label="Driving mode"
           >
             <ToggleGroupItem value="program" title="Drive with your blocks">
@@ -109,7 +111,7 @@ export function WorldPanel({
       }
     >
       <div className="relative h-full min-h-0">
-        {sim && <WorldScene sim={sim} track={track} view={view} colors={colors} />}
+        <WorldScene simulation={simulation} track={track} view={view} colors={colors} />
 
         <div className="pointer-events-none absolute top-2 right-12 left-2 flex flex-wrap gap-1.5">
           <Badge variant="secondary">
@@ -172,7 +174,7 @@ export function WorldPanel({
           <div className="absolute inset-0 flex items-center justify-center p-6">
             <Alert tone="danger" className="max-w-md">
               <AlertTitle>Could not load the physics engine</AlertTitle>
-              <AlertDescription>Reload the page to try again.</AlertDescription>
+              <AlertDescription>Try running the program again or reset the robot.</AlertDescription>
             </Alert>
           </div>
         )}

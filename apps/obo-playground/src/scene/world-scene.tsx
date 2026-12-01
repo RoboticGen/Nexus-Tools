@@ -11,8 +11,9 @@ import { offsetLoop, type Point, type Track, type Wall } from "@/sim/track";
 
 import { OboCar } from "./obo-car";
 
-import type { PlaygroundSim } from "@/sim/playground-sim";
-import type { CleanGrid, Coverage } from "@/sim/room";
+import type { CleanGrid } from "@/sim/room";
+import type { SimulationClient } from "@/sim/simulation-client";
+import type { CoverageFrame } from "@/sim/worker-protocol";
 
 // Physics is x forward, y left, z up; three.js is y up. Every position below maps
 // physics (x, y, z) to three (x, z, -y): a rotation, so left stays left on screen.
@@ -118,7 +119,7 @@ const stripes = (reach: number) => {
 };
 
 // Rails, booms, warning lights and the train, all driven by the world's clock each frame.
-function CrossingMeshes({ sim, crossing, extent }: { sim: PlaygroundSim; crossing: Crossing; extent: number }) {
+function CrossingMeshes({ simulation, crossing, extent }: { simulation: SimulationClient; crossing: Crossing; extent: number }) {
   const armRefs = useRef<(THREE.Group | null)[]>([]);
   const lightRefs = useRef<(THREE.MeshStandardMaterial | null)[]>([]);
   const train = useRef<THREE.Group>(null);
@@ -133,8 +134,7 @@ function CrossingMeshes({ sim, crossing, extent }: { sim: PlaygroundSim; crossin
   const gates = booms(crossing);
 
   useFrame(() => {
-    const t = sim.worldTime();
-    const lifts = sim.world?.lifts ?? [];
+    const { worldTime: t, boomLifts: lifts } = simulation.getFrame();
     gates.forEach((b, i) => {
       const arm = armRefs.current[i];
       if (arm) arm.rotation.x = (b.dir * (lifts[i >> 1] ?? 1) * Math.PI) / 2;
@@ -202,7 +202,7 @@ function CrossingMeshes({ sim, crossing, extent }: { sim: PlaygroundSim; crossin
 const FURNITURE = ["#b5654a", "#8a6a4f", "#219cbc", "#fdb713"];
 
 // Dust over the floor that still needs cleaning, repainted only when the coverage changes.
-function Dirt({ sim, grid, color }: { sim: PlaygroundSim; grid: CleanGrid; color: string }) {
+function Dirt({ simulation, grid, color }: { simulation: SimulationClient; grid: CleanGrid; color: string }) {
   const { cols, rows, cell, x0, y0 } = grid;
   const texture = useMemo(() => {
     const t = new THREE.DataTexture(new Uint8Array(cols * rows * 4), cols, rows);
@@ -212,21 +212,21 @@ function Dirt({ sim, grid, color }: { sim: PlaygroundSim; grid: CleanGrid; color
   }, [cols, rows]);
   useEffect(() => () => texture.dispose(), [texture]);
   const material = useRef<THREE.MeshStandardMaterial>(null);
-  const painted = useRef<{ cov: Coverage | null; version: number; color: string }>({ cov: null, version: -1, color });
+  const painted = useRef<{ coverage: CoverageFrame | null; grid: CleanGrid; color: string } | null>(null);
 
   useFrame(() => {
-    const cov = sim.race.coverage;
+    const coverage = simulation.getCoverage();
     const map = material.current?.map;
     const last = painted.current;
-    if (!cov || !map || cov.grid !== grid || (cov === last.cov && cov.version === last.version && color === last.color)) return;
-    painted.current = { cov, version: cov.version, color };
+    if (!map || (last?.grid === grid && last.coverage === coverage && last.color === color)) return;
+    painted.current = { coverage, grid, color };
     const c = new THREE.Color(color);
     const px = (map as THREE.DataTexture).image.data as Uint8Array;
     for (let i = 0, o = 0; i < grid.dirty.length; i++, o += 4) {
       px[o] = c.r * 255;
       px[o + 1] = c.g * 255;
       px[o + 2] = c.b * 255;
-      px[o + 3] = grid.dirty[i] && !cov.cleaned[i] ? 150 : 0;
+      px[o + 3] = grid.dirty[i] && !coverage?.cleaned[i] ? 150 : 0;
     }
     map.needsUpdate = true;
   });
@@ -239,7 +239,7 @@ function Dirt({ sim, grid, color }: { sim: PlaygroundSim; grid: CleanGrid; color
   );
 }
 
-function TrackMeshes({ sim, track, colors }: { sim: PlaygroundSim; track: Track; colors: SceneColors }) {
+function TrackMeshes({ simulation, track, colors }: { simulation: SimulationClient; track: Track; colors: SceneColors }) {
   const wh = track.wallHeight ?? WALL_H;
   const size = track.extent * 2 + 1.5;
   const line = track.startLine;
@@ -274,10 +274,10 @@ function TrackMeshes({ sim, track, colors }: { sim: PlaygroundSim; track: Track;
           <meshStandardMaterial color={FURNITURE[i % FURNITURE.length]} roughness={0.8} />
         </mesh>
       ))}
-      {track.clean && <Dirt sim={sim} grid={track.clean} color={colors.dirt} />}
+      {track.clean && <Dirt simulation={simulation} grid={track.clean} color={colors.dirt} />}
       {track.line && <Tape line={track.line.points} width={track.line.width} color={colors.tape} />}
       {track.tape && <TapeSegments segments={track.tape.segments} width={track.tape.width} color={colors.tape} />}
-      {track.crossing && <CrossingMeshes sim={sim} crossing={track.crossing} extent={track.extent} />}
+      {track.crossing && <CrossingMeshes simulation={simulation} crossing={track.crossing} extent={track.extent} />}
       {track.goal && (
         <mesh position={[track.goal.x, 0.002, -track.goal.y]}>
           <boxGeometry args={[track.goal.r * 1.6, 0.003, track.goal.r * 1.6]} />
@@ -298,7 +298,7 @@ function TrackMeshes({ sim, track, colors }: { sim: PlaygroundSim; track: Track;
   );
 }
 
-function Robot({ sim, colors }: { sim: PlaygroundSim; colors: SceneColors }) {
+function Robot({ simulation, colors }: { simulation: SimulationClient; colors: SceneColors }) {
   const group = useRef<THREE.Group>(null);
   const rays = useMemo(() => {
     const make = () => {
@@ -322,15 +322,13 @@ function Robot({ sim, colors }: { sim: PlaygroundSim; colors: SceneColors }) {
     [rays],
   );
 
-  // The sim advances here, once per rendered frame; it paces itself on the frame's delta.
-  useFrame((_, delta) => {
-    sim.advance(delta);
-    const p = sim.pose();
+  useFrame(() => {
+    const { pose: p, sensors } = simulation.getFrame();
     group.current?.position.set(p.x, RIDE_H, -p.y);
     if (group.current) group.current.rotation.y = p.theta;
     for (const dir of DIRS) {
       const { pos, dir: d } = SENSOR_SITES[dir];
-      const dist = sim.sensors[dir];
+      const dist = sensors[dir];
       const attr = rays[dir].geometry.getAttribute("position") as THREE.BufferAttribute;
       attr.setXYZ(0, pos[0], pos[2], -pos[1]);
       attr.setXYZ(1, pos[0] + d[0] * dist, pos[2] + d[2] * dist, -(pos[1] + d[1] * dist));
@@ -341,7 +339,7 @@ function Robot({ sim, colors }: { sim: PlaygroundSim; colors: SceneColors }) {
 
   return (
     <group ref={group}>
-      <OboCar sim={sim} />
+      <OboCar simulation={simulation} />
       {DIRS.map((dir) => (
         <primitive key={dir} object={rays[dir]} />
       ))}
@@ -353,7 +351,7 @@ const tmpPos = new THREE.Vector3();
 const tmpTarget = new THREE.Vector3();
 
 // Chase follows the car (orbit freely, the car stays framed); top shows the whole track.
-function CameraRig({ sim, track, view }: { sim: PlaygroundSim; track: Track; view: { name: CameraView; nonce: number } }) {
+function CameraRig({ simulation, track, view }: { simulation: SimulationClient; track: Track; view: { name: CameraView; nonce: number } }) {
   const ref = useRef<CameraControls>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const get = useThree((s) => s.get);
@@ -361,7 +359,7 @@ function CameraRig({ sim, track, view }: { sim: PlaygroundSim; track: Track; vie
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const p = sim.pose();
+    const p = simulation.getFrame().pose;
     if (view.name === "top") {
       // high enough to fit the track across the panel's narrower side
       const { width, height } = get().size;
@@ -372,11 +370,11 @@ function CameraRig({ sim, track, view }: { sim: PlaygroundSim; track: Track; vie
       c.setLookAt(p.x - Math.cos(p.theta) * back, 0.3, -(p.y - Math.sin(p.theta) * back), p.x, 0.03, -p.y, false);
     }
     last.current = { x: p.x, y: p.y };
-  }, [sim, track, view, get]);
+  }, [simulation, track, view, get]);
 
   useFrame(() => {
     const c = ref.current;
-    const p = sim.pose();
+    const p = simulation.getFrame().pose;
     const prev = last.current;
     last.current = { x: p.x, y: p.y };
     if (!c || !prev || view.name !== "chase") return;
@@ -407,12 +405,12 @@ function CameraRig({ sim, track, view }: { sim: PlaygroundSim; track: Track; vie
 }
 
 export function WorldScene({
-  sim,
+  simulation,
   track,
   view,
   colors,
 }: {
-  sim: PlaygroundSim;
+  simulation: SimulationClient;
   track: Track;
   view: { name: CameraView; nonce: number };
   colors: SceneColors;
@@ -445,9 +443,9 @@ export function WorldScene({
         <Lightformer intensity={1.2} position={[-6, 2, 4]} rotation-y={Math.PI / 2} scale={[8, 3, 1]} color="#e6f3ff" />
         <Lightformer intensity={0.8} position={[6, 3, 4]} rotation-y={-Math.PI / 2} scale={[8, 3, 1]} />
       </Environment>
-      <TrackMeshes sim={sim} track={track} colors={colors} />
-      <Robot sim={sim} colors={colors} />
-      <CameraRig sim={sim} track={track} view={view} />
+      <TrackMeshes simulation={simulation} track={track} colors={colors} />
+      <Robot simulation={simulation} colors={colors} />
+      <CameraRig simulation={simulation} track={track} view={view} />
     </Canvas>
   );
 }

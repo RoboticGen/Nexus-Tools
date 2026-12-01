@@ -1,14 +1,11 @@
-// The playground's brain, outside React: owns the world, race, student program and motors.
-// The 3D view calls advance() every frame; React reads a snapshot refreshed ~10x a second.
-
 import { hitByTrain } from "./crossing";
-import { LINE_SITES, MujocoWorld, SENSOR_RANGE, type Pose, type SensorDir, type Sensors } from "./mujoco-world";
+import { LINE_SITES, MujocoWorld, PHYSICS_TIMESTEP, SENSOR_RANGE, type Pose, type SensorDir, type Sensors } from "./mujoco-world";
 import { Race } from "./race";
 
 import type { Track } from "./track";
 
 export type Mode = "program" | "manual";
-export type EngineState = "loading" | "ready" | "error";
+export type EngineState = "idle" | "loading" | "ready" | "error";
 export interface Notice {
   tone: "info" | "success" | "error";
   message: string;
@@ -46,6 +43,7 @@ export interface Snapshot {
 
 // The robot's brain runs every 8 physics steps (16 ms), whatever the display's refresh rate.
 const CONTROL_EVERY = 8;
+export const CONTROL_INTERVAL_MS = CONTROL_EVERY * PHYSICS_TIMESTEP * 1000;
 const MAX_FRAME_DT = 0.05;
 const SNAPSHOT_MS = 100;
 const COUNTDOWN = ["3", "2", "1", "GO!"];
@@ -122,6 +120,7 @@ export class PlaygroundSim {
     try {
       await world.init();
     } catch (err) {
+      world.dispose();
       console.error("MuJoCo failed to load:", err);
       if (token === this.worldToken) {
         this.engine = "error";
@@ -142,6 +141,12 @@ export class PlaygroundSim {
   pose(): Pose {
     const s = this.track.start;
     return this.world?.getPose() ?? { x: s.x, y: s.y, theta: s.heading, speed: 0, omega: 0 };
+  }
+
+  restoreWorld(state: Float64Array, boomLifts: number[]) {
+    if (!this.world) return;
+    this.world.restoreState(state, boomLifts);
+    this.refreshSensors(this.world);
   }
 
   resetCar() {
@@ -225,8 +230,7 @@ export class PlaygroundSim {
   }
 
   private controlTick(world: MujocoWorld) {
-    this.sensors = world.getSensors();
-    this.lineSensors = world.getLineSensors();
+    this.refreshSensors(world);
     if (this.mode === "manual") {
       let s = 0;
       let t = 0;
@@ -247,6 +251,11 @@ export class PlaygroundSim {
       this.motorR = 0;
     }
     world.setMotors(this.motorL, this.motorR);
+  }
+
+  private refreshSensors(world: MujocoWorld) {
+    this.sensors = world.getSensors();
+    this.lineSensors = world.getLineSensors();
   }
 
   // Simulated seconds since the car was last reset; the crossing's booms and train run on it.
