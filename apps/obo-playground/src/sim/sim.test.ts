@@ -98,6 +98,22 @@ describe("race", () => {
   });
 });
 
+describe("manual mode", () => {
+  it("keeps driving and timing after a reset or a new track", async () => {
+    const sim = await simOn(trackFromPreset("oval"));
+    sim.setMode("manual");
+    sim.keys = new Set(["ArrowUp"]);
+    for (let i = 0; i < 30; i++) sim.advance(1 / 60);
+    sim.resetCar();
+    expect(sim.mode).toBe("manual");
+    expect(sim.race.started).toBe(true);
+    for (let i = 0; i < 30; i++) sim.advance(1 / 60);
+    expect(sim.pose().speed).toBeGreaterThan(0.05);
+    await sim.setTrack(trackFromPreset("maze"));
+    expect(sim.race.started).toBe(true);
+  });
+});
+
 describe("physics", () => {
   // Readings are measured from each HC-SR04's face to the wall's near side (walls are 2 cm thick).
   it("reads each wall on its own side", async () => {

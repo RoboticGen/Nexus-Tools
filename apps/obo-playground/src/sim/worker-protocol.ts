@@ -1,5 +1,5 @@
 import type { Pose, Sensors } from "./mujoco-world";
-import type { Notice, Snapshot } from "./playground-sim";
+import type { Mode, Notice, Snapshot } from "./playground-sim";
 import type { Track } from "./track";
 
 export interface SimulationFrame {
@@ -8,7 +8,6 @@ export interface SimulationFrame {
   wheelAngles: [number, number];
   worldTime: number;
   boomLifts: number[];
-  physicsState: Float64Array | null;
 }
 
 export interface CoverageFrame {
@@ -16,18 +15,22 @@ export interface CoverageFrame {
   cleaned: Uint8Array;
 }
 
-export type SimulationActivity =
-  | { mode: "program"; language: "blocks" | "python"; code: string }
-  | { mode: "manual"; resume: SimulationFrame };
-
+// One worker lives for the whole page. `id` numbers each track so the page can drop the replies
+// that were already on their way when the track changed.
 export type SimulationCommand =
-  | { type: "start"; track: Track; best: number | null; activity: SimulationActivity }
+  | { type: "track"; id: number; track: Track }
+  | { type: "mode"; mode: Mode }
+  | { type: "run"; language: "blocks" | "python"; code: string }
+  | { type: "stop" }
+  | { type: "reset" }
   | { type: "keys"; keys: string[] };
 
 export type SimulationEvent =
-  | { type: "status"; snapshot: Snapshot }
-  | { type: "frame"; frame: SimulationFrame }
-  | { type: "coverage"; coverage: CoverageFrame }
+  | { type: "status"; trackId: number; snapshot: Snapshot }
+  // `time`: simulated milliseconds when the frame was taken. The page draws on this clock, not on
+  // when messages happen to arrive.
+  | { type: "frame"; trackId: number; time: number; frame: SimulationFrame }
+  | { type: "coverage"; trackId: number; coverage: CoverageFrame }
   | { type: "notice"; notice: Notice }
   | { type: "output"; text: string }
-  | { type: "finished"; snapshot: Snapshot };
+  | { type: "crashed" };

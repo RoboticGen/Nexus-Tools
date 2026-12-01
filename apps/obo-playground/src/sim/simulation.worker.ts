@@ -1,117 +1,171 @@
-import { CONTROL_INTERVAL_MS, PlaygroundSim } from "./playground-sim";
-import { pythonProgram } from "./python-program";
+// The whole simulation (MuJoCo, the race and the student's program) runs here, off the main thread.
+// One worker serves the page for its lifetime, so MuJoCo and Skulpt load once, not on every Run.
 
+import { CONTROL_INTERVAL_MS, PlaygroundSim } from "./playground-sim";
+import { pythonProgram, type Skulpt } from "./python-program";
+
+import type { Race } from "./race";
+import type { Track } from "./track";
 import type { SimulationCommand, SimulationEvent } from "./worker-protocol";
 
 const scope = globalThis as unknown as Pick<Worker, "onmessage" | "postMessage">;
 const send = (event: SimulationEvent) => scope.postMessage(event);
-let started = false;
-let keys: string[] = [];
-let simulation: PlaygroundSim | null = null;
 
-async function start({ track, best, activity }: Extract<SimulationCommand, { type: "start" }>) {
-  const sim = new PlaygroundSim(track, (notice) => send({ type: "notice", notice }));
-  simulation = sim;
-  await sim.setTrack(track);
-  const world = sim.world;
-  if (!world) {
-    sim.race.best = best;
-    sim.stop();
-    send({ type: "finished", snapshot: sim.getSnapshot() });
-    sim.dispose();
-    return;
-  }
+let sim: PlaygroundSim | null = null;
+let trackId = 0;
+let trackLoad: Promise<void> = Promise.resolve();
+let runToken = 0; // bumped by every command that cancels a run still waiting to start
+let starting = false; // a Run is waiting for MuJoCo or Skulpt: keep showing Stop meanwhile
+let output = "";
+let skulpt: Promise<Skulpt> | null = null;
+let publishedCoverage: { race: Race; version: number } | null = null;
+let crashed = false;
 
-  sim.race.best = best;
-  let output = "";
-  if (activity.mode === "manual") {
-    const { physicsState, boomLifts } = activity.resume;
-    if (physicsState) sim.restoreWorld(physicsState, boomLifts);
-    sim.setMode("manual");
-    sim.keys = new Set(keys);
-  } else if (activity.language === "python") {
-    try {
-      const { default: runtime } = await import("skulpt");
-      sim.run(() => pythonProgram(runtime, activity.code, (text) => { output += text; }, () => sim.stop()));
-    } catch (error) {
-      console.error("Skulpt failed to load:", error);
-      send({ type: "notice", notice: { tone: "error", message: "Python couldn't load. Try running it again." } });
-    }
-  } else {
-    sim.run(activity.code);
-  }
-
-  let publishedCoverage = -1;
-  const publishFrame = () => {
-    if (output) {
-      send({ type: "output", text: output });
-      output = "";
-    }
-    send({
-      type: "frame",
-      frame: {
-        pose: sim.pose(),
-        sensors: sim.sensors,
-        wheelAngles: world.getWheelAngles(),
-        worldTime: world.time,
-        boomLifts: world.lifts,
-        physicsState: world.captureState(),
-      },
-    });
-    const coverage = sim.race.coverage;
-    if (coverage && coverage.version !== publishedCoverage) {
-      publishedCoverage = coverage.version;
-      send({ type: "coverage", coverage: { version: coverage.version, cleaned: coverage.cleaned } });
-    }
-  };
-
-  let lastTime = performance.now();
-  const status = () => send({ type: "status", snapshot: sim.getSnapshot() });
-  const unsubscribe = sim.subscribe(status);
-
-  function finish() {
-    unsubscribe();
-    sim.stop();
-    publishFrame();
-    send({ type: "finished", snapshot: sim.getSnapshot() });
-    sim.dispose();
-  }
-
-  if (activity.mode === "program" && !sim.running) {
-    finish();
-    return;
-  }
-
-  status();
-  publishFrame();
-  const timer = setInterval(() => {
-    const now = performance.now();
-    const worldTime = world.time;
-    sim.advance((now - lastTime) / 1000);
-    lastTime = now;
-    if (activity.mode === "manual" && world.time < worldTime) sim.setMode("manual");
-    const finished = activity.mode === "manual" ? sim.race.finished : !sim.running;
-    if (finished) {
-      clearInterval(timer);
-      finish();
-    } else {
-      publishFrame();
-    }
-  }, CONTROL_INTERVAL_MS);
+function crash(error: unknown) {
+  if (crashed) return;
+  crashed = true;
+  console.error("Simulation failed:", error);
+  send({ type: "crashed" });
 }
 
+function loadSkulpt(): Promise<Skulpt> {
+  skulpt ??= import("skulpt").then(
+    (m) => m.default,
+    (error: unknown) => {
+      skulpt = null; // a failed download may work next time
+      throw error;
+    },
+  );
+  return skulpt;
+}
+
+function status(current: PlaygroundSim) {
+  const snapshot = current.getSnapshot();
+  send({ type: "status", trackId, snapshot: starting ? { ...snapshot, running: true } : snapshot });
+}
+
+// Every command that changes what the car is doing cancels a Run still waiting to start.
+function cancelPendingRun() {
+  runToken++;
+  starting = false;
+}
+
+function setTrack(id: number, track: Track) {
+  trackId = id;
+  cancelPendingRun();
+  if (!sim) {
+    const created = new PlaygroundSim(track, (notice) => send({ type: "notice", notice }));
+    created.subscribe(() => status(created));
+    sim = created;
+  }
+  trackLoad = sim.setTrack(track).catch(crash);
+}
+
+async function run(language: "blocks" | "python", code: string) {
+  cancelPendingRun();
+  const token = runToken;
+  starting = true;
+  try {
+    await startRun(language, code, token);
+  } finally {
+    if (token === runToken) {
+      starting = false;
+      if (sim) status(sim);
+    }
+  }
+}
+
+async function startRun(language: "blocks" | "python", code: string, token: number) {
+  await trackLoad; // a Run pressed while MuJoCo loads starts once it's ready
+  if (token !== runToken || !sim) return;
+  output = "";
+  if (language === "blocks") {
+    sim.run(code);
+    return;
+  }
+  let runtime: Skulpt;
+  try {
+    runtime = await loadSkulpt();
+  } catch (error) {
+    console.error("Skulpt failed to load:", error);
+    send({ type: "notice", notice: { tone: "error", message: "Python couldn't load. Try running it again." } });
+    return;
+  }
+  if (token !== runToken || !sim) return;
+  const current = sim;
+  current.run(() => pythonProgram(runtime, code, (text) => { output += text; }, () => current.stop()));
+}
+
+function publish(current: PlaygroundSim) {
+  if (output) {
+    send({ type: "output", text: output });
+    output = "";
+  }
+  const world = current.world;
+  if (!world) return;
+  send({
+    type: "frame",
+    trackId,
+    time: current.simTime,
+    frame: {
+      pose: current.pose(),
+      sensors: current.sensors,
+      wheelAngles: world.getWheelAngles(),
+      worldTime: world.time,
+      boomLifts: world.lifts,
+    },
+  });
+  const { race } = current;
+  const coverage = race.coverage;
+  if (coverage && (publishedCoverage?.race !== race || publishedCoverage.version !== coverage.version)) {
+    publishedCoverage = { race, version: coverage.version };
+    send({ type: "coverage", trackId, coverage: { version: coverage.version, cleaned: coverage.cleaned } });
+  }
+}
+
+let lastTime = performance.now();
+setInterval(() => {
+  const now = performance.now();
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+  if (!sim || crashed) return;
+  try {
+    sim.advance(dt);
+    publish(sim);
+  } catch (error) {
+    crash(error);
+  }
+}, CONTROL_INTERVAL_MS);
+
 scope.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
-  if (data.type === "keys") {
-    keys = data.keys;
-    if (simulation) simulation.keys = new Set(keys);
-  } else if (!started) {
-    started = true;
-    void start(data).catch((error: unknown) => {
-      if (!simulation) throw error;
-      console.error("Simulation failed:", error);
-      const snapshot = { ...simulation.getSnapshot(), engine: "error" as const, running: false, countdown: null };
-      simulation.dispose();
-      send({ type: "finished", snapshot });
-    });
+  if (crashed) return;
+  try {
+    if (data.type === "track") {
+      setTrack(data.id, data.track);
+      return;
+    }
+    if (!sim) return; // the page always sends the track first
+    switch (data.type) {
+      case "keys":
+        sim.keys = new Set(data.keys);
+        break;
+      case "mode":
+        cancelPendingRun();
+        sim.setMode(data.mode);
+        break;
+      case "run":
+        void run(data.language, data.code).catch(crash);
+        break;
+      case "stop":
+        cancelPendingRun();
+        sim.stop();
+        break;
+      case "reset":
+        cancelPendingRun();
+        sim.resetCar();
+        break;
+    }
+  } catch (error) {
+    crash(error);
   }
 };

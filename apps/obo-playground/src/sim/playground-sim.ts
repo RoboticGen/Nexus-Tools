@@ -143,17 +143,13 @@ export class PlaygroundSim {
     return this.world?.getPose() ?? { x: s.x, y: s.y, theta: s.heading, speed: 0, omega: 0 };
   }
 
-  restoreWorld(state: Float64Array, boomLifts: number[]) {
-    if (!this.world) return;
-    this.world.restoreState(state, boomLifts);
-    this.refreshSensors(this.world);
-  }
-
   resetCar() {
     this.world?.reset();
     this.race.reset();
     this.program = null;
     this.stop();
+    // Driving by hand keeps going after a reset, a new track or a train: restart the untimed race.
+    if (this.mode === "manual") this.setMode("manual");
   }
 
   // Block code, or a per-tick program built elsewhere (the Python runner).

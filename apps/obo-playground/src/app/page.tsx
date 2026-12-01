@@ -10,7 +10,7 @@ import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
 import { Code, Puzzle } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { PYTHON_EXAMPLE } from "@/blocks/examples";
@@ -67,7 +67,6 @@ export default function Home() {
   const [view, setView] = useState<{ name: CameraView; nonce: number }>({ name: "chase", nonce: 0 });
   const getCodeRef = useRef<(() => string) | null>(null);
   const loadBlocksRef = useRef<((xml: string) => void) | null>(null);
-  const snap = useSyncExternalStore(simulation.subscribe, simulation.getSnapshot, simulation.getSnapshot);
   const [editor, setEditor] = useState<"blocks" | "python">("blocks");
   const [ranProgram, setRanProgram] = useState(editor); // the program started last, whichever tab is open now
   const [pyCode, setPyCode] = useState(loadPython);
@@ -84,6 +83,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    simulation.connect();
     window.__oboPlayground = simulation;
     return () => {
       simulation.dispose();
@@ -244,19 +244,19 @@ export default function Home() {
       <WorkspaceColumn grow={4}>
         <WorldPanel
           simulation={simulation}
-          snap={snap}
           track={track}
           trackKey={trackKey}
           view={view}
           colors={colors}
           onRun={onRun}
-          program={(snap?.running ? ranProgram : editor) === "python" ? "Python" : "blocks"}
+          editor={editor}
+          ranProgram={ranProgram}
           onTrackChange={(key) => applyTrack(trackFromPreset(key), key)}
           onViewChange={(name) => setView((v) => ({ name, nonce: v.nonce + 1 }))}
         />
       </WorkspaceColumn>
       <WorkspaceColumn grow={2} collapsible collapsedSize={0}>
-        <Dashboard snap={snap} track={track} colors={colors} onApplyTrack={(t) => {
+        <Dashboard simulation={simulation} track={track} colors={colors} onApplyTrack={(t) => {
           applyTrack(t, "custom");
           toast.success("Track updated!");
         }} />

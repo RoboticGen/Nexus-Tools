@@ -11,9 +11,10 @@ import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolb
 import { Car, Grid3x3, Joystick, Map as MapIcon, Play, Puzzle, RotateCcw, Square } from "lucide-react";
 
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
+import { useSimulationSnapshot } from "@/sim/use-simulation";
 import { TRACK_PRESETS, type Track } from "@/sim/track";
 
-import type { Mode, Snapshot } from "@/sim/playground-sim";
+import type { Mode } from "@/sim/playground-sim";
 import type { SimulationClient } from "@/sim/simulation-client";
 
 const VIEWS = [
@@ -30,27 +31,29 @@ const ENGINE_BADGE = {
 
 export function WorldPanel({
   simulation,
-  snap,
   track,
   trackKey,
   view,
   colors,
   onRun,
-  program,
+  editor,
+  ranProgram,
   onTrackChange,
   onViewChange,
 }: {
   simulation: SimulationClient;
-  snap: Snapshot;
   track: Track;
   trackKey: string;
   view: { name: CameraView; nonce: number };
   colors: SceneColors;
   onRun: () => void;
-  program: string;
+  editor: "blocks" | "python"; // the open editor
+  ranProgram: "blocks" | "python"; // the program started last
   onTrackChange: (key: string) => void;
   onViewChange: (name: CameraView) => void;
 }) {
+  const snap = useSimulationSnapshot(simulation);
+  const program = (snap.running ? ranProgram : editor) === "python" ? "Python" : "blocks";
   const engine = snap.engine;
   const badge = ENGINE_BADGE[engine];
   return (
@@ -83,8 +86,8 @@ export function WorldPanel({
           </Select>
           <ToolbarSeparator />
           <Button size="sm" onClick={onRun}>
-            {snap?.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
-            {snap?.running ? "Stop" : "Run"} {program}
+            {snap.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
+            {snap.running ? "Stop" : "Run"} {program}
           </Button>
           <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" onClick={() => simulation.resetCar()}>
             <RotateCcw aria-hidden="true" />
@@ -94,7 +97,7 @@ export function WorldPanel({
             type="single"
             variant="outline"
             size="sm"
-            value={snap?.mode ?? "program"}
+            value={snap.mode}
             onValueChange={(v) => v && simulation.setMode(v as Mode)}
             aria-label="Driving mode"
           >
@@ -115,17 +118,17 @@ export function WorldPanel({
 
         <div className="pointer-events-none absolute top-2 right-12 left-2 flex flex-wrap gap-1.5">
           <Badge variant="secondary">
-            {snap?.clean
+            {snap.clean
               ? `Cleaned ${Math.floor(snap.clean.fraction * 100)}% · goal ${Math.round(snap.clean.target * 100)}%`
-              : snap?.isMaze
+              : snap.isMaze
                 ? snap.finished ? "Goal reached" : "Find the goal"
-                : `Lap ${snap?.lap ?? 0}/${snap?.totalLaps ?? 3}`}
+                : `Lap ${snap.lap}/${snap.totalLaps}`}
           </Badge>
           <Badge variant="secondary" className="font-mono tabular-nums">
-            {(snap?.elapsed ?? 0).toFixed(2)}s{snap?.clean && ` / ${snap.clean.seconds}s`}
+            {snap.elapsed.toFixed(2)}s{snap.clean && ` / ${snap.clean.seconds}s`}
           </Badge>
-          <Badge variant="secondary" className="font-mono tabular-nums">Best {snap?.best ? `${snap.best.toFixed(2)}s` : "-"}</Badge>
-          <Badge variant="secondary" className="font-mono tabular-nums">{Math.round((snap?.speed ?? 0) * 100)} cm/s</Badge>
+          <Badge variant="secondary" className="font-mono tabular-nums">Best {snap.best ? `${snap.best.toFixed(2)}s` : "-"}</Badge>
+          <Badge variant="secondary" className="font-mono tabular-nums">{Math.round(snap.speed * 100)} cm/s</Badge>
         </div>
         {/* Inside the scene, as OBO Lab does. Clicking the active view again reframes it. */}
         <div
@@ -150,13 +153,13 @@ export function WorldPanel({
             );
           })}
         </div>
-        {snap?.mode === "manual" && (
+        {snap.mode === "manual" && (
           <p className="bg-card/80 text-muted-foreground pointer-events-none absolute bottom-2 left-2 rounded-md px-2 py-1 text-xs">
             Manual: drive with the arrow keys
           </p>
         )}
 
-        {snap?.countdown && (
+        {snap.countdown && (
           <div
             aria-live="assertive"
             className="text-foreground pointer-events-none absolute inset-0 flex items-center justify-center text-7xl font-bold drop-shadow"

@@ -2,7 +2,7 @@
 
 import { CameraControls, Environment, Lightformer } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
 import { BOOM, boomLift, booms, railHalfLength, TRAIN_LENGTH, trainSpan, type Crossing } from "@/sim/crossing";
@@ -404,7 +404,8 @@ function CameraRig({ simulation, track, view }: { simulation: SimulationClient; 
   );
 }
 
-export function WorldScene({
+// Memoised: the panel around it re-renders with every status update, and the scene needs none of them.
+export const WorldScene = memo(function WorldScene({
   simulation,
   track,
   view,
@@ -448,4 +449,4 @@ export function WorldScene({
       <CameraRig simulation={simulation} track={track} view={view} />
     </Canvas>
   );
-}
+});

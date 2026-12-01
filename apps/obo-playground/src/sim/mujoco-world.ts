@@ -5,7 +5,7 @@ import { BOOM, betweenBooms, booms, heldLift } from "./crossing";
 import { loadMujoco } from "./load-mujoco";
 import { onTape, type Track } from "./track";
 
-import type { DoubleBuffer, MainModule, MjData, MjModel } from "@mujoco/mujoco";
+import type { MainModule, MjData, MjModel } from "@mujoco/mujoco";
 
 type Vec3 = readonly [number, number, number];
 
@@ -137,7 +137,6 @@ export class MujocoWorld {
   private mj: MainModule | null = null;
   private model: MjModel | null = null;
   private data: MjData | null = null;
-  private stateBuffer: DoubleBuffer | null = null;
   private motorL = 0;
   private motorR = 0;
   private wheelQpos: [number, number] = [0, 0];
@@ -240,24 +239,6 @@ export class MujocoWorld {
     return { front: read(0), left: read(1), right: read(2) };
   }
 
-  captureState(): Float64Array | null {
-    const { mj, model, data } = this;
-    if (!mj || !model || !data) return null;
-    const state = mj.mjtState.mjSTATE_INTEGRATION.value;
-    this.stateBuffer ??= new mj.DoubleBuffer(mj.mj_stateSize(model, state));
-    mj.mj_getState(model, data, this.stateBuffer, state);
-    return (this.stateBuffer.GetView() as Float64Array).slice();
-  }
-
-  restoreState(values: Float64Array, boomLifts: number[]) {
-    const { mj, model, data } = this;
-    if (!mj || !model || !data) return;
-    mj.mj_setState(model, data, Array.from(values), mj.mjtState.mjSTATE_INTEGRATION.value);
-    this.lifts = boomLifts;
-    mj.mj_forward(model, data);
-    this.readPose();
-  }
-
   // MuJoCo can't see floor colour, so each IR sensor reads 1 when its floor point (pitch and roll
   // ignored) lies on the tape.
   getLineSensors(): number[] {
@@ -268,10 +249,8 @@ export class MujocoWorld {
   }
 
   dispose() {
-    this.stateBuffer?.delete();
     this.data?.delete();
     this.model?.delete();
-    this.stateBuffer = null;
     this.data = null;
     this.model = null;
     this.ready = false;
