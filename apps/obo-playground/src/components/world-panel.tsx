@@ -12,8 +12,10 @@ import { Car, Grid3x3, Joystick, Map as MapIcon, Play, Puzzle, RotateCcw, Square
 
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
 import { TRACK_PRESETS, type Track } from "@/sim/track";
+import { useSimulationSnapshot } from "@/sim/use-simulation";
 
-import type { Mode, PlaygroundSim, Snapshot } from "@/sim/playground-sim";
+import type { Mode } from "@/sim/playground-sim";
+import type { SimulationClient } from "@/sim/simulation-client";
 
 const VIEWS = [
   { name: "chase", label: "Chase view: follow the car (1)", icon: Car },
@@ -21,35 +23,38 @@ const VIEWS = [
 ] as const;
 
 const ENGINE_BADGE = {
+  idle: { tone: "neutral", label: "Simulation idle" },
   loading: { tone: "info", label: "Loading physics" },
   ready: { tone: "success", label: "MuJoCo ready" },
   error: { tone: "danger", label: "Physics failed" },
 } as const;
 
 export function WorldPanel({
-  sim,
-  snap,
+  simulation,
   track,
   trackKey,
   view,
   colors,
   onRun,
-  program,
+  editor,
+  ranProgram,
   onTrackChange,
   onViewChange,
 }: {
-  sim: PlaygroundSim | null;
-  snap: Snapshot | null;
+  simulation: SimulationClient;
   track: Track;
   trackKey: string;
   view: { name: CameraView; nonce: number };
   colors: SceneColors;
   onRun: () => void;
-  program: string;
+  editor: "blocks" | "python"; // the open editor
+  ranProgram: "blocks" | "python"; // the program started last
   onTrackChange: (key: string) => void;
   onViewChange: (name: CameraView) => void;
 }) {
-  const engine = snap?.engine ?? "loading";
+  const snap = useSimulationSnapshot(simulation);
+  const program = (snap.running ? ranProgram : editor) === "python" ? "Python" : "blocks";
+  const engine = snap.engine;
   const badge = ENGINE_BADGE[engine];
   return (
     <Panel
@@ -80,11 +85,11 @@ export function WorldPanel({
             </SelectContent>
           </Select>
           <ToolbarSeparator />
-          <Button size="sm" onClick={onRun} disabled={engine !== "ready"}>
-            {snap?.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
-            {snap?.running ? "Stop" : "Run"} {program}
+          <Button size="sm" onClick={onRun}>
+            {snap.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
+            {snap.running ? "Stop" : "Run"} {program}
           </Button>
-          <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" onClick={() => sim?.resetCar()}>
+          <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" onClick={() => simulation.resetCar()}>
             <RotateCcw aria-hidden="true" />
           </Button>
           <ToolbarSeparator />
@@ -92,8 +97,8 @@ export function WorldPanel({
             type="single"
             variant="outline"
             size="sm"
-            value={snap?.mode ?? "program"}
-            onValueChange={(v) => v && sim?.setMode(v as Mode)}
+            value={snap.mode}
+            onValueChange={(v) => v && simulation.setMode(v as Mode)}
             aria-label="Driving mode"
           >
             <ToggleGroupItem value="program" title="Drive with your blocks">
@@ -109,21 +114,21 @@ export function WorldPanel({
       }
     >
       <div className="relative h-full min-h-0">
-        {sim && <WorldScene sim={sim} track={track} view={view} colors={colors} />}
+        <WorldScene simulation={simulation} track={track} view={view} colors={colors} />
 
         <div className="pointer-events-none absolute top-2 right-12 left-2 flex flex-wrap gap-1.5">
           <Badge variant="secondary">
-            {snap?.clean
+            {snap.clean
               ? `Cleaned ${Math.floor(snap.clean.fraction * 100)}% · goal ${Math.round(snap.clean.target * 100)}%`
-              : snap?.isMaze
+              : snap.isMaze
                 ? snap.finished ? "Goal reached" : "Find the goal"
-                : `Lap ${snap?.lap ?? 0}/${snap?.totalLaps ?? 3}`}
+                : `Lap ${snap.lap}/${snap.totalLaps}`}
           </Badge>
           <Badge variant="secondary" className="font-mono tabular-nums">
-            {(snap?.elapsed ?? 0).toFixed(2)}s{snap?.clean && ` / ${snap.clean.seconds}s`}
+            {snap.elapsed.toFixed(2)}s{snap.clean && ` / ${snap.clean.seconds}s`}
           </Badge>
-          <Badge variant="secondary" className="font-mono tabular-nums">Best {snap?.best ? `${snap.best.toFixed(2)}s` : "-"}</Badge>
-          <Badge variant="secondary" className="font-mono tabular-nums">{Math.round((snap?.speed ?? 0) * 100)} cm/s</Badge>
+          <Badge variant="secondary" className="font-mono tabular-nums">Best {snap.best ? `${snap.best.toFixed(2)}s` : "-"}</Badge>
+          <Badge variant="secondary" className="font-mono tabular-nums">{Math.round(snap.speed * 100)} cm/s</Badge>
         </div>
         {/* Inside the scene, as OBO Lab does. Clicking the active view again reframes it. */}
         <div
@@ -148,13 +153,13 @@ export function WorldPanel({
             );
           })}
         </div>
-        {snap?.mode === "manual" && (
+        {snap.mode === "manual" && (
           <p className="bg-card/80 text-muted-foreground pointer-events-none absolute bottom-2 left-2 rounded-md px-2 py-1 text-xs">
             Manual: drive with the arrow keys
           </p>
         )}
 
-        {snap?.countdown && (
+        {snap.countdown && (
           <div
             aria-live="assertive"
             className="text-foreground pointer-events-none absolute inset-0 flex items-center justify-center text-7xl font-bold drop-shadow"
@@ -172,7 +177,7 @@ export function WorldPanel({
           <div className="absolute inset-0 flex items-center justify-center p-6">
             <Alert tone="danger" className="max-w-md">
               <AlertTitle>Could not load the physics engine</AlertTitle>
-              <AlertDescription>Reload the page to try again.</AlertDescription>
+              <AlertDescription>Try running the program again or reset the robot.</AlertDescription>
             </Alert>
           </div>
         )}

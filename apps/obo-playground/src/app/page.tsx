@@ -8,10 +8,9 @@ import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/compone
 import { WorkspaceColumn, WorkspaceLayout } from "@nexus-tools/design-system/components/ui/workspace-layout";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
-import { getSkulpt, loadSkulptLibrary } from "@nexus-tools/skulpt-executor";
 import { Code, Puzzle } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { PYTHON_EXAMPLE } from "@/blocks/examples";
@@ -19,8 +18,7 @@ import { Dashboard } from "@/components/dashboard";
 import { ExamplesMenu, type Example } from "@/components/examples-menu";
 import { WorldPanel } from "@/components/world-panel";
 import { SCENE_COLORS, type CameraView } from "@/scene/world-scene";
-import { PlaygroundSim } from "@/sim/playground-sim";
-import { pythonProgram } from "@/sim/python-program";
+import { SimulationClient } from "@/sim/simulation-client";
 import { TRACK_PRESETS, trackFromPreset, type Track } from "@/sim/track";
 
 const BlocksEditor = dynamic(() => import("@/components/blocks-editor").then((m) => m.BlocksEditor), {
@@ -30,7 +28,7 @@ const BlocksEditor = dynamic(() => import("@/components/blocks-editor").then((m)
 
 declare global {
   interface Window {
-    __oboPlayground?: PlaygroundSim;
+    __oboPlayground?: SimulationClient;
   }
 }
 
@@ -56,21 +54,24 @@ const isTyping = (target: EventTarget | null) =>
 export default function Home() {
   const { resolvedTheme } = useTheme();
   const colors = SCENE_COLORS[resolvedTheme];
-  const [sim] = useState(
-    () => new PlaygroundSim(trackFromPreset("oval"), ({ tone, message }) => toast[tone](message)),
+  const [pyOutput, setPyOutput] = useState("");
+  const [simulation] = useState(
+    () => new SimulationClient(
+      trackFromPreset("oval"),
+      ({ tone, message }) => toast[tone](message),
+      (text) => setPyOutput((output) => output + text),
+    ),
   );
-  const [track, setTrack] = useState<Track>(sim.track);
+  const [track, setTrack] = useState<Track>(simulation.track);
   const [trackKey, setTrackKey] = useState("oval");
   const [view, setView] = useState<{ name: CameraView; nonce: number }>({ name: "chase", nonce: 0 });
   const getCodeRef = useRef<(() => string) | null>(null);
   const loadBlocksRef = useRef<((xml: string) => void) | null>(null);
-  const snap = useSyncExternalStore(sim.subscribe, sim.getSnapshot, sim.getSnapshot);
   const [editor, setEditor] = useState<"blocks" | "python">("blocks");
   const [ranProgram, setRanProgram] = useState(editor); // the program started last, whichever tab is open now
   const [pyCode, setPyCode] = useState(loadPython);
   const [pyKey, setPyKey] = useState(0); // bumped to reload the editor with an example
   const [confirmClear, setConfirmClear] = useState(false);
-  const [pyOutput, setPyOutput] = useState("");
 
   const onPyChange = useCallback((code: string) => {
     setPyCode(code);
@@ -81,25 +82,32 @@ export default function Home() {
     }
   }, []);
 
-  // The wasm engine loads on the client only; dispose() lets a remount build a fresh world.
   useEffect(() => {
-    void sim.setTrack(sim.track);
-    window.__oboPlayground = sim; // for debugging and advanced lessons
-    return () => sim.dispose();
-  }, [sim]);
+    simulation.connect();
+    window.__oboPlayground = simulation;
+    return () => {
+      simulation.dispose();
+      if (window.__oboPlayground === simulation) delete window.__oboPlayground;
+    };
+  }, [simulation]);
+
+  // Python takes a few seconds to load the first time: start as soon as the Python tab is open.
+  useEffect(() => {
+    if (editor === "python") simulation.preloadPython();
+  }, [editor, simulation]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
       if (e.key.startsWith("Arrow")) {
-        sim.keys.add(e.key);
-        if (sim.mode === "manual") e.preventDefault();
+        simulation.setKey(e.key, true);
+        if (simulation.getSnapshot().mode === "manual") e.preventDefault();
       } else if (e.key === "1" || e.key === "2") {
         setView((v) => ({ name: e.key === "1" ? "chase" : "top", nonce: v.nonce + 1 }));
       }
     };
-    const up = (e: KeyboardEvent) => sim.keys.delete(e.key);
-    const blur = () => sim.keys.clear();
+    const up = (e: KeyboardEvent) => simulation.setKey(e.key, false);
+    const blur = () => simulation.clearKeys();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
@@ -108,42 +116,33 @@ export default function Home() {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, [sim]);
+  }, [simulation]);
 
   const applyTrack = useCallback(
     (next: Track, key: string) => {
       setTrack(next);
       setTrackKey(key);
-      void sim.setTrack(next);
+      simulation.setTrack(next);
     },
-    [sim],
+    [simulation],
   );
 
-  const runPython = useCallback(async () => {
-    if (!pyCode.trim()) {
-      toast.info("Write some code first!");
-      return;
-    }
-    try {
-      await loadSkulptLibrary();
-    } catch {
-      toast.error("Python couldn't load. Check your connection and try again.");
-      return;
-    }
-    setPyOutput("");
-    sim.run(() => pythonProgram(getSkulpt(), pyCode, (text) => setPyOutput((out) => out + text)));
-  }, [sim, pyCode]);
-
   const onRun = useCallback(() => {
-    if (sim.mode !== "program") {
+    const { mode, running } = simulation.getSnapshot();
+    if (mode !== "program") {
       toast.info(`Switch to Program mode to run your ${editor === "python" ? "code" : "blocks"}.`);
       return;
     }
-    if (sim.running) return sim.stop();
-    setRanProgram(editor);
-    if (editor === "python") void runPython();
-    else sim.run(getCodeRef.current?.() ?? "");
-  }, [sim, editor, runPython]);
+    if (running) return simulation.stop();
+    try {
+      const code = editor === "python" ? pyCode : getCodeRef.current?.() ?? "";
+      setRanProgram(editor);
+      if (editor === "python" && code.trim()) setPyOutput("");
+      simulation.run(editor, code);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't run that program.");
+    }
+  }, [simulation, editor, pyCode]);
 
   const onCopyPython = async () => {
     try {
@@ -249,20 +248,20 @@ export default function Home() {
       </WorkspaceColumn>
       <WorkspaceColumn grow={4}>
         <WorldPanel
-          sim={sim}
-          snap={snap}
+          simulation={simulation}
           track={track}
           trackKey={trackKey}
           view={view}
           colors={colors}
           onRun={onRun}
-          program={(snap?.running ? ranProgram : editor) === "python" ? "Python" : "blocks"}
+          editor={editor}
+          ranProgram={ranProgram}
           onTrackChange={(key) => applyTrack(trackFromPreset(key), key)}
           onViewChange={(name) => setView((v) => ({ name, nonce: v.nonce + 1 }))}
         />
       </WorkspaceColumn>
       <WorkspaceColumn grow={2} collapsible collapsedSize={0}>
-        <Dashboard snap={snap} track={track} colors={colors} onApplyTrack={(t) => {
+        <Dashboard simulation={simulation} track={track} colors={colors} onApplyTrack={(t) => {
           applyTrack(t, "custom");
           toast.success("Track updated!");
         }} />

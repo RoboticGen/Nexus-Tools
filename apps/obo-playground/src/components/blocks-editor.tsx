@@ -104,6 +104,9 @@ export function BlocksEditor({
         // Read off <html> so the first paint is already right; the effect above handles later toggles.
         theme: document.documentElement.classList.contains(DARK_CLASS) ? darkTheme : theme,
         renderer: "zelos",
+        // Served from public/media (copied from the blockly package): the page's cross-origin
+        // isolation headers (next.config.js) block Blockly's default, static.blockly.com.
+        media: "/media/",
         trashcan: true,
         grid: { spacing: 20, length: 1, colour: "#888", snap: false },
         zoom: { controls: true, wheel: true, pinch: true, startScale: window.innerWidth <= 768 ? 0.7 : 0.85, maxScale: 1.5, minScale: 0.5, scaleSpeed: 1.2 },

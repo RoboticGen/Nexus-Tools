@@ -19,13 +19,17 @@ export class PyodideLoader {
     this.options = options;
   }
 
-  /** Initialize the WebWorker @param workerUrl URL to the worker.js file */
-  public initializeWorker(workerUrl: string | URL): Worker {
+  /**
+   * Initialize the WebWorker
+   * @param workerUrl URL to the worker.js file, or a function that creates the worker: pass
+   * `() => new Worker(new URL("./my.worker.ts", import.meta.url))` for a worker the app's bundler builds.
+   */
+  public initializeWorker(workerUrl: string | URL | (() => Worker)): Worker {
     if (this.worker) {
       return this.worker;
     }
 
-    this.worker = new Worker(workerUrl);
+    this.worker = typeof workerUrl === "function" ? workerUrl() : new Worker(workerUrl);
 
     this.worker.onerror = (event: ErrorEvent) => {
       console.error("Worker error:", event.message);
@@ -59,6 +63,14 @@ export class PyodideLoader {
     this.worker.postMessage(message);
   }
 
+  /** Send any message, for a worker with its own protocol; `transfer` moves ports and buffers into it. */
+  public post(message: unknown, transfer: Transferable[] = []): void {
+    if (!this.worker) {
+      throw new Error('Worker not initialized');
+    }
+    this.worker.postMessage(message, transfer);
+  }
+
   /** Run Python code */
   public runCode(code: string): void {
     this.sendMessage({ command: 'run', code });
@@ -78,7 +90,7 @@ export class PyodideLoader {
   }
 
   /** Stop execution and restart worker */
-  public stopAndRestart(workerUrl: string | URL): void {
+  public stopAndRestart(workerUrl: string | URL | (() => Worker)): void {
     this.terminate();
     this.initializeWorker(workerUrl);
   }
