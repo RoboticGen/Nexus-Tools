@@ -11,8 +11,8 @@ import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolb
 import { Car, Grid3x3, Joystick, Map as MapIcon, Play, Puzzle, RotateCcw, Square } from "lucide-react";
 
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
-import { useSimulationSnapshot } from "@/sim/use-simulation";
 import { TRACK_PRESETS, type Track } from "@/sim/track";
+import { useSimulationSnapshot } from "@/sim/use-simulation";
 
 import type { Mode } from "@/sim/playground-sim";
 import type { SimulationClient } from "@/sim/simulation-client";
