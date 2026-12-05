@@ -91,6 +91,11 @@ export default function Home() {
     };
   }, [simulation]);
 
+  // Python takes a few seconds to load the first time: start as soon as the Python tab is open.
+  useEffect(() => {
+    if (editor === "python") simulation.preloadPython();
+  }, [editor, simulation]);
+
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;

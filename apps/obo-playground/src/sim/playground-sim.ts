@@ -20,6 +20,9 @@ export interface RobotApi {
   drive(speed: unknown, turn: unknown): void;
 }
 
+/** Called each control tick while it runs. `stop`, if given, is called once when the run ends early (Stop, Reset, a new run). */
+export type Program = ((robot: RobotApi) => void) & { stop?: () => void };
+
 export interface Snapshot {
   engine: EngineState;
   mode: Mode;
@@ -68,7 +71,7 @@ export class PlaygroundSim {
   motorR = 0;
   simTime = 0; // ms of simulated time; laps and robot.time() use this, not the wall clock
 
-  private program: ((robot: RobotApi) => void) | null = null;
+  private program: Program | null = null;
   private simAcc = 0;
   private physTick = 0;
   private startTime = 0;
@@ -146,19 +149,20 @@ export class PlaygroundSim {
   resetCar() {
     this.world?.reset();
     this.race.reset();
+    this.program?.stop?.();
     this.program = null;
     this.stop();
     // Driving by hand keeps going after a reset, a new track or a train: restart the untimed race.
     if (this.mode === "manual") this.setMode("manual");
   }
 
-  // Block code, or a per-tick program built elsewhere (the Python runner).
-  run(code: string | (() => (robot: RobotApi) => void)) {
+  // Block code, or a per-tick program built elsewhere (the Python bridge).
+  run(code: string | (() => Program)) {
     if (typeof code === "string" && !code.trim()) {
       this.notify({ tone: "info", message: "Add some blocks first!" });
       return;
     }
-    let compiled: (robot: RobotApi) => void;
+    let compiled: Program;
     try {
       if (typeof code === "string") {
         // Blockly declares every variable on the first line. Declaring them once, outside the per-tick
@@ -186,6 +190,7 @@ export class PlaygroundSim {
   }
 
   stop() {
+    this.program?.stop?.();
     clearTimeout(this.countdownTimer);
     this.countdown = null;
     this.running = false;

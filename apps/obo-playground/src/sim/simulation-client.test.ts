@@ -1,18 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SimulationClient } from "./simulation-client";
+import { SimulationClient, STOP_TIMEOUT_MS } from "./simulation-client";
 import { trackFromPreset } from "./track";
 
 import type { SimulationCommand, SimulationEvent, SimulationFrame } from "./worker-protocol";
+import type { PythonInit } from "../python/robot-api";
 
 class FakeWorker {
   static instances: FakeWorker[] = [];
   onmessage: ((event: { data: SimulationEvent }) => void) | null = null;
   onerror: (() => void) | null = null;
-  postMessage = vi.fn<(command: SimulationCommand) => void>();
+  postMessage = vi.fn<(command: SimulationCommand | PythonInit, transfer?: Transferable[]) => void>();
   terminate = vi.fn();
 
-  constructor() {
+  constructor(
+    readonly url: URL,
+    readonly options: WorkerOptions,
+  ) {
     FakeWorker.instances.push(this);
   }
 
@@ -48,6 +52,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -68,7 +73,7 @@ describe("simulation worker lifecycle", () => {
     const client = makeClient();
     client.connect();
     const [worker] = FakeWorker.instances;
-    client.run("python", "print(1)");
+    client.run("blocks", "robot.drive(0.5, 0);");
     expect(client.getSnapshot().running).toBe(true);
     client.stop();
     expect(client.getSnapshot().running).toBe(false);
@@ -191,6 +196,151 @@ describe("simulation worker lifecycle", () => {
     worker.send({ type: "frame", trackId: 1, time: 16, frame: start });
     worker.send({ type: "frame", trackId: 1, time: 48, frame: frameWith(0) });
     expect(client.frameAt(1000)).toBe(start); // drawing t = 8, between the reset frames: no slide from 3 m away
+    client.dispose();
+  });
+});
+
+describe("stopping a stuck program", () => {
+  // A worker whose program is running: physics loaded, the program started.
+  // Blocks: Python runs in a worker of its own, which the physics worker stops (see "Python worker").
+  function running() {
+    const notify = vi.fn();
+    const client = new SimulationClient(trackFromPreset("oval"), notify, vi.fn());
+    client.connect();
+    const [worker] = FakeWorker.instances;
+    client.run("blocks", "while (true) {}");
+    worker.send({ type: "status", trackId: 1, snapshot: { ...client.getSnapshot(), engine: "ready", running: true } });
+    return { client, worker, notify };
+  }
+
+  it("replaces a worker that doesn't answer Stop", () => {
+    vi.useFakeTimers();
+    const { client, worker, notify } = running();
+    client.stop();
+    expect(worker.sent()).toContain("stop");
+
+    vi.advanceTimersByTime(STOP_TIMEOUT_MS - 1);
+    expect(worker.terminate).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledWith({ tone: "info", message: "Your program got stuck, so it was stopped." });
+    expect(FakeWorker.instances).toHaveLength(2);
+    expect(FakeWorker.instances[1].sent()).toEqual(["track", "mode", "keys"]);
+    expect(client.getSnapshot()).toMatchObject({ running: false, engine: "loading" });
+
+    worker.send({ type: "status", trackId: 1, snapshot: { ...client.getSnapshot(), running: true } });
+    expect(client.getSnapshot().running).toBe(false); // the old worker is ignored
+    client.dispose();
+  });
+
+  it("keeps a worker that answers Stop", () => {
+    vi.useFakeTimers();
+    const { client, worker, notify } = running();
+    client.stop();
+    worker.send({ type: "status", trackId: 1, snapshot: { ...client.getSnapshot(), engine: "ready", running: false } });
+    vi.advanceTimersByTime(STOP_TIMEOUT_MS * 2);
+    expect(worker.terminate).not.toHaveBeenCalled();
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(notify).not.toHaveBeenCalled();
+    client.dispose();
+  });
+
+  it("doesn't count a worker that is still loading physics as stuck", () => {
+    vi.useFakeTimers();
+    const client = makeClient();
+    client.connect(); // engine "loading" until the worker reports in
+    client.run("blocks", "robot.drive(1, 0);");
+    client.stop();
+    vi.advanceTimersByTime(STOP_TIMEOUT_MS * 2);
+    expect(FakeWorker.instances[0].terminate).not.toHaveBeenCalled();
+    client.dispose();
+  });
+
+  it("forgets the watchdog when the page closes", () => {
+    vi.useFakeTimers();
+    const { client } = running();
+    client.stop();
+    client.dispose();
+    vi.advanceTimersByTime(STOP_TIMEOUT_MS * 2);
+    expect(FakeWorker.instances).toHaveLength(1);
+  });
+});
+
+describe("Python worker", () => {
+  const physicsOf = () => FakeWorker.instances.filter((w) => w.options.name === "obo-playground-simulation");
+  const pythonOf = () => FakeWorker.instances.filter((w) => w.options.name === "obo-playground-python");
+
+  it("starts on the first Python run, wired to the physics worker by a channel and shared memory", () => {
+    const client = makeClient();
+    client.connect();
+    client.run("python", "print(1)");
+    const [physics] = physicsOf();
+    const [python] = pythonOf();
+    expect(physics.sent()).toEqual(["track", "mode", "keys", "python", "run"]);
+
+    const [init, initTransfer] = python.postMessage.mock.calls[0] as [PythonInit, Transferable[]];
+    const [connect, connectTransfer] = physics.postMessage.mock.calls[3] as [SimulationCommand & { type: "python" }, Transferable[]];
+    expect(init).toMatchObject({ type: "init", indexURL: "/pyodide/" });
+    expect(init.clock).toBe(connect.clock); // the same memory on both sides
+    expect(init.robot).toBe(connect.robot);
+    expect(init.clock).toBeInstanceOf(SharedArrayBuffer);
+    expect(initTransfer).toEqual([init.port]);
+    expect(connectTransfer).toEqual([connect.port]);
+    client.dispose();
+  });
+
+  it("is started once, and can start before the first run", () => {
+    const client = makeClient();
+    client.preloadPython();
+    expect(physicsOf()).toHaveLength(1);
+    expect(pythonOf()).toHaveLength(1);
+    expect(physicsOf()[0].sent()).not.toContain("run");
+    client.run("python", "print(1)");
+    client.run("python", "print(2)");
+    expect(pythonOf()).toHaveLength(1);
+    client.dispose();
+    expect(pythonOf()[0].terminate).toHaveBeenCalled();
+  });
+
+  it("is replaced when it doesn't stop in time", () => {
+    const notify = vi.fn();
+    const client = new SimulationClient(trackFromPreset("oval"), notify, vi.fn());
+    client.run("python", "x = 2 ** 10**10");
+    const [physics] = physicsOf();
+    physics.send({ type: "pythonStuck" });
+    expect(pythonOf()[0].terminate).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledWith({ tone: "info", message: "Your program got stuck, so it was stopped." });
+
+    client.run("python", "print(1)");
+    expect(pythonOf()).toHaveLength(2);
+    expect(physics.sent().filter((type) => type === "python")).toHaveLength(2);
+    expect(physicsOf()).toHaveLength(1); // the physics worker was fine all along
+    client.dispose();
+  });
+
+  it("goes with its physics worker when that one crashes", () => {
+    const client = makeClient();
+    client.run("python", "print(1)");
+    physicsOf()[0].send({ type: "crashed" });
+    expect(pythonOf()[0].terminate).toHaveBeenCalled();
+    client.run("python", "print(1)");
+    expect(physicsOf()).toHaveLength(2);
+    expect(pythonOf()).toHaveLength(2);
+    client.dispose();
+  });
+
+  it("explains, instead of running, when the page can't share memory", () => {
+    vi.stubGlobal("crossOriginIsolated", false);
+    const notify = vi.fn();
+    const client = new SimulationClient(trackFromPreset("oval"), notify, vi.fn());
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    client.run("python", "print(1)");
+    expect(pythonOf()).toHaveLength(0);
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ tone: "error" }));
+    expect(client.getSnapshot().running).toBe(false);
+    client.preloadPython(); // quietly does nothing
+    expect(notify).toHaveBeenCalledOnce();
     client.dispose();
   });
 });

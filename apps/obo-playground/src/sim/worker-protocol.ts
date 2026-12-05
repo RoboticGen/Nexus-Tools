@@ -1,6 +1,7 @@
 import type { Pose, Sensors } from "./mujoco-world";
 import type { Mode, Notice, Snapshot } from "./playground-sim";
 import type { Track } from "./track";
+import type { PythonConnect } from "../python/robot-api";
 
 export interface SimulationFrame {
   pose: Pose;
@@ -23,7 +24,8 @@ export type SimulationCommand =
   | { type: "run"; language: "blocks" | "python"; code: string }
   | { type: "stop" }
   | { type: "reset" }
-  | { type: "keys"; keys: string[] };
+  | { type: "keys"; keys: string[] }
+  | PythonConnect;
 
 export type SimulationEvent =
   | { type: "status"; trackId: number; snapshot: Snapshot }
@@ -33,4 +35,5 @@ export type SimulationEvent =
   | { type: "coverage"; trackId: number; coverage: CoverageFrame }
   | { type: "notice"; notice: Notice }
   | { type: "output"; text: string }
-  | { type: "crashed" };
+  | { type: "crashed" }
+  | { type: "pythonStuck" }; // replace the Python worker

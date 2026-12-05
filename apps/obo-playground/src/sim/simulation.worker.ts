@@ -1,12 +1,14 @@
 // The whole simulation (MuJoCo, the race and the student's program) runs here, off the main thread.
-// One worker serves the page for its lifetime, so MuJoCo and Skulpt load once, not on every Run.
+// One worker serves the page for its lifetime, so MuJoCo loads once, not on every Run. Python runs in
+// a worker of its own (see python/python.worker.ts); this one drives it through a PythonBridge.
 
 import { CONTROL_INTERVAL_MS, PlaygroundSim } from "./playground-sim";
-import { pythonProgram, type Skulpt } from "./python-program";
+import { PythonBridge } from "../python/python-bridge";
 
 import type { Race } from "./race";
 import type { Track } from "./track";
 import type { SimulationCommand, SimulationEvent } from "./worker-protocol";
+import type { PythonConnect } from "../python/robot-api";
 
 const scope = globalThis as unknown as Pick<Worker, "onmessage" | "postMessage">;
 const send = (event: SimulationEvent) => scope.postMessage(event);
@@ -15,9 +17,9 @@ let sim: PlaygroundSim | null = null;
 let trackId = 0;
 let trackLoad: Promise<void> = Promise.resolve();
 let runToken = 0; // bumped by every command that cancels a run still waiting to start
-let starting = false; // a Run is waiting for MuJoCo or Skulpt: keep showing Stop meanwhile
+let starting = false; // a Run is waiting for MuJoCo or Python to load: keep showing Stop meanwhile
 let output = "";
-let skulpt: Promise<Skulpt> | null = null;
+let python: PythonBridge | null = null;
 let publishedCoverage: { race: Race; version: number } | null = null;
 let crashed = false;
 
@@ -26,17 +28,6 @@ function crash(error: unknown) {
   crashed = true;
   console.error("Simulation failed:", error);
   send({ type: "crashed" });
-}
-
-function loadSkulpt(): Promise<Skulpt> {
-  skulpt ??= import("skulpt").then(
-    (m) => m.default,
-    (error: unknown) => {
-      skulpt = null; // a failed download may work next time
-      throw error;
-    },
-  );
-  return skulpt;
 }
 
 function status(current: PlaygroundSim) {
@@ -83,17 +74,40 @@ async function startRun(language: "blocks" | "python", code: string, token: numb
     sim.run(code);
     return;
   }
-  let runtime: Skulpt;
+  const bridge = python;
+  if (!bridge) {
+    send({ type: "notice", notice: { tone: "error", message: "Python isn't ready. Reload the page and try again." } });
+    return;
+  }
+  if (!bridge.loaded) send({ type: "notice", notice: { tone: "info", message: "Starting Python… the first run takes a few seconds." } });
+  let error: string | null;
   try {
-    runtime = await loadSkulpt();
-  } catch (error) {
-    console.error("Skulpt failed to load:", error);
-    send({ type: "notice", notice: { tone: "error", message: "Python couldn't load. Try running it again." } });
+    error = await bridge.compile(code);
+  } catch (loadError) {
+    console.error("Pyodide failed to load:", loadError);
+    send({ type: "notice", notice: { tone: "error", message: "Python couldn't load. Reload the page and try again." } });
     return;
   }
   if (token !== runToken || !sim) return;
-  const current = sim;
-  current.run(() => pythonProgram(runtime, code, (text) => { output += text; }, () => current.stop()));
+  if (error) {
+    send({ type: "notice", notice: { tone: "error", message: `Could not read your code: ${error}` } });
+    return;
+  }
+  sim.run(() => bridge.program(code));
+}
+
+function connectPython(connection: Omit<PythonConnect, "type">) {
+  python?.dispose();
+  python = new PythonBridge(connection, {
+    output: (text) => {
+      output += text;
+    },
+    ended: (error) => {
+      sim?.stop();
+      if (error) send({ type: "notice", notice: { tone: "error", message: `Program error: ${error}` } });
+    },
+    stuck: () => send({ type: "pythonStuck" }),
+  });
 }
 
 function publish(current: PlaygroundSim) {
@@ -142,6 +156,10 @@ scope.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
   try {
     if (data.type === "track") {
       setTrack(data.id, data.track);
+      return;
+    }
+    if (data.type === "python") {
+      connectPython(data);
       return;
     }
     if (!sim) return; // the page always sends the track first

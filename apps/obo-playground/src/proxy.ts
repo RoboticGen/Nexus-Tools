@@ -4,6 +4,6 @@ export default authMiddleware;
 
 export const config = {
   matcher: [
-    "/((?!_next|api/auth|brand|models|favicon|icon|apple-icon|android-chrome|site\\.webmanifest|og-image\\.png).*)",
+    "/((?!_next|api/auth|brand|media|models|pyodide|favicon|icon|apple-icon|android-chrome|site\\.webmanifest|og-image\\.png).*)",
   ],
 };

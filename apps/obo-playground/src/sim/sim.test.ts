@@ -1,18 +1,18 @@
-import { createRequire } from "node:module";
-
+import { PythonSession } from "@nexus-tools/pyodide-executor/session";
 import * as Blockly from "blockly";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadPyodide } from "pyodide";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { boomLift, hitByTrain, railHalfLength, trainProgress, trainSpan } from "./crossing";
 import { mulberry32 } from "./maze";
 import { MujocoWorld, SENSOR_RANGE } from "./mujoco-world";
 import { PlaygroundSim } from "./playground-sim";
-import { pythonProgram } from "./python-program";
 import { Race } from "./race";
 import { trackFromPreset, type Track } from "./track";
 import { EXAMPLE_XML, EXAMPLES, LINE_EXAMPLE_XML, PYTHON_EXAMPLE, RAILWAY_EXAMPLE_XML, ROOMBA_EXAMPLE_XML } from "../blocks/examples";
 import { compileWorkspace } from "../blocks/robot-blocks";
 import { xmlToPython } from "../blocks/robot-python";
+import { installRobotPython, READS_PER_TICK, type RobotIO, type RobotModules } from "../python/robot-api";
 
 const track = (walls: Track["walls"]): Track => ({
   name: "test",
@@ -456,19 +456,72 @@ describe("timing", () => {
   });
 });
 
-// The browser loads Skulpt from skulpt.org (as obo-code does); tests use the npm build.
-const Sk = createRequire(import.meta.url)("skulpt");
+// The same Pyodide build the browser loads from /pyodide, here straight from node_modules.
+let session: PythonSession;
+let robotPython: RobotModules;
+let io: RobotIO;
+beforeAll(async () => {
+  session = await PythonSession.create(() => loadPyodide());
+  robotPython = installRobotPython(session, () => io);
+}, 60_000);
 
-async function runPython(t: Track, code: string) {
+interface PythonRunOptions {
+  seconds?: number; // most simulated time the program may take
+  until?: (sim: PlaygroundSim) => boolean; // ends the program, as Stop would
+  onTick?: (sim: PlaygroundSim) => void;
+}
+
+// Runs a program in lockstep with the sim, in this thread: wherever the browser's Python worker
+// would block (sleep(), a sensor read a second time in one tick), the sim steps one tick instead.
+// So results don't depend on how fast the test machine is.
+async function runPython(t: Track, code: string, { seconds = 30, until = () => false, onTick = () => {} }: PythonRunOptions = {}) {
   const notes: string[] = [];
   const sim = new PlaygroundSim(t, (n) => notes.push(n.message));
   cleanup.push(() => sim.dispose());
   await sim.setTrack(t);
   let output = "";
+  let ticks = 0;
+  const result = { sim, notes, output: () => output, ticks: () => ticks };
+  const syntax = session.compile(code);
+  if (syntax) {
+    notes.push(`Could not read your code: ${syntax.text}`);
+    return result;
+  }
   vi.useFakeTimers();
-  sim.run(() => pythonProgram(Sk, code, (text) => (output += text)));
-  vi.advanceTimersByTime(3000);
-  return { sim, notes, output: () => output };
+  sim.run(() => () => {}); // the program drives the car from here, not from the sim's tick
+  vi.advanceTimersByTime(3000); // the countdown
+  const ended = () => ticks >= seconds * 60 || until(sim) || !sim.running;
+  const step = () => {
+    sim.advance(1 / 60);
+    ticks++;
+    onTick(sim);
+  };
+  io = {
+    tick: () => ticks,
+    waitForTick: () => {
+      if (ended()) return false;
+      step();
+      return true;
+    },
+    sleepUntil: (ms) => {
+      while (sim.api.time() * 1000 < ms) {
+        if (ended()) return false;
+        step();
+      }
+      return true;
+    },
+    now: () => sim.api.time() * 1000,
+    distance: (dir) => sim.api.sensor(dir),
+    line: (i) => sim.api.line(i) > 0,
+    setMotors: (left, right) => sim.api.setMotors(left, right),
+  };
+  session.setOutput((text) => (output += text));
+  robotPython.reset();
+  const run = session.run(code);
+  // What the physics worker does when the Python worker reports back.
+  if (run.status === "error") notes.push(`Program error: ${run.fault.text}`);
+  if (run.status !== "stopped") sim.stop();
+  return result;
 }
 
 const seconds = (sim: PlaygroundSim, s: number, until = () => false) => {
@@ -478,11 +531,10 @@ const seconds = (sim: PlaygroundSim, s: number, until = () => false) => {
 describe("examples as Python", () => {
   it.each(EXAMPLES.map((e) => [e.title, e] as const))("%s, converted from its blocks, completes its own world", async (_, example) => {
     const code = xmlToPython(example.xml).replace("import random\n", "import random\nrandom.seed(1)\n");
-    const { sim, notes } = await runPython(trackFromPreset(example.track), code);
-    const done = () => (sim.race.isMaze || sim.race.coverage ? sim.race.finished : sim.race.lap >= 2);
-    seconds(sim, 180, () => done() || !sim.running);
+    const done = (sim: PlaygroundSim) => (sim.race.isMaze || sim.race.coverage ? sim.race.finished : sim.race.lap >= 2);
+    const { sim, notes } = await runPython(trackFromPreset(example.track), code, { seconds: 180, until: done });
     expect(notes.filter((m) => /error|Could not/i.test(m))).toEqual([]);
-    expect(done()).toBe(true);
+    expect(done(sim)).toBe(true);
   });
 });
 
@@ -496,8 +548,9 @@ while car.get_front_distance() > 20:
     car.move_forward(300)
 car.stop()
 `,
+      { seconds: 6 },
     );
-    seconds(sim, 6);
+    seconds(sim, 1); // coast to a stop
     expect(sim.motorL).toBe(0);
     expect(sim.pose().speed).toBeLessThan(0.01);
     expect(sim.sensors.front).toBeGreaterThan(0.1);
@@ -505,7 +558,8 @@ car.stop()
   });
 
   it("time.sleep() waits on the sim clock", async () => {
-    const { sim } = await runPython(
+    const motors: [number, number, number][] = [];
+    await runPython(
       openFloor,
       `from obocar import OBOCar
 import time
@@ -513,35 +567,52 @@ car = OBOCar()
 car.move_forward(512)
 time.sleep(1)
 car.turn_left(256)
+time.sleep(1)
 `,
+      { onTick: (sim) => motors.push([sim.api.time(), sim.motorL, sim.motorR]) },
     );
-    seconds(sim, 0.9);
-    expect([sim.motorL, sim.motorR]).toEqual([1, 1]);
-    seconds(sim, 0.2);
-    expect([sim.motorL, sim.motorR]).toEqual([-0.5, 0.5]);
+    const at = (t: number) => motors.find(([time]) => time >= t)!.slice(1);
+    expect(at(0.9)).toEqual([1, 1]);
+    expect(at(1.1)).toEqual([-0.5, 0.5]);
+    expect(motors[motors.length - 1][0]).toBeCloseTo(2, 1); // then the program ends
   });
 
-  it("runs a loop without sleep() once per control tick", async () => {
-    const { sim, output } = await runPython(openFloor, "n = 0\nwhile True:\n    n += 1\n    print(n)\n");
-    seconds(sim, 1);
-    // one pass per 16 ms tick: about 62 in a second
-    expect(output().trim().split("\n").length).toBeGreaterThan(55);
-    expect(output().trim().split("\n").length).toBeLessThan(70);
+  it("lets a loop that only polls a sensor run READS_PER_TICK passes a tick, not flat out", async () => {
+    const { output, ticks } = await runPython(
+      openFloor,
+      "from obocar import OBOCar\ncar = OBOCar()\nn = 0\nwhile True:\n    n += 1\n    car.get_front_distance()\n    print(n)\n",
+      { seconds: 0.5 },
+    );
+    const passes = output().trim().split("\n").length;
+    expect(passes).toBe((ticks() + 1) * READS_PER_TICK); // the tick it started in, then each one after
+  });
+
+  it("doesn't slow a program that reads a few sensors per pass", async () => {
+    const { ticks } = await runPython(
+      openFloor,
+      "from obocar import OBOCar\ncar = OBOCar()\nfor i in range(16):\n    car.get_front_distance()\n    car.get_left_distance()\n    car.get_right_distance()\n    car.ir_line()\n",
+    );
+    expect(ticks()).toBe(0); // 64 reads: all in the first tick
   });
 
   it("says once when print() output passes the limit", async () => {
-    const { sim, output } = await runPython(openFloor, 'while True:\n    print("x" * 1000)\n');
-    seconds(sim, 1);
+    const { output } = await runPython(
+      openFloor,
+      'import time\nwhile True:\n    print("x" * 1000)\n    time.ticks_ms()\n',
+      { seconds: 1 },
+    );
     expect(output().split("Output limit reached")).toHaveLength(2);
     expect(output().length).toBeLessThan(22_000);
   });
 
   it("laps the oval with the Code tab's starting program", async () => {
-    const { sim } = await runPython(trackFromPreset("oval"), PYTHON_EXAMPLE);
     let clearance = Infinity;
-    seconds(sim, 40, () => {
-      clearance = Math.min(clearance, sim.sensors.left, sim.sensors.right);
-      return sim.race.lap >= 2;
+    const { sim } = await runPython(trackFromPreset("oval"), PYTHON_EXAMPLE, {
+      seconds: 40,
+      onTick: (s) => {
+        clearance = Math.min(clearance, s.sensors.left, s.sensors.right);
+      },
+      until: (s) => s.race.lap >= 2,
     });
     expect(sim.race.lap).toBe(2);
     expect(clearance).toBeGreaterThan(0.05);
@@ -563,24 +634,26 @@ while True:
     turn = (right - left) * 128
     car.move_forward(speed_left=speed + turn, speed_right=speed - turn)
 `,
+      { seconds: 40, until: (s) => s.race.lap >= 2 },
     );
-    seconds(sim, 40, () => sim.race.lap >= 2);
     expect(sim.race.lap).toBe(2);
   });
 
   it("raises the car's TypeError for a float speed, with the line", async () => {
     const { sim, notes } = await runPython(openFloor, "from obocar import OBOCar\ncar = OBOCar()\ncar.move_forward(100.5)\n");
-    seconds(sim, 0.1);
     expect(sim.running).toBe(false);
-    expect(notes.join()).toMatch(/TypeError: can't convert float to int.*line 3/);
+    expect(notes.join()).toMatch(/TypeError: can't convert float to int on line 3/);
   });
 
   it("reports a syntax error at Run, before the countdown", async () => {
-    const notes: string[] = [];
-    const sim = new PlaygroundSim(openFloor, (n) => notes.push(n.message));
-    cleanup.push(() => sim.dispose());
-    sim.run(() => pythonProgram(Sk, "while True\n    pass\n", () => {}));
+    const { sim, notes } = await runPython(openFloor, "while True\n    pass\n");
     expect(sim.running).toBe(false);
-    expect(notes[0]).toMatch(/^Could not read your code: SyntaxError/);
+    expect(notes[0]).toBe("Could not read your code: SyntaxError: expected ':' on line 1");
+  });
+
+  it("gives each run fresh variables", async () => {
+    await runPython(openFloor, "leftover = 1\n");
+    const { notes } = await runPython(openFloor, "print(leftover)\n");
+    expect(notes.join()).toMatch(/NameError: name 'leftover' is not defined on line 1/);
   });
 });
