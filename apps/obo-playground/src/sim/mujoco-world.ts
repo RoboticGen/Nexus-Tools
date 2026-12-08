@@ -9,6 +9,7 @@ import type { MainModule, MjData, MjModel } from "@mujoco/mujoco";
 
 type Vec3 = readonly [number, number, number];
 
+export const PHYSICS_TIMESTEP = 0.002;
 export const RIDE_H = 0.017; // the body origin is the axle midpoint, one wheel radius up
 // HC-SR04 sensing faces (origin of each us_*_mount body in obo_car.xml) and boresights.
 export const SENSOR_SITES = {
@@ -92,7 +93,7 @@ function buildMJCF(track: Track): string {
   // 43 mm up would otherwise hit the floor whenever the car pitches a degree under braking.
   return `<mujoco model="obo-playground">
   <compiler angle="radian"/>
-  <option timestep="0.002" integrator="implicitfast"/>
+  <option timestep="${PHYSICS_TIMESTEP}" integrator="implicitfast"/>
   <worldbody>
     <geom name="floor" type="plane" size="${track.extent + 0.5} ${track.extent + 0.5} 0.05" rgba="1 1 1 0"/>
     ${walls}
@@ -131,7 +132,7 @@ const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
 
 export class MujocoWorld {
   ready = false;
-  timestep = 0.002;
+  timestep = PHYSICS_TIMESTEP;
   lifts: number[] = []; // each crossing road's booms: 1 up, 0 down
   private mj: MainModule | null = null;
   private model: MjModel | null = null;

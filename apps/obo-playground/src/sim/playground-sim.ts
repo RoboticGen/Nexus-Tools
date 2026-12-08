@@ -1,14 +1,11 @@
-// The playground's brain, outside React: owns the world, race, student program and motors.
-// The 3D view calls advance() every frame; React reads a snapshot refreshed ~10x a second.
-
 import { hitByTrain } from "./crossing";
-import { LINE_SITES, MujocoWorld, SENSOR_RANGE, type Pose, type SensorDir, type Sensors } from "./mujoco-world";
+import { LINE_SITES, MujocoWorld, PHYSICS_TIMESTEP, SENSOR_RANGE, type Pose, type SensorDir, type Sensors } from "./mujoco-world";
 import { Race } from "./race";
 
 import type { Track } from "./track";
 
 export type Mode = "program" | "manual";
-export type EngineState = "loading" | "ready" | "error";
+export type EngineState = "idle" | "loading" | "ready" | "error";
 export interface Notice {
   tone: "info" | "success" | "error";
   message: string;
@@ -22,6 +19,9 @@ export interface RobotApi {
   setMotors(left: unknown, right: unknown): void;
   drive(speed: unknown, turn: unknown): void;
 }
+
+/** Called each control tick while it runs. `stop`, if given, is called once when the run ends early (Stop, Reset, a new run). */
+export type Program = ((robot: RobotApi) => void) & { stop?: () => void };
 
 export interface Snapshot {
   engine: EngineState;
@@ -46,6 +46,7 @@ export interface Snapshot {
 
 // The robot's brain runs every 8 physics steps (16 ms), whatever the display's refresh rate.
 const CONTROL_EVERY = 8;
+export const CONTROL_INTERVAL_MS = CONTROL_EVERY * PHYSICS_TIMESTEP * 1000;
 const MAX_FRAME_DT = 0.05;
 const SNAPSHOT_MS = 100;
 const COUNTDOWN = ["3", "2", "1", "GO!"];
@@ -70,7 +71,7 @@ export class PlaygroundSim {
   motorR = 0;
   simTime = 0; // ms of simulated time; laps and robot.time() use this, not the wall clock
 
-  private program: ((robot: RobotApi) => void) | null = null;
+  private program: Program | null = null;
   private simAcc = 0;
   private physTick = 0;
   private startTime = 0;
@@ -122,6 +123,7 @@ export class PlaygroundSim {
     try {
       await world.init();
     } catch (err) {
+      world.dispose();
       console.error("MuJoCo failed to load:", err);
       if (token === this.worldToken) {
         this.engine = "error";
@@ -147,17 +149,20 @@ export class PlaygroundSim {
   resetCar() {
     this.world?.reset();
     this.race.reset();
+    this.program?.stop?.();
     this.program = null;
     this.stop();
+    // Driving by hand keeps going after a reset, a new track or a train: restart the untimed race.
+    if (this.mode === "manual") this.setMode("manual");
   }
 
-  // Block code, or a per-tick program built elsewhere (the Python runner).
-  run(code: string | (() => (robot: RobotApi) => void)) {
+  // Block code, or a per-tick program built elsewhere (the Python bridge).
+  run(code: string | (() => Program)) {
     if (typeof code === "string" && !code.trim()) {
       this.notify({ tone: "info", message: "Add some blocks first!" });
       return;
     }
-    let compiled: (robot: RobotApi) => void;
+    let compiled: Program;
     try {
       if (typeof code === "string") {
         // Blockly declares every variable on the first line. Declaring them once, outside the per-tick
@@ -185,6 +190,7 @@ export class PlaygroundSim {
   }
 
   stop() {
+    this.program?.stop?.();
     clearTimeout(this.countdownTimer);
     this.countdown = null;
     this.running = false;
@@ -225,8 +231,7 @@ export class PlaygroundSim {
   }
 
   private controlTick(world: MujocoWorld) {
-    this.sensors = world.getSensors();
-    this.lineSensors = world.getLineSensors();
+    this.refreshSensors(world);
     if (this.mode === "manual") {
       let s = 0;
       let t = 0;
@@ -247,6 +252,11 @@ export class PlaygroundSim {
       this.motorR = 0;
     }
     world.setMotors(this.motorL, this.motorR);
+  }
+
+  private refreshSensors(world: MujocoWorld) {
+    this.sensors = world.getSensors();
+    this.lineSensors = world.getLineSensors();
   }
 
   // Simulated seconds since the car was last reset; the crossing's booms and train run on it.
