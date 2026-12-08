@@ -1,6 +1,6 @@
 "use client";
 
-import { OboCategory } from "@nexus-tools/blockly-python-generator";
+import { FixedScaleFlyout, OboCategory } from "@nexus-tools/blockly-python-generator";
 import { BlocklyPanel } from "@nexus-tools/design-system/components/ui/blockly-panel";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import {
@@ -87,6 +87,13 @@ export function BlocksEditor({
       Blockly.registry.Type.TOOLBOX_ITEM,
       Blockly.ToolboxCategory.registrationName,
       OboCategory,
+      true,
+    );
+
+    Blockly.registry.register(
+      Blockly.registry.Type.FLYOUTS_VERTICAL_TOOLBOX,
+      Blockly.registry.DEFAULT,
+      FixedScaleFlyout,
       true,
     );
 

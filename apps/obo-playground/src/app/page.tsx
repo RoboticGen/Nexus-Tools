@@ -2,7 +2,9 @@
 
 import { BlocklyDialogs } from "@nexus-tools/design-system/components/blockly-dialogs";
 import { CodeEditor } from "@nexus-tools/design-system/components/code-editor";
+import { Checkbox } from "@nexus-tools/design-system/components/ui/checkbox";
 import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
+import { Label } from "@nexus-tools/design-system/components/ui/label";
 import { Terminal } from "@nexus-tools/design-system/components/ui/terminal";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { WorkspaceColumn, WorkspaceLayout } from "@nexus-tools/design-system/components/ui/workspace-layout";
@@ -14,7 +16,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
-import { PYTHON_EXAMPLE } from "@/blocks/examples";
+import { EXAMPLES, PYTHON_EXAMPLE } from "@/blocks/examples";
 import { Dashboard } from "@/components/dashboard";
 import { ExamplesMenu, type Example } from "@/components/examples-menu";
 import { WorldPanel } from "@/components/world-panel";
@@ -71,6 +73,10 @@ export default function Home() {
   const [pyKey, setPyKey] = useState(0); // bumped to reload the editor with an example
   const [confirmClear, setConfirmClear] = useState(false);
   const [pyOutput, setPyOutput] = useState("");
+  const [askExample, setAskExample] = useState<Example | null>(null);
+  const [pendingExample, setPendingExample] = useState<{ example: Example; editor: typeof editor } | null>(null);
+  const [loadWithoutAsking, setLoadWithoutAsking] = useState(false);
+  const [rememberTicked, setRememberTicked] = useState(false); // the box in the open dialog
 
   const onPyChange = useCallback((code: string) => {
     setPyCode(code);
@@ -80,6 +86,30 @@ export default function Home() {
       // not saved this time; nothing else depends on it
     }
   }, []);
+
+  // Puts an example's program into one editor. Python is converted from the example's blocks.
+  const loadIntoEditor = useCallback(
+    async (example: Example, target: typeof editor) => {
+      if (target === "python") {
+        const { xmlToPython } = await import("@/blocks/robot-python");
+        onPyChange(xmlToPython(example.xml));
+        setPyKey((k) => k + 1);
+      } else {
+        loadBlocksRef.current?.(example.xml);
+      }
+    },
+    [onPyChange],
+  );
+
+  useEffect(() => {
+    if (!pendingExample || pendingExample.editor !== editor) return;
+    const { example } = pendingExample;
+    const frame = requestAnimationFrame(() => {
+      setPendingExample(null);
+      loadIntoEditor(example, editor).catch(() => toast.error("Couldn't load that example. Try again."));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor, pendingExample, loadIntoEditor]);
 
   // The wasm engine loads on the client only; dispose() lets a remount build a fresh world.
   useEffect(() => {
@@ -165,23 +195,28 @@ export default function Home() {
     toast.success("Saved main.py. Copy it to the car next to obocar.py.");
   };
 
-  // An example sets up its world and the program, in whichever editor is open: Python is
-  // converted from the example's blocks.
-  const onPickExample = async (example: Example) => {
-    if (editor === "python") {
-      try {
-        const { xmlToPython } = await import("@/blocks/robot-python");
-        onPyChange(xmlToPython(example.xml));
-        setPyKey((k) => k + 1);
-      } catch {
-        toast.error("Couldn't load that example. Try again.");
-        return;
-      }
-    } else {
-      loadBlocksRef.current?.(example.xml);
+  const loadExample = async (example: Example) => {
+    try {
+      await loadIntoEditor(example, editor);
+    } catch {
+      toast.error("Couldn't load that example. Try again.");
+      return;
     }
+    setPendingExample({ example, editor: editor === "python" ? "blocks" : "python" });
     applyTrack(trackFromPreset(example.track), example.track);
     toast.success(`Loaded “${example.title}” on ${TRACK_PRESETS[example.track].name}. Press Run!`);
+  };
+
+  const onTrackChange = (key: string) => {
+    const example = EXAMPLES.find((e) => e.track === key);
+    if (example) askToLoad(example);
+    else applyTrack(trackFromPreset(key), key);
+  };
+
+  // Asks before replacing the code, unless the user ticked "Remember my choice".
+  const askToLoad = (example: Example) => {
+    if (loadWithoutAsking) void loadExample(example);
+    else setAskExample(example);
   };
 
   const modeSwitch = (
@@ -211,7 +246,7 @@ export default function Home() {
           title="Obo Playground"
           logoSrc="/brand/obo-playground-wordmark.webp"
           logoSrcDark="/brand/obo-playground-wordmark-dark.webp"
-          actions={<ExamplesMenu onPick={onPickExample} />}
+          actions={<ExamplesMenu onPick={askToLoad} />}
         />
       }
     >
@@ -257,7 +292,7 @@ export default function Home() {
           colors={colors}
           onRun={onRun}
           program={(snap?.running ? ranProgram : editor) === "python" ? "Python" : "blocks"}
-          onTrackChange={(key) => applyTrack(trackFromPreset(key), key)}
+          onTrackChange={onTrackChange}
           onViewChange={(name) => setView((v) => ({ name, nonce: v.nonce + 1 }))}
         />
       </WorkspaceColumn>
@@ -270,6 +305,37 @@ export default function Home() {
 
       {/* Routes Blockly's prompt/confirm through design-system dialogs; rendered outside the panel group. */}
       <BlocklyDialogs />
+      <ConfirmDialog
+        open={askExample !== null}
+        onOpenChange={(open) => {
+          if (open) return;
+          setAskExample(null);
+          setRememberTicked(false); // Cancel ignores the tick
+        }}
+        title={askExample ? `Load the “${askExample.title}” example?` : ""}
+        description={
+          askExample &&
+          `${TRACK_PRESETS[askExample.track].name} opens with its example program. This replaces your blocks and your Python code.`
+        }
+        confirmLabel="Load example"
+        footerStart={
+          <Label htmlFor="remember-example-choice" className="font-normal">
+            <Checkbox
+              id="remember-example-choice"
+              checked={rememberTicked}
+              onCheckedChange={(checked) => setRememberTicked(checked === true)}
+            />
+            Remember my choice
+          </Label>
+        }
+        onConfirm={() => {
+          const example = askExample;
+          if (rememberTicked) setLoadWithoutAsking(true);
+          setRememberTicked(false);
+          setAskExample(null);
+          if (example) void loadExample(example);
+        }}
+      />
       <ConfirmDialog
         open={confirmClear}
         onOpenChange={setConfirmClear}

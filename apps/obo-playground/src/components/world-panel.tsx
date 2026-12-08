@@ -9,6 +9,7 @@ import { Spinner } from "@nexus-tools/design-system/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolbar";
 import { Car, Grid3x3, Joystick, Map as MapIcon, Play, Puzzle, RotateCcw, Square } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
 import { TRACK_PRESETS, type Track } from "@/sim/track";
@@ -51,6 +52,20 @@ export function WorldPanel({
 }) {
   const engine = snap?.engine ?? "loading";
   const badge = ENGINE_BADGE[engine];
+
+  const mode = snap?.mode ?? "program";
+  const [prevMode, setPrevMode] = useState(mode);
+  const [showIntro, setShowIntro] = useState(false);
+  if (mode !== prevMode) {
+    setPrevMode(mode);
+    setShowIntro(mode === "manual");
+  }
+  useEffect(() => {
+    if (!showIntro) return;
+    const timer = setTimeout(() => setShowIntro(false), 1000);
+    return () => clearTimeout(timer);
+  }, [showIntro]);
+
   return (
     <Panel
       title={
@@ -148,11 +163,40 @@ export function WorldPanel({
             );
           })}
         </div>
-        {snap?.mode === "manual" && (
-          <p className="bg-card/80 text-muted-foreground pointer-events-none absolute bottom-2 left-2 rounded-md px-2 py-1 text-xs">
+
+        {mode === "manual" && (
+          <Badge variant="secondary" className="pointer-events-none absolute bottom-2 left-2">
+            <Joystick aria-hidden="true" className="text-brand-green" />
             Manual: drive with the arrow keys
-          </p>
+          </Badge>
         )}
+
+        {/* Manual-mode intro. Always mounted, so opacity can fade it both in and out. */}
+        <div
+          aria-hidden="true"
+          className={`@container pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 p-4 transition-opacity duration-300 motion-reduce:transition-none ${
+            showIntro ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <p className="text-foreground text-center text-3xl font-bold drop-shadow @md:text-5xl @2xl:text-6xl">
+            MANUAL MODE
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { arrow: "↑", cell: "col-start-2 row-start-1" },
+              { arrow: "←", cell: "col-start-1 row-start-2" },
+              { arrow: "↓", cell: "col-start-2 row-start-2" },
+              { arrow: "→", cell: "col-start-3 row-start-2" },
+            ].map(({ arrow, cell }) => (
+              <kbd
+                key={arrow}
+                className={`bg-card/85 text-foreground flex size-12 items-center justify-center rounded-xl border text-2xl font-bold shadow-sm backdrop-blur @md:size-16 @md:text-4xl ${cell}`}
+              >
+                {arrow}
+              </kbd>
+            ))}
+          </div>
+        </div>
 
         {snap?.countdown && (
           <div
