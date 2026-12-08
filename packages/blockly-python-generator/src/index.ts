@@ -8,6 +8,7 @@ export { blocks } from './blocks';
 
 // Export key utilities and classes
 export { OboCategory } from './categories';
+export { FixedScaleFlyout } from './flyout';
 export { darkComponentStyles, darkTheme, theme } from './themes';
 export { toolbox } from './toolbox';
 export { forBlock } from './generator';
