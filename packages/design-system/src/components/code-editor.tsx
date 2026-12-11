@@ -61,6 +61,8 @@ interface CodeEditorProps {
 
 export interface CodeEditorHandle {
   openFileInTab: (filename: string, content: string) => void;
+  /** Replaces the active tab's code in place, keeping every other tab. */
+  setActiveTabCode: (code: string) => void;
 }
 
 /** The Python editor panel shared by obo-code and obo-blocks; they differ only in the read-only buffer, which is the `isEditing` prop. */
@@ -170,7 +172,17 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       [tabs, isGenerated, onChange, onActiveTabChange]
     );
 
-    useImperativeHandle(ref, () => ({ openFileInTab }), [openFileInTab]);
+    const setActiveTabCode = useCallback(
+      (value: string) => {
+        setTabs((prevTabs) =>
+          prevTabs.map((tab) => (tab.id === activeTabId ? { ...tab, code: value } : tab))
+        );
+        onChange(value);
+      },
+      [activeTabId, onChange]
+    );
+
+    useImperativeHandle(ref, () => ({ openFileInTab, setActiveTabCode }), [openFileInTab, setActiveTabCode]);
 
     const handleCloseTab = useCallback(
       (tabId: string) => {

@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { EXAMPLE_XML } from "@/blocks/examples";
 import { projectFile, readProjectFile } from "@/blocks/project-file";
 import { compileWorkspace, darkTheme, theme, toolbox } from "@/blocks/robot-blocks";
+import { workspaceToPython } from "@/blocks/robot-python";
 
 import type { Track } from "@/sim/track";
 
@@ -55,18 +56,22 @@ function save(workspace: Blockly.WorkspaceSvg) {
 
 export function BlocksEditor({
   getCodeRef,
+  getPythonRef,
   loadBlocksRef,
   world,
   onImportWorld,
+  actions,
   title = "Blocks",
 }: {
   getCodeRef: RefObject<(() => string) | null>;
+  getPythonRef?: RefObject<(() => string) | null>;
   /** Set once the workspace exists; replaces its blocks with the given XML. */
   loadBlocksRef: RefObject<((xml: string) => void) | null>;
   /** The current world, saved with the blocks on Export. */
   world: { key: string; track: Track };
   /** Switches to the world an imported file was saved with. */
   onImportWorld: (key: string, track: Track) => void;
+  actions?: ReactNode;
   title?: ReactNode;
 }) {
   const divRef = useRef<HTMLDivElement>(null);
@@ -118,6 +123,7 @@ export function BlocksEditor({
       workspaceRef.current = workspace;
       setWorkspace(workspace);
       getCodeRef.current = () => compileWorkspace(workspace);
+      if (getPythonRef) getPythonRef.current = () => workspaceToPython(workspace);
       loadBlocksRef.current = (xml) => loadExample(workspace, xml);
     });
     observer.observe(div);
@@ -125,12 +131,13 @@ export function BlocksEditor({
     return () => {
       observer.disconnect();
       getCodeRef.current = null;
+      if (getPythonRef) getPythonRef.current = null;
       loadBlocksRef.current = null;
       workspaceRef.current?.dispose();
       workspaceRef.current = null;
       setWorkspace(null);
     };
-  }, [getCodeRef, loadBlocksRef]);
+  }, [getCodeRef, getPythonRef, loadBlocksRef]);
 
   const onExport = () => {
     const workspace = workspaceRef.current;
@@ -184,6 +191,7 @@ export function BlocksEditor({
       workspace={workspace}
       actions={
         <>
+          {actions}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="sm" variant="outline">

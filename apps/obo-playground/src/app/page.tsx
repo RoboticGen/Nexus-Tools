@@ -1,15 +1,19 @@
 "use client";
 
 import { BlocklyDialogs } from "@nexus-tools/design-system/components/blockly-dialogs";
-import { CodeEditor } from "@nexus-tools/design-system/components/code-editor";
+import { CodeEditor, type CodeEditorHandle} from "@nexus-tools/design-system/components/code-editor";
+import { DeviceFileManager, type DeviceFileManagerHandle } from "@nexus-tools/design-system/components/device-file-manager";
+import { ESP32OutputPanel, type ESP32OutputPanelHandle } from "@nexus-tools/design-system/components/esp32-output-panel";
+import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
-import { Terminal } from "@nexus-tools/design-system/components/ui/terminal";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@nexus-tools/design-system/components/ui/resizable";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { WorkspaceColumn, WorkspaceLayout } from "@nexus-tools/design-system/components/ui/workspace-layout";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
+import { serialStreamManager, useESP32Runner, type SerialPort } from "@nexus-tools/esp32-uploader";
 import { getSkulpt, loadSkulptLibrary } from "@nexus-tools/skulpt-executor";
-import { Code, Puzzle } from "lucide-react";
+import { Code, Puzzle, Save, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -68,9 +72,17 @@ export default function Home() {
   const [editor, setEditor] = useState<"blocks" | "python">("blocks");
   const [ranProgram, setRanProgram] = useState(editor); // the program started last, whichever tab is open now
   const [pyCode, setPyCode] = useState(loadPython);
-  const [pyKey, setPyKey] = useState(0); // bumped to reload the editor with an example
   const [confirmClear, setConfirmClear] = useState(false);
   const [pyOutput, setPyOutput] = useState("");
+  const [isDeviceConnected, setIsDeviceConnected] = useState(false);
+  const [serialPort, setSerialPort] = useState<SerialPort | null>(null);
+  const outputPanelRef = useRef<ESP32OutputPanelHandle>(null);
+  const fileManagerRef = useRef<DeviceFileManagerHandle>(null);
+  const saveFileToDeviceRef = useRef<((filename: string, content: string) => Promise<void>) | undefined>(undefined);
+  const getPythonRef = useRef<(() => string) | null>(null);
+  const device = useESP32Runner();
+  const codeEditorRef = useRef<CodeEditorHandle>(null);
+  const [activeFileName, setActiveFileName] = useState("main.py");
 
   const onPyChange = useCallback((code: string) => {
     setPyCode(code);
@@ -131,8 +143,9 @@ export default function Home() {
       return;
     }
     setPyOutput("");
+    device.hide();
     sim.run(() => pythonProgram(getSkulpt(), pyCode, (text) => setPyOutput((out) => out + text)));
-  }, [sim, pyCode]);
+  }, [sim, pyCode, device]);
 
   const onRun = useCallback(() => {
     if (sim.mode !== "program") {
@@ -141,9 +154,87 @@ export default function Home() {
     }
     if (sim.running) return sim.stop();
     setRanProgram(editor);
+    device.hide();
     if (editor === "python") void runPython();
     else sim.run(getCodeRef.current?.() ?? "");
-  }, [sim, editor, runPython]);
+  }, [sim, editor, runPython, device]);
+
+    const carProgram = useCallback(
+    () => (editor === "python" ? pyCode : (getPythonRef.current?.() ?? "")),
+    [editor, pyCode],
+  );
+
+  const runOnDevice = useCallback(async () => {
+    if (!serialPort) {
+      toast.info("Connect the car first");
+      return;
+    }
+    const code = carProgram();
+    if (!code.trim()) {
+      toast.info("Write some code first!");
+      return;
+    }
+    try {
+      await serialStreamManager.initialize(serialPort);
+    } catch (error) {
+      toast.error(`Failed to run on the car: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    outputPanelRef.current?.showOutput();
+    const outcome = await device.run(code);
+    if (outcome === "error") toast.error("Your code stopped with an error - see Output");
+  }, [serialPort, carProgram, device]);
+
+  const saveToDevice = useCallback(async (filename: string, content: string) => {
+    if (!saveFileToDeviceRef.current) {
+      toast.info("Connect the car first");
+      return;
+    }
+    try {
+      await saveFileToDeviceRef.current(filename, content);
+      toast.success(
+        filename === "main.py" ? "Saved main.py to the car. It runs whenever the car powers on." : `Saved ${filename} to the car`,
+      );
+      fileManagerRef.current?.refreshFiles();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save file");
+    }
+  }, []);
+
+  const onOutputStop = useCallback(() => {
+    if (device.showing && device.isRunning) device.stop();
+    else if (sim.running) sim.stop();
+  }, [device, sim]);
+
+  const onOutputClear = useCallback(() => {
+    if (device.showing) device.clear();
+    else setPyOutput("");
+  }, [device]);
+
+  const deviceActions = (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => void runOnDevice()}
+        disabled={!serialPort}
+        title={serialPort ? "Run your blocks on the car (output in the Output tab)" : "Connect device first"}
+      >
+        <Zap aria-hidden="true" />
+        Run in ESP32
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => void saveToDevice("main.py", carProgram())}
+        disabled={!serialPort}
+        title={serialPort ? "Save your blocks to the car as main.py" : "Connect device first"}
+      >
+        <Save aria-hidden="true" />
+        Save Device
+      </Button>
+    </>
+  );
 
   const onCopyPython = async () => {
     try {
@@ -171,8 +262,7 @@ export default function Home() {
     if (editor === "python") {
       try {
         const { xmlToPython } = await import("@/blocks/robot-python");
-        onPyChange(xmlToPython(example.xml));
-        setPyKey((k) => k + 1);
+        codeEditorRef.current?.setActiveTabCode(xmlToPython(example.xml));
       } catch {
         toast.error("Couldn't load that example. Try again.");
         return;
@@ -212,40 +302,75 @@ export default function Home() {
           logoSrc="/brand/obo-playground-wordmark.webp"
           logoSrcDark="/brand/obo-playground-wordmark-dark.webp"
           actions={<ExamplesMenu onPick={onPickExample} />}
+          connectionState={isDeviceConnected ? "connected" : "disconnected"}
+        />
+      }
+      sidebar={
+        <DeviceFileManager
+          ref={fileManagerRef}
+          serialPort={serialPort}
+          isConnected={serialPort !== null}
+          activeFileName={activeFileName}
+          onError={(error) => toast.error(error)}
+                    onOpenFileInEditor={(name, content) => {
+            setEditor("python");
+            codeEditorRef.current?.openFileInTab(name, content);
+          }}
+          onConnect={() => outputPanelRef.current?.connectToDevice()}
+          onDisconnect={() => outputPanelRef.current?.resetConnection()}
         />
       }
     >
       <WorkspaceColumn grow={3} collapsible collapsedSize={0}>
-        {/* Both stay mounted so switching keeps the Blockly workspace and the editor's undo history. */}
-        <div className={editor === "blocks" ? "h-full" : "hidden"}>
-          <BlocksEditor
-            getCodeRef={getCodeRef}
-            loadBlocksRef={loadBlocksRef}
-            world={{ key: trackKey, track }}
-            onImportWorld={(key, t) => applyTrack(t, key)}
-            title={modeSwitch}
-          />
-        </div>
-        <CodeEditor
-          key={pyKey}
-          className={editor === "python" ? "h-full" : "hidden"}
-          title={modeSwitch}
-          singleFile
-          code={pyCode}
-          onChange={onPyChange}
-          onCopy={onCopyPython}
-          onExport={onExportPython}
-          onClear={() => setConfirmClear(true)}
-          footer={
-            <Terminal
-              className="shrink-0 rounded-none border-x-0 border-b-0"
-              output={pyOutput}
-              label="Program output"
-              placeholder="Your print() output shows here."
-              rows={5}
+        <ResizablePanelGroup direction="vertical" className="gap-2">
+          <ResizablePanel defaultSize={68} minSize={20}>
+            {/* Both stay mounted so switching keeps the Blockly workspace and the editor's undo history. */}
+            <div className={editor === "blocks" ? "h-full" : "hidden"}>
+              <BlocksEditor
+                getCodeRef={getCodeRef}
+                getPythonRef={getPythonRef}
+                loadBlocksRef={loadBlocksRef}
+                world={{ key: trackKey, track }}
+                onImportWorld={(key, t) => applyTrack(t, key)}
+                title={modeSwitch}
+                actions={deviceActions}
+              />
+            </div>
+            <CodeEditor
+              ref={codeEditorRef}
+              className={editor === "python" ? "h-full" : "hidden"}
+              title={modeSwitch}
+              defaultFileName="main.py"
+              onActiveTabChange={setActiveFileName}
+              code={pyCode}
+              onChange={onPyChange}
+              onCopy={onCopyPython}
+              onExport={onExportPython}
+              onClear={() => setConfirmClear(true)}
+              onRunInESP32={() => void runOnDevice()}
+              onSaveToDevice={(filename, content) => void saveToDevice(filename, content)}
+              isConnected={serialPort !== null}
             />
-          }
-        />
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel defaultSize={32} minSize={15}>
+            <ESP32OutputPanel
+              ref={outputPanelRef}
+              output={device.showing ? device.output : pyOutput}
+              onClear={onOutputClear}
+              onStop={onOutputStop}
+              code={pyCode}
+              onStatusUpdate={(status) => toast.info(status)}
+              onError={(error) => toast.error(error)}
+              onSaveFileToDevice={(saveFunc) => {
+                saveFileToDeviceRef.current = saveFunc;
+              }}
+              onConnectionStatusChange={setIsDeviceConnected}
+              onSerialPortChange={setSerialPort}
+              className="h-full"
+            />
+          </ResizablePanel>
+        </ResizablePanelGroup>
       </WorkspaceColumn>
       <WorkspaceColumn grow={4}>
         <WorldPanel
@@ -278,8 +403,7 @@ export default function Home() {
         confirmLabel="Clear"
         tone="danger"
         onConfirm={() => {
-          onPyChange(PYTHON_START);
-          setPyKey((k) => k + 1);
+          codeEditorRef.current?.setActiveTabCode(PYTHON_START);
           setConfirmClear(false);
         }}
       />
