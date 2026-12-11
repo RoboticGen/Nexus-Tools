@@ -16,14 +16,15 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
-import { EXAMPLES, PYTHON_EXAMPLE } from "@/blocks/examples";
+import { PYTHON_EXAMPLE } from "@/blocks/examples";
 import { Dashboard } from "@/components/dashboard";
-import { ExamplesMenu, type Example } from "@/components/examples-menu";
 import { WorldPanel } from "@/components/world-panel";
 import { SCENE_COLORS, type CameraView } from "@/scene/world-scene";
 import { PlaygroundSim } from "@/sim/playground-sim";
 import { pythonProgram } from "@/sim/python-program";
 import { TRACK_PRESETS, trackFromPreset, type Track } from "@/sim/track";
+
+import type { Example } from "@/components/world-menu";
 
 const BlocksEditor = dynamic(() => import("@/components/blocks-editor").then((m) => m.BlocksEditor), {
   ssr: false,
@@ -207,12 +208,6 @@ export default function Home() {
     toast.success(`Loaded “${example.title}” on ${TRACK_PRESETS[example.track].name}. Press Run!`);
   };
 
-  const onTrackChange = (key: string) => {
-    const example = EXAMPLES.find((e) => e.track === key);
-    if (example) askToLoad(example);
-    else applyTrack(trackFromPreset(key), key);
-  };
-
   // Asks before replacing the code, unless the user ticked "Remember my choice".
   const askToLoad = (example: Example) => {
     if (loadWithoutAsking) void loadExample(example);
@@ -246,7 +241,6 @@ export default function Home() {
           title="Obo Playground"
           logoSrc="/brand/obo-playground-wordmark.webp"
           logoSrcDark="/brand/obo-playground-wordmark-dark.webp"
-          actions={<ExamplesMenu onPick={askToLoad} />}
         />
       }
     >
@@ -292,7 +286,7 @@ export default function Home() {
           colors={colors}
           onRun={onRun}
           program={(snap?.running ? ranProgram : editor) === "python" ? "Python" : "blocks"}
-          onTrackChange={onTrackChange}
+          onPickWorld={askToLoad}
           onViewChange={(name) => setView((v) => ({ name, nonce: v.nonce + 1 }))}
         />
       </WorkspaceColumn>
@@ -313,13 +307,9 @@ export default function Home() {
           setRememberTicked(false); // Cancel ignores the tick
         }}
         title={askExample ? `Load the “${askExample.title}” example?` : ""}
-        description={
-          askExample &&
-          `${TRACK_PRESETS[askExample.track].name} opens with its example program. This replaces your blocks and your Python code.`
-        }
         confirmLabel="Load example"
         footerStart={
-          <Label htmlFor="remember-example-choice" className="font-normal">
+          <Label htmlFor="remember-example-choice" className="font-normal whitespace-nowrap">
             <Checkbox
               id="remember-example-choice"
               checked={rememberTicked}

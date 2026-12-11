@@ -13,12 +13,15 @@ import type { Track } from "@/sim/track";
 
 const BAR_FULL_SCALE_M = 1; // bars fill at 1 m; the number shows the real reading
 
+// A row needs about 15rem for label, bar and number. In a narrower column (tablets, a dragged
+// splitter) the bar would shrink to nothing and the number would be clipped, so the bar hides and
+// the number keeps its full width, wrapping under the label if it must.
 function Row({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-3 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
       <span className="text-muted-foreground w-14 shrink-0">{label}</span>
-      <div className="bg-muted relative h-2 flex-1 overflow-hidden rounded-full">{children}</div>
-      <span className="w-24 shrink-0 text-right font-mono text-xs whitespace-nowrap tabular-nums">{value}</span>
+      <div className="bg-muted relative hidden h-2 flex-1 overflow-hidden rounded-full @[15rem]:block">{children}</div>
+      <span className="ml-auto shrink-0 text-right font-mono text-xs whitespace-nowrap tabular-nums @[15rem]:w-24">{value}</span>
     </div>
   );
 }
@@ -62,7 +65,7 @@ export function Dashboard({
     // p-px: the cards' outline is a 1px ring outside their box; the padding keeps overflow-y-auto from
     // clipping it and lands it where the panels' borders are. Cards don't shrink, so a short column
     // scrolls; the last one grows, so in a tall window the column ends level with the panels beside it.
-    <div className="flex h-full flex-col gap-2 overflow-y-auto p-px [&>*]:shrink-0 [&>*:last-child]:grow">
+    <div className="@container flex h-full flex-col gap-2 overflow-y-auto p-px [&>*]:shrink-0 [&>*:last-child]:grow">
       <Card size="sm">
         <CardHeader>
           <CardTitle>Distance sensors</CardTitle>

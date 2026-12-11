@@ -8,37 +8,39 @@ export class OboCategory extends Blockly.ToolboxCategory {
   iconDom_: HTMLElement | null = null;
   barDiv_: HTMLDivElement | null = null;
 
-  /** @override */
-  constructor(categoryDef: any, toolbox: any, opt_parent: any) {
-    super(categoryDef, toolbox, opt_parent);
+  /**
+   * Styles the row while Blockly builds it, not afterwards: Blockly measures the category
+   * column right after this and places the flyout at that width. Styling it later (it was a
+   * setTimeout) made the rows 16px wider than measured, so the flyout overlapped them.
+   * @override
+   */
+  protected override createDom_(): HTMLDivElement {
+    const dom = super.createDom_();
+    if (this.rowDiv_) {
+      this.rowDiv_.style.borderRadius = '6px';
+      this.rowDiv_.style.padding = '4px 8px';
+      this.rowDiv_.style.transition = 'all 0.2s ease';
+      this.rowDiv_.style.position = 'relative';
+      this.rowDiv_.style.marginBottom = '8px';
+      this.rowDiv_.style.marginLeft = '4px';
+      this.rowDiv_.style.marginRight = '4px';
+      this.rowDiv_.style.display = 'flex';
+      this.rowDiv_.style.alignItems = 'center';
+      this.rowDiv_.style.overflow = 'visible';
 
-    // Deferred: rowDiv_ does not exist until Blockly has built the category DOM.
-    setTimeout(() => {
-      if (this.rowDiv_) {
-        this.rowDiv_.style.borderRadius = '6px';
-        this.rowDiv_.style.padding = '4px 8px';
-        this.rowDiv_.style.transition = 'all 0.2s ease';
-        this.rowDiv_.style.position = 'relative';
-        this.rowDiv_.style.marginBottom = '8px';
-        this.rowDiv_.style.marginLeft = '4px';
-        this.rowDiv_.style.marginRight = '4px';
-        this.rowDiv_.style.display = 'flex';
-        this.rowDiv_.style.alignItems = 'center';
-        this.rowDiv_.style.overflow = 'visible';
+      this.barDiv_ = document.createElement('div');
+      this.barDiv_.style.position = 'absolute';
+      this.barDiv_.style.top = '4px';
+      this.barDiv_.style.bottom = '4px';
+      this.barDiv_.style.right = '2px';
+      this.barDiv_.style.width = '4px';
+      this.barDiv_.style.borderRadius = '2px';
+      this.barDiv_.style.backgroundColor = 'transparent';
+      this.barDiv_.style.transition = 'background-color 0.2s ease';
 
-        this.barDiv_ = document.createElement('div');
-        this.barDiv_.style.position = 'absolute';
-        this.barDiv_.style.top = '4px';
-        this.barDiv_.style.bottom = '4px';
-        this.barDiv_.style.right = '2px';
-        this.barDiv_.style.width = '4px';
-        this.barDiv_.style.borderRadius = '2px';
-        this.barDiv_.style.backgroundColor = 'transparent';
-        this.barDiv_.style.transition = 'background-color 0.2s ease';
-
-        this.rowDiv_.appendChild(this.barDiv_);
-      }
-    }, 0);
+      this.rowDiv_.appendChild(this.barDiv_);
+    }
+    return dom;
   }
 
   /** Paints label and icon to contrast against `background` — not always the category colour, since a selected row flips to white. */

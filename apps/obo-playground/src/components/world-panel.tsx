@@ -4,17 +4,17 @@ import { Alert, AlertDescription, AlertTitle } from "@nexus-tools/design-system/
 import { Badge } from "@nexus-tools/design-system/components/ui/badge";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { Panel } from "@nexus-tools/design-system/components/ui/panel";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@nexus-tools/design-system/components/ui/select";
 import { Spinner } from "@nexus-tools/design-system/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolbar";
-import { Car, Grid3x3, Joystick, Map as MapIcon, Play, Puzzle, RotateCcw, Square } from "lucide-react";
+import { Car, Grid3x3, Joystick, Play, Puzzle, RotateCcw, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { WorldMenu, type Example } from "@/components/world-menu";
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
-import { TRACK_PRESETS, type Track } from "@/sim/track";
 
 import type { Mode, PlaygroundSim, Snapshot } from "@/sim/playground-sim";
+import type { Track } from "@/sim/track";
 
 const VIEWS = [
   { name: "chase", label: "Chase view: follow the car (1)", icon: Car },
@@ -36,7 +36,7 @@ export function WorldPanel({
   colors,
   onRun,
   program,
-  onTrackChange,
+  onPickWorld,
   onViewChange,
 }: {
   sim: PlaygroundSim | null;
@@ -47,7 +47,7 @@ export function WorldPanel({
   colors: SceneColors;
   onRun: () => void;
   program: string;
-  onTrackChange: (key: string) => void;
+  onPickWorld: (example: Example) => void;
   onViewChange: (name: CameraView) => void;
 }) {
   const engine = snap?.engine ?? "loading";
@@ -80,20 +80,7 @@ export function WorldPanel({
       className="h-full"
       actions={
         <>
-          <Select value={trackKey} onValueChange={onTrackChange}>
-            <SelectTrigger size="sm" aria-label="Track" className="w-44">
-              <MapIcon aria-hidden="true" className="text-brand-teal" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(TRACK_PRESETS).map(([key, p]) => (
-                <SelectItem key={key} value={key}>
-                  {p.name}
-                </SelectItem>
-              ))}
-              {trackKey === "custom" && <SelectItem value="custom">Custom track</SelectItem>}
-            </SelectContent>
-          </Select>
+          <WorldMenu trackKey={trackKey} onPick={onPickWorld} />
           <ToolbarSeparator />
           <Button size="sm" onClick={onRun} disabled={engine !== "ready"}>
             {snap?.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
