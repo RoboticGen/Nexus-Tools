@@ -1,7 +1,4 @@
-/**
- * Pyodide Loader
- * Initialize and manage Python execution environment using WebWorker
- */
+/** Pyodide Loader Initialize and manage Python execution environment using WebWorker */
 
 import type { WorkerMessage, WorkerResponse } from './types';
 
@@ -24,14 +21,15 @@ export class PyodideLoader {
 
   /**
    * Initialize the WebWorker
-   * @param workerUrl URL to the worker.js file
+   * @param workerUrl URL to the worker.js file, or a function that creates the worker: pass
+   * `() => new Worker(new URL("./my.worker.ts", import.meta.url))` for a worker the app's bundler builds.
    */
-  public initializeWorker(workerUrl: string | URL): Worker {
+  public initializeWorker(workerUrl: string | URL | (() => Worker)): Worker {
     if (this.worker) {
       return this.worker;
     }
 
-    this.worker = new Worker(workerUrl);
+    this.worker = typeof workerUrl === "function" ? workerUrl() : new Worker(workerUrl);
 
     this.worker.onerror = (event: ErrorEvent) => {
       console.error("Worker error:", event.message);
@@ -57,9 +55,7 @@ export class PyodideLoader {
     return this.worker;
   }
 
-  /**
-   * Send a message to the worker
-   */
+  /** Send a message to the worker */
   public sendMessage(message: WorkerMessage): void {
     if (!this.worker) {
       throw new Error('Worker not initialized');
@@ -67,23 +63,25 @@ export class PyodideLoader {
     this.worker.postMessage(message);
   }
 
-  /**
-   * Run Python code
-   */
+  /** Send any message, for a worker with its own protocol; `transfer` moves ports and buffers into it. */
+  public post(message: unknown, transfer: Transferable[] = []): void {
+    if (!this.worker) {
+      throw new Error('Worker not initialized');
+    }
+    this.worker.postMessage(message, transfer);
+  }
+
+  /** Run Python code */
   public runCode(code: string): void {
     this.sendMessage({ command: 'run', code });
   }
 
-  /**
-   * Send input to Python stdin
-   */
+  /** Send input to Python stdin */
   public sendInput(input: string): void {
     this.sendMessage({ command: 'input', code: input });
   }
 
-  /**
-   * Terminate the worker
-   */
+  /** Terminate the worker */
   public terminate(): void {
     if (this.worker) {
       this.worker.terminate();
@@ -91,25 +89,19 @@ export class PyodideLoader {
     }
   }
 
-  /**
-   * Stop execution and restart worker
-   */
-  public stopAndRestart(workerUrl: string | URL): void {
+  /** Stop execution and restart worker */
+  public stopAndRestart(workerUrl: string | URL | (() => Worker)): void {
     this.terminate();
     this.initializeWorker(workerUrl);
   }
 
-  /**
-   * Get the current worker instance
-   */
+  /** Get the current worker instance */
   public getWorker(): Worker | null {
     return this.worker;
   }
 }
 
-/**
- * Create a simple loader instance with default terminal-based output
- */
+/** Create a simple loader instance with default terminal-based output */
 export function createTerminalLoader(terminalId: string = 'terminal-output'): PyodideLoader {
   const getTerminal = (): HTMLTextAreaElement | null => {
     if (typeof window !== 'undefined') {
