@@ -2,7 +2,15 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
+
+import { useChatAnchor, AVATAR_SIZE } from "@/hooks/use-chat-anchor";
+import { useVersionHistory } from "@/hooks/use-version-history";
+
+import { ChatAvatar, type AvatarMood } from "./chat-avatar";
+
 import type { ConversationMessage } from "@/agent/types";
+
+import "./chat-panel.css";
 
 interface ChatMessage {
   id: number;
@@ -10,15 +18,44 @@ interface ChatMessage {
   sender: "user" | "bot";
   timestamp: Date;
   isJson?: boolean;
+  /** Set on the bot message that owns a generated code version. */
+  versionId?: number;
+  /** True once the owned version has been undone. */
+  discarded?: boolean;
+  /** True when the message sits after the active version, so it is out of the agent's context. */
+  orphaned?: boolean;
+  /** Locally generated note (restore/undo); never counted as conversation. */
+  isSystemNote?: boolean;
+  userMessageId?: number; // Link to the user message that prompted this response
 }
+
+/*
+ * User-facing failure text. Anything technical — node names, exception
+ * messages, converter output — goes to console.error instead, so the panel
+ * never reads like a stack trace.
+ */
+const FALLBACK_ERROR = "Something went wrong while I was working on that. Please try again.";
+const BLOCKS_ERROR =
+  "I wrote the code, but couldn't turn it into blocks. Try rephrasing what you'd like to build.";
+const OFFLINE_ERROR = "I couldn't reach the assistant. Check your connection and try again.";
 
 interface ChatPanelProps {
   onImportJson?: (jsonString: string) => boolean;
+  /** Applies a previously generated workspace JSON (same effect as import, different notification). */
+  onRestoreJson?: (jsonString: string) => boolean;
+  /** Reads the workspace as it stands right now, used as a version's parent snapshot. */
+  onGetWorkspaceJson?: () => string | null;
   onConvertPython?: (pythonCode: string) => Promise<string | null>;
   currentCode?: string;
 }
 
-export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPanelProps) {
+export function ChatPanel({
+  onImportJson,
+  onRestoreJson,
+  onGetWorkspaceJson,
+  onConvertPython,
+  currentCode,
+}: ChatPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -31,67 +68,71 @@ export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPa
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [conversationHistory, setConversationHistory] = useState<ConversationMessage[]>([]);
-  const [isDragging, setIsDragging] = useState(false);
-  const [position, setPosition] = useState({ x: -1, y: -1 });
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [isClosing, setIsClosing] = useState(false);
   const [size, setSize] = useState({ width: 350, height: 460 });
   const [isResizing, setIsResizing] = useState(false);
   const [selectedMode, setSelectedMode] = useState<"agent" | "ask">("agent");
+  const [reaction, setReaction] = useState<AvatarMood | null>(null);
   const resizeStartRef = useRef({ x: 0, y: 0, width: 0, height: 0 });
+  const reactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const { activeVersionId, pushVersion, getVersion, restoreVersion, discardVersion } =
+    useVersionHistory();
+
+  // The avatar is the anchor; the panel's position is derived from it.
+  const { avatarPos, isDragging, startDrag, placement, ready } = useChatAnchor(
+    size.width,
+    size.height
+  );
 
   const chatRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
-
-  // Set default position on mount (bottom-right corner)
-  useEffect(() => {
-    if (position.x === -1 && position.y === -1) {
-      setPosition({
-        x: window.innerWidth - 380,
-        y: window.innerHeight - 520,
-      });
-    }
-  }, [position]);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Drag handlers
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      if (!chatRef.current) return;
-      setIsDragging(true);
-      setDragOffset({
-        x: e.clientX - position.x,
-        y: e.clientY - position.y,
-      });
-      e.preventDefault();
+  useEffect(
+    () => () => {
+      if (reactionTimerRef.current) clearTimeout(reactionTimerRef.current);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     },
-    [position]
+    []
   );
 
-  useEffect(() => {
-    if (!isDragging) return;
+  /** Play a one-off reaction pose, then settle back to the live state. */
+  const react = useCallback((mood: AvatarMood, holdMs = 2200) => {
+    if (reactionTimerRef.current) clearTimeout(reactionTimerRef.current);
+    setReaction(mood);
+    reactionTimerRef.current = setTimeout(() => setReaction(null), holdMs);
+  }, []);
 
-    const handleMouseMove = (e: MouseEvent) => {
-      const newX = Math.max(0, Math.min(e.clientX - dragOffset.x, window.innerWidth - 360));
-      const newY = Math.max(0, Math.min(e.clientY - dragOffset.y, window.innerHeight - 100));
-      setPosition({ x: newX, y: newY });
-    };
+  // A momentary reaction wins; otherwise the pose tracks what is happening now.
+  const mood: AvatarMood =
+    reaction ?? (isLoading ? "thinking" : input.trim() ? "typing" : "idle");
 
-    const handleMouseUp = () => {
-      setIsDragging(false);
-    };
+  /** Unfold and fold the panel, letting the closing animation finish first. */
+  const togglePanel = useCallback(() => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    if (isOpen) {
+      setIsClosing(true);
+      closeTimerRef.current = setTimeout(() => {
+        setIsOpen(false);
+        setIsClosing(false);
+      }, 190);
+    } else {
+      setIsClosing(false);
+      setIsOpen(true);
+    }
+  }, [isOpen]);
 
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", handleMouseUp);
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [isDragging, dragOffset]);
+  const handleAvatarPointerDown = useCallback(
+    (e: React.PointerEvent) => startDrag(e, togglePanel),
+    [startDrag, togglePanel]
+  );
 
   // ── Resize handlers ────────────────────────────────────────────────────────
   const MIN_W = 280;
@@ -134,45 +175,15 @@ export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPa
     };
   }, [isResizing]);
 
-  // Touch drag handlers
-  const handleTouchStart = useCallback(
-    (e: React.TouchEvent) => {
-      if (!chatRef.current) return;
-      const touch = e.touches[0];
-      setIsDragging(true);
-      setDragOffset({
-        x: touch.clientX - position.x,
-        y: touch.clientY - position.y,
-      });
-    },
-    [position]
-  );
-
-  useEffect(() => {
-    if (!isDragging) return;
-
-    const handleTouchMove = (e: TouchEvent) => {
-      const touch = e.touches[0];
-      const newX = Math.max(0, Math.min(touch.clientX - dragOffset.x, window.innerWidth - 360));
-      const newY = Math.max(0, Math.min(touch.clientY - dragOffset.y, window.innerHeight - 100));
-      setPosition({ x: newX, y: newY });
-    };
-
-    const handleTouchEnd = () => {
-      setIsDragging(false);
-    };
-
-    window.addEventListener("touchmove", handleTouchMove, { passive: false });
-    window.addEventListener("touchend", handleTouchEnd);
-    return () => {
-      window.removeEventListener("touchmove", handleTouchMove);
-      window.removeEventListener("touchend", handleTouchEnd);
-    };
-  }, [isDragging, dragOffset]);
-
   const handleSend = useCallback(async () => {
     const trimmed = input.trim();
     if (!trimmed) return;
+
+    // Snapshot the state this turn branches off from. Whatever the agent
+    // produces stays applied unless the user undoes it, so these are only
+    // needed to make the new version undoable later.
+    const parentJson = onGetWorkspaceJson?.() ?? null;
+    const parentHistory = conversationHistory;
 
     const userMessage: ChatMessage = {
       id: Date.now(),
@@ -193,9 +204,10 @@ export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPa
           id: Date.now() + 1,
           text: success
             ? "JSON detected and imported to workspace successfully!"
-            : "That didn't look like a valid Blockly workspace JSON. Please check the format and try again.",
+            : "That doesn't look like a workspace I can open. Please check the file and try again.",
           sender: "bot",
           timestamp: new Date(),
+          isSystemNote: !success,
         };
         setMessages((prev) => [...prev, botMessage]);
       }, 400);
@@ -222,10 +234,20 @@ export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPa
       setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
 
       if (data.error && !data.reply) {
+        // The server already sanitised this; show it as the assistant speaking,
+        // with no agent label attached — a failure is not an agent's output.
+        console.error("[chat] /api/chat returned an error:", data);
         setMessages((prev) => [
           ...prev,
-          { id: Date.now() + 2, text: `Error: ${data.error}`, sender: "bot", timestamp: new Date() },
+          {
+            id: Date.now() + 2,
+            text: data.error || FALLBACK_ERROR,
+            sender: "bot",
+            timestamp: new Date(),
+            isSystemNote: true,
+          },
         ]);
+        react("reject", 1600);
         return;
       }
 
@@ -233,34 +255,40 @@ export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPa
       const agentKind: string | undefined = data.agent; // "question" | "code_generation"
 
       // Show the text reply with a subtle agent label
-      const agentLabel =
-        agentKind === "code_generation"
-          ? "🛠️ Code Generation Agent"
-          : agentKind === "code_completion"
-          ? "🔧 Code Completion Agent"
-          : agentKind === "question"
-          ? "💡 Question Agent"
-          : undefined;
+      // const agentLabel =
+      //   agentKind === "code_generation"
+      //     ? "🛠️ Code Generation Agent"
+      //     : agentKind === "code_completion"
+      //     ? "🔧 Code Completion Agent"
+      //     : agentKind === "question"
+      //     ? "💡 Question Agent"
+      //     : undefined;
+
+      const isCodeGeneration = agentKind === "code_generation" || agentKind === "code_completion";
 
       setMessages((prev) => [
         ...prev,
         {
           id: Date.now() + 2,
-          text: agentLabel ? `[${agentLabel}]\n\n${reply}` : reply,
+          text: reply,
           sender: "bot",
           timestamp: new Date(),
+          userMessageId: userMessage.id,
         },
       ]);
 
-      // Update multi-turn conversation history
-      setConversationHistory((prev) => [
-        ...prev,
+      // This exchange joins the context immediately, for questions and code
+      // generation alike. A code version snapshots it so restoring that version
+      // later can rewind the context to exactly this point.
+      const historyAfter: ConversationMessage[] = [
+        ...parentHistory,
         { role: "user", parts: [{ text: trimmed }] },
         { role: "model", parts: [{ text: reply }] },
-      ]);
+      ];
+      setConversationHistory(historyAfter);
 
       // ── Code generation: auto-convert Python → blocks ──────
-      if ((agentKind === "code_generation" || agentKind === "code_completion") && data.pythonCode && onConvertPython) {
+      if (isCodeGeneration && data.pythonCode && onConvertPython) {
         const convertingId = Date.now() + 3;
         setMessages((prev) => [
           ...prev,
@@ -282,69 +310,184 @@ export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPa
             try {
               const parsed = JSON.parse(jsonResult);
               if (parsed.error) {
+                console.error("[chat] Python → blocks conversion error:", parsed.error);
                 setMessages((prev) => [
                   ...prev,
                   {
                     id: Date.now() + 4,
-                    text: `Block conversion error: ${parsed.error}`,
+                    text: BLOCKS_ERROR,
                     sender: "bot",
                     timestamp: new Date(),
+                    isSystemNote: true,
                   },
                 ]);
+                react("reject", 1600);
               } else if (onImportJson) {
                 const success = onImportJson(jsonResult);
+                const versionId = success
+                  ? pushVersion({
+                      id: Date.now() + 5,
+                      label: trimmed,
+                      json: jsonResult,
+                      parentJson,
+                      history: historyAfter,
+                      parentHistory,
+                    }).id
+                  : undefined;
+
                 setMessages((prev) => [
                   ...prev,
                   {
                     id: Date.now() + 4,
                     text: success
                       ? "✅ Code imported as blocks in your workspace!"
-                      : "Code was generated but the workspace could not be updated. Please try again.",
+                      : BLOCKS_ERROR,
                     sender: "bot",
                     timestamp: new Date(),
+                    versionId,
+                    isSystemNote: !success,
                   },
                 ]);
+                react(success ? "result" : "reject", success ? 2200 : 1600);
               }
             } catch { /* not an error object */ }
           } else {
+            console.error("[chat] Python → blocks conversion returned no result");
             setMessages((prev) => [
               ...prev,
               {
                 id: Date.now() + 4,
-                text: "Code was generated but block conversion returned no result.",
+                text: BLOCKS_ERROR,
                 sender: "bot",
                 timestamp: new Date(),
+                isSystemNote: true,
               },
             ]);
+            react("reject", 1600);
           }
         } catch (convErr) {
+          console.error("[chat] Python → blocks conversion failed:", convErr);
           setMessages((prev) => prev.filter((m) => m.id !== convertingId));
           setMessages((prev) => [
             ...prev,
             {
               id: Date.now() + 4,
-              text: `Block conversion failed: ${convErr instanceof Error ? convErr.message : String(convErr)}`,
+              text: BLOCKS_ERROR,
               sender: "bot",
               timestamp: new Date(),
+              isSystemNote: true,
             },
           ]);
+          react("reject", 1600);
         }
       }
     } catch (err) {
+      console.error("[chat] Request to /api/chat failed:", err);
       setMessages((prev) => prev.filter((m) => m.id !== thinkingId));
       setMessages((prev) => [
         ...prev,
         {
           id: Date.now() + 2,
-          text: `Failed to reach assistant: ${err instanceof Error ? err.message : String(err)}`,
+          text: OFFLINE_ERROR,
           sender: "bot",
           timestamp: new Date(),
+          isSystemNote: true,
         },
       ]);
+      react("reject", 1600);
     } finally {
       setIsLoading(false);
     }
-  }, [input, conversationHistory, currentCode, onImportJson, onConvertPython]);
+  }, [
+    input,
+    conversationHistory,
+    currentCode,
+    selectedMode,
+    onImportJson,
+    onConvertPython,
+    onGetWorkspaceJson,
+    pushVersion,
+    react,
+  ]);
+
+  /** Appends a locally generated note that never enters the agent's context. */
+  const appendNote = useCallback((text: string) => {
+    setMessages((prev) => [
+      ...prev,
+      { id: Date.now(), text, sender: "bot", timestamp: new Date(), isSystemNote: true },
+    ]);
+  }, []);
+
+  /**
+   * Flags every real message after `versionId`'s message as out of context.
+   * Messages added afterwards start fresh, so jumping forward to a newer
+   * version simply re-runs this and clears the flags it no longer needs.
+   */
+  const markContextUpTo = useCallback((versionId: number, includeOwner = false) => {
+    setMessages((prev) => {
+      const targetIndex = prev.findIndex((m) => m.versionId === versionId);
+      if (targetIndex < 0) return prev;
+      return prev.map((m, i) => {
+        if (m.isSystemNote) return m;
+        const orphaned = includeOwner ? i >= targetIndex : i > targetIndex;
+        return m.orphaned === orphaned ? m : { ...m, orphaned };
+      });
+    });
+  }, []);
+
+  /** Make an earlier generation current again: workspace, context and all. */
+  const handleRestoreVersion = useCallback(
+    (versionId: number) => {
+      const version = getVersion(versionId);
+      if (!version) return;
+
+      // Only move the pointer once the blocks are actually back, so a failed
+      // load can't leave the panel claiming a version it never applied.
+      const applied = (onRestoreJson ?? onImportJson)?.(version.json) ?? false;
+      if (!applied) {
+        appendNote("⚠️ Could not restore that version — the workspace was left unchanged.");
+        return;
+      }
+
+      restoreVersion(versionId);
+      setConversationHistory(version.history);
+      markContextUpTo(versionId);
+      react("accept");
+      appendNote(
+        `↺ Restored the blocks from **${version.timestamp.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        })}** ("${version.label}"). Anything after it is out of context — we'll continue from here.`
+      );
+    },
+    [getVersion, restoreVersion, onRestoreJson, onImportJson, markContextUpTo, appendNote, react]
+  );
+
+  /** Throw the current generation away and fall back to what preceded it. */
+  const handleDiscardVersion = useCallback(
+    (versionId: number) => {
+      const version = getVersion(versionId);
+      if (!version) return;
+
+      // An empty parent means the workspace had no blocks before this version;
+      // loading "{}" is what clears it back to that state.
+      const applied = (onRestoreJson ?? onImportJson)?.(version.parentJson ?? "{}") ?? false;
+      if (!applied) {
+        appendNote("⚠️ Could not revert those blocks — the workspace was left unchanged.");
+        return;
+      }
+
+      setConversationHistory(version.parentHistory);
+      markContextUpTo(versionId, true);
+      discardVersion(versionId);
+      react("reject");
+      setMessages((prev) =>
+        prev.map((m) => (m.versionId === versionId ? { ...m, discarded: true } : m))
+      );
+      appendNote("↶ Reverted to the blocks from before that request.");
+    },
+    [getVersion, discardVersion, onRestoreJson, onImportJson, markContextUpTo, appendNote, react]
+  );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -356,42 +499,40 @@ export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPa
     [handleSend]
   );
 
-  // Floating toggle button when chat is closed
-  if (!isOpen) {
-    return (
-      <button
-        className="chat-toggle-btn"
-        onClick={() => setIsOpen(true)}
-        title="Open Chat"
-        style={{
-          position: "fixed",
-          bottom: "1.5rem",
-          right: "1.5rem",
-        }}
-      >
-        <i className="fa fa-comment" />
-      </button>
-    );
-  }
+  // Nothing is placeable until the viewport has been measured on the client.
+  if (!ready) return null;
 
   return (
+    <>
+      <ChatAvatar
+        mood={mood}
+        isOpen={isOpen}
+        isDragging={isDragging}
+        size={AVATAR_SIZE}
+        x={avatarPos.x}
+        y={avatarPos.y}
+        onPointerDown={handleAvatarPointerDown}
+      />
+
+      {(isOpen || isClosing) && (
     <div
-      className="chat-panel"
+      className={`chat-panel ${isClosing ? "is-folding" : "is-unfolding"} open-${placement.side} open-${placement.vertical}`}
       ref={chatRef}
       style={{
-        left: `${position.x}px`,
-        top: `${position.y}px`,
+        left: `${placement.x}px`,
+        top: `${placement.y}px`,
         width: `${size.width}px`,
         height: `${size.height}px`,
+        // Aimed at the avatar, so the panel appears to unfold out of it.
+        transformOrigin: `${placement.originX}px ${placement.originY}px`,
         cursor: isDragging ? "grabbing" : "default",
       }}
     >
-      {/* Draggable header */}
+      {/* Dragging the header moves the avatar, so the pair travels together */}
       <div
         className="chat-header"
         ref={headerRef}
-        onMouseDown={handleMouseDown}
-        onTouchStart={handleTouchStart}
+        onPointerDown={startDrag}
         style={{ cursor: isDragging ? "grabbing" : "grab" }}
       >
         <div className="chat-header-left">
@@ -400,7 +541,7 @@ export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPa
         </div>
         <button
           className="chat-close-btn"
-          onClick={() => setIsOpen(false)}
+          onClick={togglePanel}
           title="Close Chat"
         >
           <i className="fa fa-xmark" />
@@ -409,28 +550,63 @@ export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPa
 
       {/* Messages area */}
       <div className="chat-messages">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`chat-message ${msg.sender === "user" ? "chat-message-user" : "chat-message-bot"}`}
-          >
-            <div className="chat-bubble">
-              {msg.sender === "bot" ? (
-                <div className="chat-markdown">
-                  <ReactMarkdown>{msg.text}</ReactMarkdown>
-                </div>
-              ) : (
-                <p style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</p>
-              )}
-              <span className="chat-time">
-                {msg.timestamp.toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
+        {messages.map((msg) => {
+          const version = msg.versionId !== undefined ? getVersion(msg.versionId) : null;
+          const isActiveVersion = version !== null && version.id === activeVersionId;
+
+          return (
+          <div key={msg.id} className={msg.orphaned ? "chat-entry-orphaned" : undefined}>
+            <div
+              className={`chat-message ${msg.sender === "user" ? "chat-message-user" : "chat-message-bot"}`}
+            >
+              <div className="chat-bubble">
+                {msg.sender === "bot" ? (
+                  <div className="chat-markdown">
+                    <ReactMarkdown>{msg.text}</ReactMarkdown>
+                  </div>
+                ) : (
+                  <p style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</p>
+                )}
+                <span className="chat-time">
+                  {msg.timestamp.toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </div>
             </div>
+            {msg.discarded && !version && (
+              <div className="chat-version-actions">
+                <span className="version-badge version-badge-discarded">↶ Reverted</span>
+              </div>
+            )}
+            {version && (
+              <div className="chat-version-actions">
+                {isActiveVersion ? (
+                  <>
+                    <span className="version-badge">✓ In your workspace</span>
+                    <button
+                      className="reject-btn"
+                      onClick={() => handleDiscardVersion(version.id)}
+                      title="Undo these blocks and go back to what came before"
+                    >
+                      ✕ Undo
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    className="restore-btn"
+                    onClick={() => handleRestoreVersion(version.id)}
+                    title="Put these blocks back in the workspace and continue from here"
+                  >
+                    ↺ Use this version
+                  </button>
+                )}
+              </div>
+            )}
           </div>
-        ))}
+          );
+        })}
         <div ref={messagesEndRef} />
       </div>
 
@@ -473,5 +649,7 @@ export function ChatPanel({ onImportJson, onConvertPython, currentCode }: ChatPa
         onMouseDown={handleResizeMouseDown}
       />
     </div>
+      )}
+    </>
   );
 }

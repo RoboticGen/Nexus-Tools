@@ -33,12 +33,16 @@ interface BlocklyEditorProps {
   onEditToggle?: (isEditing: boolean) => void;
   showNotification: (message: string) => void;
   onRegisterImporter?: (importer: (jsonString: string) => boolean) => void;
+  onRegisterRestore?: (restore: (backupJson: string) => boolean) => void;
+  onRegisterExportCurrentJson?: (exporter: () => string | null) => void;
 }
 
 export function BlocklyEditor({
   onCodeChange,
   showNotification,
   onRegisterImporter,
+  onRegisterRestore,
+  onRegisterExportCurrentJson,
 }: BlocklyEditorProps) {
   const blocklyDivRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<Blockly.Workspace | null>(null);
@@ -134,9 +138,13 @@ export function BlocklyEditor({
       onRegisterImporter((jsonString: string) => {
         try {
           const json = JSON.parse(jsonString);
+          
+          // Clear the workspace first before importing
+          workspace.clear();
+          
           const imported = importJson(json);
           if (imported) {
-            pythonGenerator.definitions_ = {};
+            (pythonGenerator as any).definitions_ = {};
             const code = pythonGenerator.workspaceToCode(workspace);
             onCodeChange(code);
             return true;
@@ -148,8 +156,52 @@ export function BlocklyEditor({
       });
     }
 
+    // Register the restore function for reverting to backup
+    if (onRegisterRestore) {
+      onRegisterRestore((backupJson: string) => {
+        try {
+          console.log("Restoring from backup:", backupJson);
+          const json = JSON.parse(backupJson);
+          
+          // Clear the workspace first before importing
+          workspace.clear();
+          
+          const imported = importJson(json);
+          if (imported) {
+            console.log("Backup restored successfully");
+            (pythonGenerator as any).definitions_ = {};
+            const code = pythonGenerator.workspaceToCode(workspace);
+            console.log("Generated code after restore:", code);
+            onCodeChange(code);
+            return true;
+          } else {
+            console.error("importJson returned false");
+            return false;
+          }
+        } catch (err) {
+          console.error("Error restoring backup:", err);
+          return false;
+        }
+      });
+    }
+
+    // Register export current JSON function
+    if (onRegisterExportCurrentJson) {
+      onRegisterExportCurrentJson(() => {
+        try {
+          const json = exportJson();
+          if (json && Object.keys(json).length > 0) {
+            return JSON.stringify(json);
+          }
+          return null;
+        } catch {
+          return null;
+        }
+      });
+    }
+
     return workspace;
-  }, [onCodeChange, onRegisterImporter]);
+  }, [onCodeChange, onRegisterImporter, onRegisterRestore, onRegisterExportCurrentJson]);
 
   // Initialize Blockly and define blocks
   useEffect(() => {

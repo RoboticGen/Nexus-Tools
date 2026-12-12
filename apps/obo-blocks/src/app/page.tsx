@@ -28,13 +28,15 @@ export default function Home() {
 
   const { copyTextToClipboard, downloadPythonFile } = useEditorHandlers();
 
+  // Refs to hold the workspace functions registered by BlocklyEditor
+  const importerRef = useRef<((jsonString: string) => boolean) | null>(null);
+  const restoreRef = useRef<((backupJson: string) => boolean) | null>(null);
+  const exportCurrentJsonRef = useRef<(() => string | null) | null>(null);
+
   const showNotification = useCallback((message: string) => {
     setNotification(message);
     setTimeout(() => setNotification(null), 1500);
   }, []);
-
-  // Ref to hold the workspace JSON importer registered by BlocklyEditor
-  const importerRef = useRef<((jsonString: string) => boolean) | null>(null);
 
   const handleRegisterImporter = useCallback(
     (importer: (jsonString: string) => boolean) => {
@@ -43,16 +45,52 @@ export default function Home() {
     []
   );
 
+  const handleRegisterRestore = useCallback(
+    (restore: (backupJson: string) => boolean) => {
+      restoreRef.current = restore;
+    },
+    []
+  );
+
+  const handleRegisterExportCurrentJson = useCallback(
+    (exporter: () => string | null) => {
+      exportCurrentJsonRef.current = exporter;
+    },
+    []
+  );
+
   const handleChatImportJson = useCallback(
     (jsonString: string): boolean => {
       if (importerRef.current) {
         const success = importerRef.current(jsonString);
-        if (success) showNotification("Workspace imported from chat");
+        if (success) {
+          showNotification("Workspace imported from chat");
+        }
         return success;
       }
       return false;
     },
     [showNotification]
+  );
+
+  /** Puts a previously generated version back into the workspace. */
+  const handleChatRestoreJson = useCallback(
+    (jsonString: string): boolean => {
+      const restore = restoreRef.current ?? importerRef.current;
+      if (!restore) {
+        showNotification("⚠️ Workspace is not ready yet");
+        return false;
+      }
+      const success = restore(jsonString);
+      showNotification(success ? "↺ Blocks restored" : "⚠️ Failed to restore those blocks");
+      return success;
+    },
+    [showNotification]
+  );
+
+  const handleGetWorkspaceJson = useCallback(
+    () => exportCurrentJsonRef.current?.() ?? null,
+    []
   );
 
   const handleConvertPython = useCallback(
@@ -106,7 +144,13 @@ export default function Home() {
   return (
     <div className="app-container">
       <Notification message={notification} />
-      <ChatPanel onImportJson={handleChatImportJson} onConvertPython={handleConvertPython} currentCode={code} />
+      <ChatPanel
+        onImportJson={handleChatImportJson}
+        onRestoreJson={handleChatRestoreJson}
+        onGetWorkspaceJson={handleGetWorkspaceJson}
+        onConvertPython={handleConvertPython}
+        currentCode={code}
+      />
       <Navbar />
 
       {isClient && (
@@ -117,6 +161,8 @@ export default function Home() {
               onEditToggle={handleEditToggleWrapper}
               showNotification={showNotification}
               onRegisterImporter={handleRegisterImporter}
+              onRegisterRestore={handleRegisterRestore}
+              onRegisterExportCurrentJson={handleRegisterExportCurrentJson}
             />
           </div>
 

@@ -1,0 +1,199 @@
+/* ==========================================================
+   Unfolding out of the avatar
+
+   transform-origin is set inline from the anchor placement, so these
+   keyframes scale toward whatever point the character occupies.
+   ========================================================== */
+
+.chat-panel.is-unfolding {
+  animation: chat-unfold 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.chat-panel.is-folding {
+  animation: chat-fold 0.19s ease-in forwards;
+  pointer-events: none;
+}
+
+@keyframes chat-unfold {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes chat-fold {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-panel.is-unfolding,
+  .chat-panel.is-folding {
+    animation-duration: 0.01s;
+  }
+}
+
+/*
+ * Below 480px globals.css pins the panel to the bottom of the screen, so the
+ * anchor-derived origin no longer points anywhere near the avatar.
+ */
+@media screen and (max-width: 480px) {
+  .chat-panel {
+    transform-origin: bottom center !important;
+  }
+}
+
+.chat-version-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0 12px;
+  animation: slideUp 0.3s ease-out;
+}
+
+/* Marks the generation currently applied to the workspace. */
+.version-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: #2ea878;
+  background: rgba(69, 189, 152, 0.14);
+  border: 1px solid rgba(69, 189, 152, 0.35);
+  white-space: nowrap;
+}
+
+.version-badge-discarded {
+  color: #d63450;
+  background: rgba(239, 71, 111, 0.12);
+  border-color: rgba(239, 71, 111, 0.3);
+}
+
+/* Older generations stay restorable for as long as the conversation lives. */
+.restore-btn {
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  color: #3f6fd8;
+  background: rgba(63, 111, 216, 0.1);
+  border: 1px solid rgba(63, 111, 216, 0.4);
+}
+
+.restore-btn:hover {
+  background: rgba(63, 111, 216, 0.2);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(63, 111, 216, 0.25);
+}
+
+.restore-btn:active {
+  transform: translateY(0);
+}
+
+/*
+ * Messages that sit after the restored version. They stay in the transcript
+ * for reference but no longer reach the agent, so they read as inactive.
+ */
+.chat-entry-orphaned {
+  opacity: 0.45;
+  filter: grayscale(0.35);
+  transition: opacity 0.2s ease;
+}
+
+.chat-entry-orphaned:hover {
+  opacity: 0.75;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.accept-btn,
+.reject-btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 100px;
+  justify-content: center;
+}
+
+.accept-btn {
+  background: linear-gradient(135deg, #45bd98 0%, #2ea878 100%);
+  color: white;
+  border: 1px solid rgba(69, 189, 152, 0.5);
+}
+
+.accept-btn:hover {
+  background: linear-gradient(135deg, #52cc9f 0%, #35b686 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(69, 189, 152, 0.3);
+}
+
+.accept-btn:active {
+  transform: translateY(0);
+}
+
+.reject-btn {
+  background: linear-gradient(135deg, #ef476f 0%, #d63450 100%);
+  color: white;
+  border: 1px solid rgba(239, 71, 111, 0.5);
+}
+
+.reject-btn:hover {
+  background: linear-gradient(135deg, #f45878 0%, #e01e42 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(239, 71, 111, 0.3);
+}
+
+.reject-btn:active {
+  transform: translateY(0);
+}
+
+/* Dark mode support */
+@media (prefers-color-scheme: dark) {
+  .accept-btn {
+    background: linear-gradient(135deg, #2d8f6d 0%, #206d54 100%);
+  }
+
+  .accept-btn:hover {
+    background: linear-gradient(135deg, #3ba07a 0%, #267a60 100%);
+  }
+
+  .reject-btn {
+    background: linear-gradient(135deg, #c63451 0%, #a01a35 100%);
+  }
+
+  .reject-btn:hover {
+    background: linear-gradient(135deg, #d43d58 0%, #b82238 100%);
+  }
+}
