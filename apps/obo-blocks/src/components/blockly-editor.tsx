@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  blocks,
   darkTheme,
   theme,
   toolbox,
@@ -180,8 +179,6 @@ export function BlocklyEditor({
     if (typeof window === "undefined") return;
 
     try {
-      Blockly.common.defineBlocks(blocks);
-      
       const merged = { ...pythonGenerator.forBlock, ...forBlock };
       Object.assign(pythonGenerator.forBlock, merged);
 
