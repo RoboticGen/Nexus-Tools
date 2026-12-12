@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  blocks,
   darkTheme,
   theme,
   toolbox,
@@ -39,12 +38,18 @@ interface BlocklyEditorProps {
   onEditToggle?: (isEditing: boolean) => void;
   showNotification: (message: string) => void;
   className?: string;
+  onRegisterImporter?: (importer: (jsonString: string) => boolean) => void;
+  onRegisterRestore?: (restore: (jsonString: string) => boolean) => void;
+  onRegisterExportCurrentJson?: (exporter: () => string | null) => void;
 }
 
 export function BlocklyEditor({
   onCodeChange,
   showNotification,
   className,
+  onRegisterImporter,
+  onRegisterRestore,
+  onRegisterExportCurrentJson,
 }: BlocklyEditorProps) {
   const blocklyDivRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<Blockly.Workspace | null>(null);
@@ -142,15 +147,38 @@ export function BlocklyEditor({
 
     workspaceRef.current = workspace;
     setWorkspace(workspace);
+
+    const applyWorkspaceJson = (jsonString: string) => {
+      try {
+        workspace.clear();
+        if (!importJson(JSON.parse(jsonString))) return false;
+        (pythonGenerator as any).definitions_ = {};
+        onCodeChange((pythonGenerator as any).workspaceToCode(workspace));
+        return true;
+      } catch (error) {
+        console.error("Unable to load workspace JSON:", error);
+        return false;
+      }
+    };
+
+    onRegisterImporter?.(applyWorkspaceJson);
+    onRegisterRestore?.(applyWorkspaceJson);
+    onRegisterExportCurrentJson?.(() => {
+      try {
+        const json = exportJson();
+        return json && Object.keys(json).length > 0 ? JSON.stringify(json) : null;
+      } catch (error) {
+        console.error("Unable to export workspace JSON:", error);
+        return null;
+      }
+    });
     return workspace;
-  }, [onCodeChange]);
+  }, [onCodeChange, onRegisterImporter, onRegisterRestore, onRegisterExportCurrentJson]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
 
     try {
-      Blockly.common.defineBlocks(blocks);
-      
       const merged = { ...pythonGenerator.forBlock, ...forBlock };
       Object.assign(pythonGenerator.forBlock, merged);
 
@@ -236,7 +264,7 @@ export function BlocklyEditor({
             pythonGenerator.init(workspace);
             (pythonGenerator as any).definitions_ = {};
             
-            const code = pythonGenerator.workspaceToCode(workspace);
+            const code = (pythonGenerator as any).workspaceToCode(workspace);
             onCodeChange(code);
           } else {
             showNotification("Error importing workspace");
