@@ -9,16 +9,22 @@
     ".": {
       "import": "./src/index.ts",
       "require": "./src/index.ts"
-    }
+    },
+    "./session": "./src/session.ts"
   },
   "scripts": {
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "@nexus-tools/types": "workspace:*"
+    "pyodide": "314.0.8"
   },
   "devDependencies": {
     "@nexus-tools/typescript-config": "workspace:*",
-    "typescript": "^5.3.0"
+    "@types/react": "^19.2.18",
+    "react": "^19.2.8",
+    "typescript": "~6.0.2"
+  },
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0"
   }
 }
