@@ -99,6 +99,27 @@ describe('solver', () => {
   });
 });
 
+describe('RGB LED', () => {
+  // red leg e10 through 220 Ω (d10-d14) to D4; the common leg e11 to GND or 3V3
+  const red = (common: 'cathode' | 'anode', level: 0 | 1) =>
+    solve({
+      parts: [part('rgb1', 'rgbled', 'bb:e10', {common}), part('r1', 'resistor', 'bb:d10', {ohms: 220})],
+      wires: [wire('h1:D4', 'bb:a14'), wire('bb:a11', common === 'anode' ? 'h1:3V3' : 'h1:GND')],
+      pins: {4: out(level)},
+      pressed: new Set(),
+    }).rgb.rgb1?.[0] ?? 0;
+
+  it('lights on a high pin when common cathode', () => {
+    expect(red('cathode', 1)).toBeGreaterThan(0.3);
+    expect(red('cathode', 0)).toBe(0);
+  });
+
+  it('lights on a low pin when common anode', () => {
+    expect(red('anode', 0)).toBeGreaterThan(0.2);
+    expect(red('anode', 1)).toBe(0);
+  });
+});
+
 describe('solar cell', () => {
   // panel + in f20, − in f21 -> 220 Ω (h7..h11) -> LED (i11 +, i12 −) -> back to −, no board at all
   const light = (sun: number, ohms = 220) =>

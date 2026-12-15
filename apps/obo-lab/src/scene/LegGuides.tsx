@@ -22,7 +22,7 @@ function legGuides(part: Part): Guide[] {
   return PARTS[part.type].legs.flatMap((l, i) => {
     const s = socks[i];
     if (!s) return [];
-    const {sign} = legLabel(part.type, l.name);
+    const {sign} = legLabel(part.type, l.name, part.props);
     const color = sign ? SIGN_COLOR[sign] : SIGNAL[n++ % SIGNAL.length];
     let strip = s.kind === 'header' ? [] : SOCKETS.filter((q) => q.bus === s.bus && q.id !== s.id);
     if (s.kind === 'rail') strip = strip.sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x)).slice(0, 6);

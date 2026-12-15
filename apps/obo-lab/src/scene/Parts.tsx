@@ -107,19 +107,20 @@ function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean
 }
 
 function RgbLed({id}: {id?: string}) {
-  const mat = useRef<THREE.MeshStandardMaterial>(null);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({color: '#b1b9c6', roughness: 0.45}), []);
+  useEffect(() => () => mat.dispose(), [mat]);
   const glow = useRef<THREE.Sprite>(null);
   const cur = useRef(new THREE.Color(0, 0, 0));
   const tmp = useMemo(() => new THREE.Color(), []);
   useFrame((state, dt) => {
-    if (!id || !mat.current) return;
+    if (!id) return;
     const [r, g, b] = out.rgb[id] ?? [0, 0, 0];
     tmp.setRGB(r, g, b);
     const k = 1 - Math.exp(-28 * dt);
     cur.current.lerp(tmp, k);
     const c = cur.current;
-    mat.current.emissive.copy(c);
-    mat.current.emissiveIntensity = 2.5;
+    mat.emissive.copy(c);
+    mat.emissiveIntensity = 2.5;
     const lum = Math.max(c.r, c.g, c.b);
     if (glow.current) {
       glow.current.material.color.copy(c).multiplyScalar(1 / Math.max(lum, 0.05));
@@ -137,15 +138,13 @@ function RgbLed({id}: {id?: string}) {
       <group position={[1.5 * P, 0, 0]}>
         <mesh position-y={3.6}>
           <cylinderGeometry args={[2.9, 2.9, 0.9, 24]} />
-          <meshStandardMaterial color="#f4f4f6" transparent opacity={0.85} />
+          <meshStandardMaterial color="#939cab" roughness={0.5} />
         </mesh>
-        <mesh position-y={6.2}>
+        <mesh position-y={6.2} material={mat}>
           <cylinderGeometry args={[2.5, 2.5, 4.4, 24]} />
-          <meshStandardMaterial ref={mat} color="#f2f3f7" transparent opacity={0.88} roughness={0.2} />
         </mesh>
-        <mesh position-y={8.4}>
+        <mesh position-y={8.4} material={mat}>
           <sphereGeometry args={[2.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color="#f2f3f7" transparent opacity={0.88} roughness={0.2} />
         </mesh>
         {id && <Glow ref={glow} position={[0, 7, 0]} color="#ffffff" size={10} opacity={0} />}
       </group>

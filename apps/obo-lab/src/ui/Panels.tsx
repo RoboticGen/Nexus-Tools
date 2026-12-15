@@ -326,6 +326,15 @@ export function Inspector() {
           ))}
         </div>
       )}
+      {p.type === 'rgbled' && (
+        <div className="chips">
+          {(['cathode', 'anode'] as const).map((c) => (
+            <button key={c} className={`chip ${(p.props.common ?? 'cathode') === c ? 'on' : ''}`} onClick={() => actions.setProps(p.id, {common: c})}>
+              Common {c} ({c === 'anode' ? '+' : '−'})
+            </button>
+          ))}
+        </div>
+      )}
       {p.type === 'dht' && (
         <>
           <div className="chips">
@@ -374,7 +383,7 @@ function LegList({part}: {part: Part}) {
   return (
     <div className="insp-legs">
       {PARTS[part.type].legs.map((l, i) => {
-        const {text, sign} = legLabel(part.type, l.name);
+        const {text, sign} = legLabel(part.type, l.name, part.props);
         return (
           <span key={l.name} className={`insp-leg ${sign === '+' ? 'plus' : sign === '-' ? 'minus' : ''}`}>
             {text} <b>{socks[i]?.label ?? 'not in a hole'}</b>

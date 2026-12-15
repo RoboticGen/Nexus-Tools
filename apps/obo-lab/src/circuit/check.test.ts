@@ -43,6 +43,15 @@ describe('circuit check', () => {
     expect(keys([led(), along], good)).toContain('same');
   });
 
+  it("finds an RGB LED's common leg on the wrong rail for its type", () => {
+    const rgb = (common: 'cathode' | 'anode', to: string) =>
+      keys([at('rgb1', 'rgbled', 'e10', {common})], [w('w1', 'bb:a11', to)]);
+    expect(rgb('cathode', 'h1:GND')).not.toContain('common');
+    expect(rgb('cathode', 'h1:3V3')).toContain('common');
+    expect(rgb('anode', 'h1:3V3')).not.toContain('common');
+    expect(rgb('anode', 'h1:GND')).toContain('common');
+  });
+
   it('finds a short circuit and a pin wired to GND', () => {
     expect(keys([], [w('w1', 'h1:3V3', 'h2:GND')])).toContain('short');
     expect(keys([], [w('w1', 'h2:D25', 'h1:GND')])).toContain('pin');

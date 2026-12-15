@@ -283,11 +283,14 @@ export function solve(input: SolveInput): SolveResult {
       case 'led':
         els.push({k: 'D', a: L('A'), b: L('K'), vf: LED_COLORS[p.props.color ?? 'red'].vf, rs: LED_RS, tag: p.id});
         break;
-      case 'rgbled':
-        els.push({k: 'D', a: L('R'), b: L('K'), vf: 1.9, rs: LED_RS, tag: `${p.id}#0`});
-        els.push({k: 'D', a: L('G'), b: L('K'), vf: 2.1, rs: LED_RS, tag: `${p.id}#1`});
-        els.push({k: 'D', a: L('B'), b: L('K'), vf: 2.8, rs: LED_RS, tag: `${p.id}#2`});
+      case 'rgbled': {
+        const anode = p.props.common === 'anode';
+        (['R', 'G', 'B'] as const).forEach((c, i) => {
+          const [a, b] = anode ? [L('K'), L(c)] : [L(c), L('K')];
+          els.push({k: 'D', a, b, vf: [1.9, 2.1, 2.8][i], rs: LED_RS, tag: `${p.id}#${i}`});
+        });
         break;
+      }
       case 'buzzer':
         els.push({k: 'R', a: L('+'), b: L('-'), r: 100});
         break;

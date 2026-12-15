@@ -73,7 +73,7 @@ export function checkCircuit(parts: Part[], wires: Wire[]): Problem[] {
       const s = socks[i];
       const boardPin = board(n) !== null;
       if (!boardPin && (touch.get(n) ?? 0) <= 1)
-        out.push({key: `open-${p.id}-${l.name}`, level: 'warn', partId: p.id, text: `The ${name}'s ${legLabel(p.type, l.name).text} (${s?.label ?? '?'}) isn't connected to anything. Add a wire from its column.`});
+        out.push({key: `open-${p.id}-${l.name}`, level: 'warn', partId: p.id, text: `The ${name}'s ${legLabel(p.type, l.name, p.props).text} (${s?.label ?? '?'}) isn't connected to anything. Add a wire from its column.`});
     }
 
     // two-legged parts with both legs in one column do nothing
@@ -88,18 +88,24 @@ export function checkCircuit(parts: Part[], wires: Wire[]): Problem[] {
       else if (direct(a) === 'src' && direct(k) === 'gnd')
         out.push({key: `nores-${p.id}`, level: 'warn', partId: p.id, text: `This LED has no resistor: ${srcName(a)} goes straight through it to ${gndName(k)}, which can burn it out. Add a 220 Ω resistor.`});
     }
+    if (p.type === 'rgbled') {
+      const k = net(p, 'K');
+      const anode = p.props.common === 'anode';
+      if (anode ? k === dsu.find('GND') : [...POWER].some((r) => dsu.find(r) === k))
+        out.push({key: `common-${p.id}`, level: 'warn', partId: p.id, text: `This RGB LED is set to common ${anode ? 'anode, but its longest leg goes to GND' : 'cathode, but its longest leg goes to power'}. Pick "Common ${anode ? 'cathode' : 'anode'}" if that's your LED, or wire that leg to ${anode ? '3V3' : 'GND'}.`});
+    }
     if (p.type === 'buzzer' && side(net(p, '+')) === 'gnd' && side(net(p, '-')) === 'src')
       out.push({key: `rev-${p.id}`, level: 'warn', partId: p.id, text: 'The buzzer is backwards: its + leg goes to GND. Turn it around.'});
 
     // modules: power and GND legs must reach power and GND
     if (p.type === 'pir' || p.type === 'ultrasonic' || p.type === 'servo' || p.type === 'pot') {
       for (const l of def.legs) {
-        const {sign} = legLabel(p.type, l.name);
+        const {sign} = legLabel(p.type, l.name, p.props);
         const n = net(p, l.name);
         if (sign === '+' && direct(n) !== 'src' && !POWER.has(n))
-          out.push({key: `pwr-${p.id}`, level: 'warn', partId: p.id, text: `The ${name}'s ${legLabel(p.type, l.name).text} isn't connected to power. Wire it to ${p.type === 'pot' || p.type === 'pir' ? '3V3' : 'VIN'}.`});
+          out.push({key: `pwr-${p.id}`, level: 'warn', partId: p.id, text: `The ${name}'s ${legLabel(p.type, l.name, p.props).text} isn't connected to power. Wire it to ${p.type === 'pot' || p.type === 'pir' ? '3V3' : 'VIN'}.`});
         if (sign === '-' && n !== dsu.find('GND'))
-          out.push({key: `gnd-${p.id}`, level: 'warn', partId: p.id, text: `The ${name}'s ${legLabel(p.type, l.name).text} isn't connected to GND.`});
+          out.push({key: `gnd-${p.id}`, level: 'warn', partId: p.id, text: `The ${name}'s ${legLabel(p.type, l.name, p.props).text} isn't connected to GND.`});
       }
     }
   }

@@ -42,6 +42,8 @@ export type PartProps = {
   pixels?: NeopixelSize;
   /** which DHT the sensor part is */
   dhtModel?: 'dht11' | 'dht22';
+  /** an RGB LED's longest leg: common cathode (to GND, the default) or common anode (to 3V3) */
+  common?: 'cathode' | 'anode';
   /** what the DHT measures */
   tempC?: number;
   humidity?: number;
@@ -115,7 +117,7 @@ export const PARTS: Record<PartType, PartDef> = {
     blurb: 'Three LEDs in one. Mix red, green and blue with PWM to make any colour.',
     legs: [
       {name: 'R', dc: 0, dr: 0, hint: 'red'},
-      {name: 'K', dc: 1, dr: 0, hint: 'common − (longest leg)'},
+      {name: 'K', dc: 1, dr: 0, hint: 'common leg (longest leg)'},
       {name: 'G', dc: 2, dr: 0, hint: 'green'},
       {name: 'B', dc: 3, dr: 0, hint: 'blue'},
     ],
@@ -374,10 +376,10 @@ export const clearOfHeaders = (r: Rect) => r.z0 >= BB.cz - BB.d / 2 - 0.5;
 
 /** what to call a leg where students see it: an LED's legs by polarity and length, others by
  *  their printed name ("GND", "TRIG"); `sign` drives the colour: + red, − dark, signal coloured */
-export function legLabel(type: PartType, leg: string): {text: string; sign: '+' | '-' | null} {
+export function legLabel(type: PartType, leg: string, props: PartProps = {}): {text: string; sign: '+' | '-' | null} {
   const hint = PARTS[type].legs.find((l) => l.name === leg)?.hint ?? leg;
   if (type === 'led') return leg === 'A' ? {text: '+ long leg', sign: '+'} : {text: '− short leg', sign: '-'};
-  if (type === 'rgbled' && leg === 'K') return {text: '− longest leg', sign: '-'};
+  if (type === 'rgbled' && leg === 'K') return props.common === 'anode' ? {text: '+ longest leg', sign: '+'} : {text: '− longest leg', sign: '-'};
   if (type === 'buzzer' || type === 'solar') return leg === '+' ? {text: '+', sign: '+'} : {text: '−', sign: '-'};
   const short = hint.replace(/ \(.*\)$/, '');
   if (leg === 'GND' || /^(GND|−)/.test(short)) return {text: short === '−' ? '− GND' : short, sign: '-'};
