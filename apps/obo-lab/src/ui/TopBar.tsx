@@ -53,15 +53,15 @@ export function TopBar({codeOpen, onToggleCode}: {codeOpen: boolean; onToggleCod
         <KitMenu />
         <ExamplesMenu />
         <LearnMenu />
-        <button className={`icon-btn diagram-btn ${diagram ? 'on' : ''}`} onClick={() => useStore.setState({diagram: !diagram})} title="Circuit diagram (4)" aria-pressed={diagram}>
+        <button data-preview="diagram" className={`icon-btn diagram-btn ${diagram ? 'on' : ''}`} onClick={() => useStore.setState({diagram: !diagram})} title="Circuit diagram (4)" aria-pressed={diagram}>
           {Icon.diagram}
           <span>Diagram</span>
         </button>
-        <button className="icon-btn sound-btn" onClick={toggleSound} title={muted ? 'Sound off' : 'Sound on'}>
+        <button data-preview="sound" className="icon-btn sound-btn" onClick={toggleSound} title={muted ? 'Sound off' : 'Sound on'}>
           {muted ? Icon.mute : Icon.sound}
         </button>
         <ThemeToggle />
-        <button className={`icon-btn code-toggle ${codeOpen ? 'on' : ''}`} onClick={onToggleCode} title="Show code">
+        <button data-preview="code" className={`icon-btn code-toggle ${codeOpen ? 'on' : ''}`} onClick={onToggleCode} title="Show code">
           {Icon.code}
         </button>
       </div>
@@ -133,7 +133,7 @@ function ExamplesMenu() {
   const groups = ['Basics', 'Projects'] as const;
   return (
     <div className="menu" ref={ref}>
-      <button className="pill-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Examples">
+      <button className="pill-btn" data-preview="examples" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Examples">
         {Icon.book}
         <span className="pill-label">Examples</span>
       </button>
@@ -170,7 +170,7 @@ function ThemeToggle() {
   const theme = useStore((s) => s.theme);
   const next = theme === 'dark' ? 'light' : 'dark';
   return (
-    <button className="icon-btn theme-btn" onClick={() => useStore.setState({theme: next})} title={`Switch to ${next} mode`} aria-label={`Switch to ${next} mode`}>
+    <button data-preview="theme" className="icon-btn theme-btn" onClick={() => useStore.setState({theme: next})} title={`Switch to ${next} mode`} aria-label={`Switch to ${next} mode`}>
       <span key={theme} className="theme-icon">
         {theme === 'dark' ? Icon.moon : Icon.sun}
       </span>
@@ -188,7 +188,7 @@ function KitMenu() {
   const on = kit.status === 'ready' || kit.status === 'busy';
   return (
     <div className="menu" ref={ref}>
-      <button className={`pill-btn kit-btn ${on ? 'is-on' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} title="Upload to your OBO PLAY over USB">
+      <button data-preview="kit" className={`pill-btn kit-btn ${on ? 'is-on' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} title="Upload to your OBO PLAY over USB">
         {Icon.usb}
         <span className="pill-label">Kit</span>
         <i className="kit-dot" />

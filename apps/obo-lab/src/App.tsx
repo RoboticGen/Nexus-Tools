@@ -11,6 +11,7 @@ import {SensorChips} from './ui/SensorChips';
 import {BoardControls, Console, CopyCode, Inspector, SocketTooltip, Toast, Tray, Warnings} from './ui/Panels';
 import {OboGuide} from './ui/OboGuide';
 import {Splash} from './ui/Splash';
+import {ButtonPreview} from './ui/ButtonPreview';
 import {TopBar} from './ui/TopBar';
 
 const DiagramView = lazy(() => import('./ui/Diagram'));
@@ -144,6 +145,7 @@ export default function App() {
           <Splash onLoaded={afterBoardLoads} />
           <SocketTooltip />
           <Toast />
+          <ButtonPreview />
         </section>
         <aside className="code" aria-label="Code">
           <div className="resizer" onPointerDown={drag} />

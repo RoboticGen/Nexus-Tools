@@ -579,18 +579,18 @@ export function BoardControls() {
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   return (
-    <div className="view-ctl" role="toolbar" aria-label="Board">
-      <button className="icon-btn" onClick={actions.undo} disabled={!canUndo} title="Undo (⌘/Ctrl + Z)">
+    <div className="view-ctl" role="toolbar" aria-label="Board" data-preview-side="left">
+      <button className="icon-btn" data-preview="undo" onClick={actions.undo} disabled={!canUndo} title="Undo (⌘/Ctrl + Z)">
         {Icon.undo}
       </button>
-      <button className="icon-btn" onClick={actions.redo} disabled={!canRedo} title="Redo (⌘/Ctrl + Shift + Z)">
+      <button className="icon-btn" data-preview="redo" onClick={actions.redo} disabled={!canRedo} title="Redo (⌘/Ctrl + Shift + Z)">
         {Icon.redo}
       </button>
       <i className="view-ctl-sep" />
-      <button className={`icon-btn ${view === 'angle' ? 'on' : ''}`} onClick={() => actions.setView('angle')} title="3D view (1)">
+      <button className={`icon-btn ${view === 'angle' ? 'on' : ''}`} data-preview="angle" onClick={() => actions.setView('angle')} title="3D view (1)">
         {Icon.cube}
       </button>
-      <button className={`icon-btn ${view === 'top' ? 'on' : ''}`} onClick={() => actions.setView('top')} title="Top view (2)">
+      <button className={`icon-btn ${view === 'top' ? 'on' : ''}`} data-preview="top" onClick={() => actions.setView('top')} title="Top view (2)">
         {Icon.top}
       </button>
     </div>

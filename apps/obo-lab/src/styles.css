@@ -2692,3 +2692,51 @@ input[type='range'] {
   gap: 3px;
   padding: 5px 4px 4px;
 }
+
+/* the card by a hovered, focused or long-pressed button, showing what it does */
+.btn-preview {
+  position: fixed;
+  z-index: 60;
+  width: 184px;
+  padding: 8px 8px 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg), 0 0 0 1px var(--hair);
+  pointer-events: none;
+  animation: btn-preview-in 0.12s ease-out;
+}
+.btn-preview svg {
+  display: block;
+  border-radius: 10px;
+  background: var(--surface-3);
+}
+.btn-preview strong {
+  display: block;
+  margin: 8px 4px 2px;
+  font-size: 14px;
+  color: var(--heading);
+}
+.btn-preview span {
+  display: block;
+  margin: 0 4px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+@keyframes btn-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-preview {
+    animation: none;
+  }
+}
+/* a long press shows the preview, so it mustn't also open the callout or select text */
+button[data-preview] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

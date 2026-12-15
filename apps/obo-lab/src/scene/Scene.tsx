@@ -161,15 +161,18 @@ function CameraRig() {
     ref.current.setLookAt(x, y, z, tx, ty, tz, true);
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // left-drag orbits only when it isn't grabbing a part, a hole or the knob
+  // left-drag orbits only when it isn't grabbing a part, a hole or the knob; in the top view it
+  // pans instead, so the view stays top-down
   useFrame(() => {
     const c = ref.current;
     if (!c) return;
-    const busy = ix.overInteractive || !!ix.drag || !!ix.boardDrag || !!useStore.getState().placing || !!useStore.getState().placingBoard;
-    const left = busy ? 0 : 1; // ACTION.NONE / ACTION.ROTATE
+    const s = useStore.getState();
+    const busy = ix.overInteractive || !!ix.drag || !!ix.boardDrag || !!s.placing || !!s.placingBoard;
+    const top = s.view.name === 'top';
+    const left = busy ? 0 : top ? 2 : 1; // ACTION.NONE / TRUCK / ROTATE
     if (c.mouseButtons.left !== left) {
       c.mouseButtons.left = left;
-      c.touches.one = busy ? 0 : 64; // NONE / TOUCH_ROTATE
+      c.touches.one = busy ? 0 : top ? 128 : 64; // NONE / TOUCH_TRUCK / TOUCH_ROTATE
     }
   });
 
