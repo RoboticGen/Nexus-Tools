@@ -71,7 +71,7 @@ export function Dashboard({
     // p-px: the cards' outline is a 1px ring outside their box; the padding keeps overflow-y-auto from
     // clipping it and lands it where the panels' borders are. Cards don't shrink, so a short column
     // scrolls; the last one grows, so in a tall window the column ends level with the panels beside it.
-    <div className="@container flex h-full flex-col gap-2 overflow-y-auto p-px [&>*]:shrink-0 [&>*:last-child]:grow">
+    <div className="@container scrollbar-thin flex h-full flex-col gap-2 overflow-y-auto p-px [&>*]:shrink-0 [&>*:last-child]:grow">
       <Card size="sm">
         <CardHeader>
           <CardTitle>Distance sensors</CardTitle>
