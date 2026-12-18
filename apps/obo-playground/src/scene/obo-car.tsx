@@ -7,12 +7,12 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { Component, Suspense, useLayoutEffect, useMemo, type ReactNode } from "react";
 
-import type { PlaygroundSim } from "@/sim/playground-sim";
+import type { SimulationClient } from "@/sim/simulation-client";
 import type * as THREE from "three";
 
 const MODEL = "/models/obo-car.glb";
 
-function CarModel({ sim }: { sim: PlaygroundSim }) {
+function CarModel({ simulation }: { simulation: SimulationClient }) {
   const { scene } = useGLTF(MODEL, false, true);
   const wheels = useMemo(() => [scene.getObjectByName("wheel_left"), scene.getObjectByName("wheel_right")], [scene]);
 
@@ -24,7 +24,7 @@ function CarModel({ sim }: { sim: PlaygroundSim }) {
   }, [scene]);
 
   useFrame(() => {
-    const angles = sim.world?.getWheelAngles() ?? [0, 0];
+    const angles = simulation.getFrame().wheelAngles;
     // The axle is +z (the car's right), so rolling forward is a negative turn about it.
     wheels.forEach((w, i) => {
       if (w) w.rotation.z = -angles[i];
@@ -57,11 +57,11 @@ class ModelBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-export function OboCar({ sim }: { sim: PlaygroundSim }) {
+export function OboCar({ simulation }: { simulation: SimulationClient }) {
   return (
     <ModelBoundary>
       <Suspense fallback={null}>
-        <CarModel sim={sim} />
+        <CarModel simulation={simulation} />
       </Suspense>
     </ModelBoundary>
   );

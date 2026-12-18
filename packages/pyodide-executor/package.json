@@ -9,10 +9,14 @@
     ".": {
       "import": "./src/index.ts",
       "require": "./src/index.ts"
-    }
+    },
+    "./session": "./src/session.ts"
   },
   "scripts": {
     "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "pyodide": "314.0.8"
   },
   "devDependencies": {
     "@nexus-tools/typescript-config": "workspace:*",
