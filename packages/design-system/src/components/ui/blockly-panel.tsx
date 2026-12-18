@@ -1,16 +1,23 @@
 "use client"
 
-import { ChevronLeft, Puzzle } from "lucide-react"
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react"
 import * as React from "react"
 
 import { Button } from "@nexus-tools/design-system/components/ui/button"
 import { Panel } from "@nexus-tools/design-system/components/ui/panel"
 
-/** The slice of a Blockly `WorkspaceSvg` the toolbox toggle uses, so this package stays Blockly-free. */
+/** The slice of a Blockly `WorkspaceSvg` the panel's controls use, so this package stays Blockly-free. */
 type ToolboxWorkspace = {
-  getInjectionDiv(): Element
   getToolbox(): { setVisible(visible: boolean): void; clearSelection(): void } | null
   resize(): void
+  scale: number
+  options: { zoomOptions: { minScale: number; maxScale: number } }
+  /** Blockly's zoom buttons. */
+  zoomControls_?: object | null
+  setScale(scale: number): void
+  scroll(x: number, y: number): void
+  getMetrics(): { viewWidth: number; viewHeight: number }
+  getBlocksBoundingBox(): { top: number; bottom: number; left: number; right: number }
 }
 
 type BlocklyPanelProps = Omit<React.ComponentProps<"div">, "title"> & {
@@ -26,54 +33,154 @@ type BlocklyPanelProps = Omit<React.ComponentProps<"div">, "title"> & {
   children: React.ReactNode
 }
 
+/** Marks the group shrink() wraps a Blockly control's drawing in. */
+const SCALED = "[data-slot=blockly-control-scale]"
+/** Space between the zoom buttons and the canvas's right edge, the same as the home button leaves around the blocks. */
+const ZOOM_EDGE_GAP = 16
+/** Blockly's trash can and zoom buttons are drawn at this scale: the trash can is about 40 px wide, each button 27 px. */
+const CONTROL_SCALE = 0.85
+/** Gap between zoom in and zoom out, before scaling; Blockly's default is 2. */
+const ZOOM_GAP = 8
+/** How far right of Blockly's spot the controls sit, in px. */
+const NUDGE_RIGHT = 10
+/** The boxes Blockly lays its controls out in: the trash can, and the home / zoom in / zoom out column. */
+const TRASH_BOX = { width: 47, height: 60 }
+const ZOOM_BOX = { width: 32, height: 32 + 11 + 32 + ZOOM_GAP + 32 }
+/** Space left around the blocks by the home button. */
+const HOME_MARGIN = 16
+
+/**
+ * Home: zoom so every block fits the visible area (clamped to the workspace's min and max zoom,
+ * as Blockly's own zoomToFit is), then scroll so the blocks start at the top left.
+ */
+function goHome(workspace: ToolboxWorkspace) {
+  const box = workspace.getBlocksBoundingBox()
+  const width = box.right - box.left
+  const height = box.bottom - box.top
+  if (width <= 0 || height <= 0) return
+  const { viewWidth, viewHeight } = workspace.getMetrics()
+  const { minScale, maxScale } = workspace.options.zoomOptions
+  const fit = Math.min((viewWidth - 2 * HOME_MARGIN) / width, (viewHeight - 2 * HOME_MARGIN) / height)
+  workspace.setScale(Math.min(maxScale, Math.max(minScale, fit)))
+  workspace.scroll(HOME_MARGIN - box.left * workspace.scale, HOME_MARGIN - box.top * workspace.scale)
+}
+
+/**
+ * Draws one of Blockly's own controls smaller. Its drawing moves into a scaled group,
+ * bottom-centred in the box Blockly positions, so Blockly keeps placing and running it as before.
+ * `drop` moves it down by that many px (the zoom column follows the smaller trash can).
+ */
+function shrink(group: Element | null | undefined, box: { width: number; height: number }, drop = 0) {
+  // Already done (the effect can run again): the group is the wrapper itself, or holds one.
+  if (!group || group.matches(SCALED) || group.querySelector(`:scope > ${SCALED}`)) return
+  const scaled = document.createElementNS("http://www.w3.org/2000/svg", "g")
+  scaled.setAttribute("data-slot", "blockly-control-scale") // matched by SCALED
+  while (group.firstChild) scaled.appendChild(group.firstChild)
+  const dx = (box.width * (1 - CONTROL_SCALE)) / 2 + NUDGE_RIGHT
+  const dy = box.height * (1 - CONTROL_SCALE) + drop
+  scaled.setAttribute("transform", `translate(${dx} ${dy}) scale(${CONTROL_SCALE})`)
+  group.appendChild(scaled)
+}
+
+/**
+ * Sets the gap between Blockly's zoom in and zoom out buttons. Typed private in Blockly, but a
+ * plain property it reads on every layout; Blockly has no option for it. If a Blockly update
+ * renames it, the gap is simply Blockly's default again. A plain function, not inline in the
+ * hook: it changes a Blockly object, which React's rules keep out of hooks' own code.
+ */
+function widenZoomGap(workspace: ToolboxWorkspace) {
+  if (!workspace.zoomControls_) return
+  Object.assign(workspace.zoomControls_, { SMALL_SPACING: ZOOM_GAP })
+  workspace.resize() // Blockly lays its buttons out again with the new gap
+}
+
+/** Moves one of shrink()'s scaled groups sideways by `shift` px, on top of its own transform. */
+function shiftRight(scaled: Element, shift: number) {
+  scaled.setAttribute("transform", `translate(${shift} 0) ${scaled.getAttribute("transform") ?? ""}`)
+}
+
+/**
+ * Moves Blockly's zoom column sideways so its buttons end ZOOM_EDGE_GAP px from the canvas's right
+ * edge, then centres the trash can under them. Measured rather than computed: Blockly's own margin
+ * depends on its scrollbar settings. Blockly keeps both a fixed distance from the right edge, so
+ * measuring once is enough. Moves the scaled groups from shrink(), not Blockly's own groups:
+ * Blockly rewrites those positions on every resize.
+ */
+function alignControls(surface: HTMLElement) {
+  const zoom = surface.querySelector(".blocklyZoomReset")?.closest(SCALED)
+  const trash = surface.querySelector(".blocklyTrash")?.querySelector(SCALED)
+  // Blockly's focus rings sit evenly around each icon (40 px around a 32 px zoom icon, 55 px around the 47 px trash can).
+  const zoomRing = surface.querySelector(".blocklyZoomIn .blocklyFocusRing")
+  const trashRing = surface.querySelector(".blocklyTrash .blocklyFocusRing")
+  const canvas = surface.querySelector(".blocklyMainBackground")
+  if (!zoom || !trash || !zoomRing || !trashRing || !canvas) return
+  const zoomBox = zoomRing.getBoundingClientRect()
+  if (zoomBox.width === 0) return // hidden (another editor tab is open): nothing to measure
+  const zoomShift = canvas.getBoundingClientRect().right - ZOOM_EDGE_GAP - (zoomBox.right - (4 * zoomBox.width) / 40)
+  shiftRight(zoom, zoomShift)
+  const trashBox = trashRing.getBoundingClientRect()
+  const zoomCentre = zoomBox.left + zoomBox.width / 2 + zoomShift
+  shiftRight(trash, zoomCentre - (trashBox.left + trashBox.width / 2))
+}
+
+/** Blockly's zoom buttons and trash can, smaller, with the home button fitting the blocks top-left instead of Blockly's reset. */
+function useBlocklyControls(workspace: ToolboxWorkspace | null | undefined, surface: HTMLElement | null) {
+  React.useEffect(() => {
+    if (!workspace || !surface) return
+    widenZoomGap(workspace)
+    shrink(surface.querySelector(".blocklyTrash"), TRASH_BOX)
+    shrink(surface.querySelector(".blocklyZoomReset")?.parentElement, ZOOM_BOX, TRASH_BOX.height * (1 - CONTROL_SCALE))
+    // Next frame: Blockly has laid its controls out with the new gap by then.
+    const frame = requestAnimationFrame(() => alignControls(surface))
+
+    // Capture phase: runs before Blockly's own handler on the button, which would reset to the start zoom and centre.
+    const isHome = (event: Event) => event.target instanceof Element && event.target.closest(".blocklyZoomReset")
+    const onPointerDown = (event: PointerEvent) => {
+      if (!isHome(event)) return
+      event.stopPropagation()
+      event.preventDefault()
+      goHome(workspace)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isHome(event) || (event.key !== "Enter" && event.key !== " ")) return
+      event.stopPropagation()
+      event.preventDefault()
+      goHome(workspace)
+    }
+    surface.addEventListener("pointerdown", onPointerDown, true)
+    surface.addEventListener("keydown", onKeyDown, true)
+    return () => {
+      cancelAnimationFrame(frame)
+      surface.removeEventListener("pointerdown", onPointerDown, true)
+      surface.removeEventListener("keydown", onKeyDown, true)
+    }
+  }, [workspace, surface])
+}
+
+/** Shows and hides the category list. Lives in the panel's top bar, so it disappears with the Blocks panel (e.g. when an app switches to its Python editor). */
 function ToolboxToggle({ workspace }: { workspace: ToolboxWorkspace }) {
   const [open, setOpen] = React.useState(true)
-  const [width, setWidth] = React.useState(0)
-
-  React.useEffect(() => {
+  // A new workspace starts with its toolbox shown; reset during render rather than in an effect.
+  const [shownFor, setShownFor] = React.useState(workspace)
+  if (shownFor !== workspace) {
+    setShownFor(workspace)
     setOpen(true)
-    const toolbox = workspace.getInjectionDiv().querySelector<HTMLElement>(".blocklyToolbox")
-    if (!toolbox) return
-    toolbox.style.paddingTop = "2.5rem" // room for the header row
-    // Watched, not read once: the toolbox widens after inject as fonts and categories lay out.
-    // Hidden, it measures 0; keep the last width for showing it again.
-    const observer = new ResizeObserver(() => {
-      if (toolbox.offsetWidth > 0) setWidth(toolbox.offsetWidth)
-    })
-    observer.observe(toolbox)
-    return () => observer.disconnect()
-  }, [workspace])
+  }
 
-  const show = (next: boolean) => {
+  const toggle = () => {
     const toolbox = workspace.getToolbox()
     if (!toolbox) return
     toolbox.clearSelection()
-    toolbox.setVisible(next)
+    toolbox.setVisible(!open)
     workspace.resize()
-    setOpen(next)
+    setOpen(!open)
   }
 
-  if (width === 0) return null
-  return open ? (
-    <div
-      className="absolute top-1.5 left-0 z-[80] flex items-center justify-between pr-1 pl-3"
-      style={{ width }}
-    >
-      <span className="text-muted-foreground text-[11px] font-bold tracking-wider uppercase">Blocks</span>
-      <Button size="icon-sm" variant="ghost" aria-label="Hide block list" title="Hide block list" onClick={() => show(false)}>
-        <ChevronLeft aria-hidden="true" className="text-brand-teal" />
-      </Button>
-    </div>
-  ) : (
-    <Button
-      size="sm"
-      variant="outline"
-      className="bg-card absolute top-2 left-2 z-[80] shadow-sm"
-      title="Show block list"
-      onClick={() => show(true)}
-    >
-      <Puzzle aria-hidden="true" className="text-brand-teal" />
-      Blocks
+  const label = open ? "Hide block list" : "Show block list"
+  const Icon = open ? PanelLeftClose : PanelLeftOpen
+  return (
+    <Button size="icon-sm" variant="ghost" aria-label={label} aria-expanded={open} title={label} onClick={toggle}>
+      <Icon aria-hidden="true" className="text-brand-teal" />
     </Button>
   )
 }
@@ -87,17 +194,28 @@ function BlocklyPanel({
   children,
   ...props
 }: BlocklyPanelProps) {
+  // State, not a ref: the controls hook needs the element once it exists.
+  const [surface, setSurface] = React.useState<HTMLDivElement | null>(null)
+  useBlocklyControls(workspace, surface)
   return (
     <Panel
       data-slot="blockly-panel"
       toolbarLabel={toolbarLabel}
-      title={title}
+      title={
+        workspace ? (
+          <span className="inline-flex items-center gap-1.5">
+            <ToolboxToggle workspace={workspace} />
+            {title}
+          </span>
+        ) : (
+          title
+        )
+      }
       actions={actions}
       {...props}
     >
-      <div className="relative h-full min-h-0 w-full">
+      <div ref={setSurface} className="relative h-full min-h-0 w-full">
         {children}
-        {workspace && <ToolboxToggle workspace={workspace} />}
       </div>
     </Panel>
   )

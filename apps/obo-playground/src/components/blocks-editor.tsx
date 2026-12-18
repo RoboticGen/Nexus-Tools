@@ -1,6 +1,6 @@
 "use client";
 
-import { OboCategory } from "@nexus-tools/blockly-python-generator";
+import { FixedScaleFlyout, OboCategory } from "@nexus-tools/blockly-python-generator";
 import { BlocklyPanel } from "@nexus-tools/design-system/components/ui/blockly-panel";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import {
@@ -27,13 +27,13 @@ import type { Track } from "@/sim/track";
 
 const STORAGE_KEY = "obo-playground.blocks";
 
-function loadExample(workspace: Blockly.WorkspaceSvg, xml = EXAMPLE_XML) {
+function loadExample(workspace: Blockly.Workspace, xml = EXAMPLE_XML) {
   workspace.clear();
   Blockly.Xml.domToWorkspace(Blockly.utils.xml.textToDom(xml), workspace);
 }
 
 // Storage can throw (blocked site data, sandboxed iframes); the workspace must still work.
-function restore(workspace: Blockly.WorkspaceSvg) {
+function restore(workspace: Blockly.Workspace) {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
@@ -46,11 +46,26 @@ function restore(workspace: Blockly.WorkspaceSvg) {
   loadExample(workspace);
 }
 
-function save(workspace: Blockly.WorkspaceSvg) {
+function save(workspace: Blockly.Workspace) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(Blockly.serialization.workspaces.save(workspace)));
   } catch {
     // not saved this time; nothing else depends on it
+  }
+}
+
+/**
+ * Works on the saved program through a headless (never drawn) workspace. Blockly draws only once
+ * its area has a size, and the code panel can start hidden, so until then Run and example loading
+ * go through this instead of the visible workspace.
+ */
+function withSaved<T>(work: (workspace: Blockly.Workspace) => T): T {
+  const workspace = new Blockly.Workspace();
+  try {
+    restore(workspace);
+    return work(workspace);
+  } finally {
+    workspace.dispose();
   }
 }
 
@@ -94,6 +109,22 @@ export function BlocksEditor({
       OboCategory,
       true,
     );
+
+    Blockly.registry.register(
+      Blockly.registry.Type.FLYOUTS_VERTICAL_TOOLBOX,
+      Blockly.registry.DEFAULT,
+      FixedScaleFlyout,
+      true,
+    );
+
+    // Until the visible workspace is injected: Run compiles the saved program, and an example is
+    // saved, so the workspace opens with it.
+    getCodeRef.current = () => withSaved(compileWorkspace);
+    loadBlocksRef.current = (xml) =>
+      withSaved((workspace) => {
+        loadExample(workspace, xml);
+        save(workspace);
+      });
 
     // Inject only once the container has a real size: Next's dynamic import and flex
     // percentages can take several layout passes. Later sizes come from splitter drags,

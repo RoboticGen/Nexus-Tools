@@ -37,7 +37,7 @@ const categoryStyles = {
     colour: BRAND_DEEP.grey,
   },
 
-  // The only category with no blocks of its own, so it can use a bright hue; OboCategory gives the chip the matching `-on` label.
+  // The only category with no blocks of its own, so it can use a bright hue for its circle.
   micropython_category: {
     colour: BRAND.sky,
   },

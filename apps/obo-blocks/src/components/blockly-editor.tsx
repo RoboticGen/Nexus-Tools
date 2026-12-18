@@ -6,6 +6,7 @@ import {
   theme,
   toolbox,
   OboCategory,
+  FixedScaleFlyout,
   forBlock,
   save,
   exportJson,
@@ -168,6 +169,13 @@ export function BlocklyEditor({
         Blockly.registry.Type.TOOLBOX_ITEM,
         Blockly.ToolboxCategory.registrationName,
         OboCategory,
+        true
+      );
+
+      Blockly.registry.register(
+        Blockly.registry.Type.FLYOUTS_VERTICAL_TOOLBOX,
+        Blockly.registry.DEFAULT,
+        FixedScaleFlyout,
         true
       );
 

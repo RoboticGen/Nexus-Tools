@@ -399,6 +399,12 @@
   }
 }
 
+/* A thin, soft grey scrollbar on a transparent track (the browser's default is a wide bar on a white track, even in dark mode). Same look as the Blockly category list. */
+@utility scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent) transparent;
+}
+
 @utility bg-gradient-gold {
     background-image: var(--gradient-gold);
 }
@@ -424,4 +430,9 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Monaco's scroll sliders as rounded pills (its options can size them, not round them). */
+.monaco-editor .scrollbar > .slider {
+  border-radius: 9999px;
 }
