@@ -17,6 +17,7 @@
     "@nexus-tools/auth": "workspace:*",
     "@nexus-tools/blockly-python-generator": "workspace:*",
     "@nexus-tools/design-system": "workspace:*",
+    "@nexus-tools/esp32-uploader": "workspace:*",
     "@nexus-tools/pyodide-executor": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",

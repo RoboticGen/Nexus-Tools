@@ -43,6 +43,8 @@ type DeviceSidebarProps = React.ComponentProps<"aside"> & {
   onRefresh?: () => void
   /** Blocks interactions during flash. */
   busy?: boolean
+  /** false: no collapse button or title row, always expanded — for when a tab already names it. Default true. */
+  collapsible?: boolean
 }
 
 /** Bytes, in the smallest unit that keeps the number under four digits. */
@@ -65,13 +67,14 @@ function DeviceSidebar({
   onFileDelete,
   onRefresh,
   busy = false,
+  collapsible = true,
   className,
   ...props
 }: DeviceSidebarProps) {
   const [deleting, setDeleting] = useState<string | null>(null)
   const [internalExpanded, setInternalExpanded] = useState(true)
   const isControlled = controlledExpanded !== undefined
-  const expanded = controlledExpanded ?? internalExpanded
+  const expanded = !collapsible || (controlledExpanded ?? internalExpanded)
 
   const toggleExpanded = () => {
     const next = !expanded
@@ -95,26 +98,28 @@ function DeviceSidebar({
       )}
       {...props}
     >
-      <div className="border-border flex h-11 shrink-0 items-center gap-2 border-b px-2">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={toggleExpanded}
-          aria-expanded={expanded}
-          aria-label={expanded ? "Collapse file manager" : "Expand file manager"}
-        >
-          {/* The panel collapses sideways, so the chevron pair pointed the
-              wrong axis entirely. */}
-          {expanded ? (
-            <PanelRightClose aria-hidden="true" />
-          ) : (
-            <PanelRightOpen aria-hidden="true" />
+      {collapsible && (
+        <div className="border-border flex h-11 shrink-0 items-center gap-2 border-b px-2">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={toggleExpanded}
+            aria-expanded={expanded}
+            aria-label={expanded ? "Collapse file manager" : "Expand file manager"}
+          >
+            {/* The panel collapses sideways, so the chevron pair pointed the
+                wrong axis entirely. */}
+            {expanded ? (
+              <PanelRightClose aria-hidden="true" />
+            ) : (
+              <PanelRightOpen aria-hidden="true" />
+            )}
+          </Button>
+          {expanded && (
+            <span className="text-foreground truncate text-sm font-medium">Device Files</span>
           )}
-        </Button>
-        {expanded && (
-          <span className="text-foreground truncate text-sm font-medium">Device Files</span>
-        )}
-      </div>
+        </div>
+      )}
 
       {expanded && (
         <div className="flex flex-1 flex-col overflow-hidden">

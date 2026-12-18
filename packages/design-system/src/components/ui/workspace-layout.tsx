@@ -1,8 +1,9 @@
 "use client"
 
-import { Children, cloneElement, Fragment, isValidElement, useSyncExternalStore, type ReactElement } from "react"
+import { Children, cloneElement, Fragment, isValidElement, type ReactElement } from "react"
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@nexus-tools/design-system/components/ui/resizable"
+import { PHONE_QUERY, useMediaQuery } from "@nexus-tools/design-system/hooks/use-media-query"
 import { cn } from "@nexus-tools/design-system/lib/utils"
 
 type WorkspaceColumnProps = Omit<React.ComponentProps<typeof ResizablePanel>, "children"> & {
@@ -81,14 +82,6 @@ function pxToPercent(width: string): number {
   return Math.min(40, Math.max(10, Math.round((px / 1600) * 100)))
 }
 
-const PHONE_QUERY = "(max-width: 767px)"
-
-function subscribePhone(onChange: () => void) {
-  const query = window.matchMedia(PHONE_QUERY)
-  query.addEventListener("change", onChange)
-  return () => query.removeEventListener("change", onChange)
-}
-
 /** The page shell shared by the workspace apps: header, a row of resizable panel columns, and an optional trailing rail. */
 function WorkspaceLayout({
   header,
@@ -99,7 +92,7 @@ function WorkspaceLayout({
 }: WorkspaceLayoutProps) {
   const { columns, extras } = partitionColumns(children)
   // Server render and first paint assume a desktop; phones switch right after hydration.
-  const isPhone = useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false)
+  const isPhone = useMediaQuery(PHONE_QUERY)
 
   const pinnedTotal = columns.reduce(
     (sum, column) => sum + (column.props.width ? pxToPercent(column.props.width) : 0),

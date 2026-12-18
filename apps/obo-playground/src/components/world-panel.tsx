@@ -8,7 +8,7 @@ import { Spinner } from "@nexus-tools/design-system/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolbar";
 import { Car, Grid3x3, Joystick, Play, Puzzle, RotateCcw, Square } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { WorldMenu, type Example } from "@/components/world-menu";
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
@@ -71,6 +71,48 @@ export function WorldPanel({
     return () => clearTimeout(timer);
   }, [showIntro]);
 
+  // Whether Program/Manual sits on a row of its own under Track/Run/Reset (then it takes the whole row,
+  // basis-full). It un-wraps only when Track/Run/Reset, the divider and the switch all fit on one toolbar
+  // row, so dropping the divider can't make it flicker between rows.
+  const keepTogetherRef = useRef<HTMLDivElement>(null);
+  const modeRowRef = useRef<HTMLDivElement>(null);
+  const modeRef = useRef<HTMLDivElement>(null);
+  const modeDividerRef = useRef<HTMLDivElement>(null);
+  const [modeWrapped, setModeWrapped] = useState(false);
+  useEffect(() => {
+    const group = keepTogetherRef.current;
+    const modeRow = modeRowRef.current;
+    const mode = modeRef.current; // the switch itself: its natural width, even when its row is stretched
+    const divider = modeDividerRef.current;
+    const row = group?.parentElement; // the toolbar's actions (flex-wrap)
+    const toolbar = group?.closest<HTMLElement>('[data-slot="toolbar"]');
+    if (!group || !modeRow || !mode || !divider || !row || !toolbar) return;
+    // Read from the live styles, not copied numbers: the row's gap, and the divider's width and margins
+    // (kept in the DOM while wrapped, display: none, so its styles can still be read).
+    const px = (value: string) => parseFloat(value) || 0;
+    const oneRowWidth = () => {
+      const gap = px(getComputedStyle(row).columnGap);
+      const d = getComputedStyle(divider);
+      const dividerWidth = px(d.width) + px(d.marginLeft) + px(d.marginRight);
+      return group.offsetWidth + gap + dividerWidth + gap + mode.offsetWidth;
+    };
+    const check = () => {
+      if (!modeWrapped) {
+        if (modeRow.offsetTop > group.offsetTop + 1) setModeWrapped(true);
+      } else {
+        // Un-wrapped, the controls at worst get a toolbar row of their own (when they don't fit beside the
+        // title), so compare with the toolbar's full inner width, not the row they're on now.
+        const style = getComputedStyle(toolbar);
+        const inner = toolbar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        if (inner >= oneRowWidth()) setModeWrapped(false);
+      }
+    };
+    const observer = new ResizeObserver(check);
+    observer.observe(toolbar);
+    check();
+    return () => observer.disconnect();
+  }, [modeWrapped]);
+
   return (
     <Panel
       title={
@@ -85,33 +127,46 @@ export function WorldPanel({
       className="h-full"
       actions={
         <>
-          <WorldMenu trackKey={trackKey} onPick={onPickWorld} />
-          <ToolbarSeparator />
-          <Button size="sm" onClick={onRun}>
-            {snap.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
-            {snap.running ? "Stop" : "Run"} {program}
-          </Button>
-          <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" onClick={() => simulation.resetCar()}>
-            <RotateCcw aria-hidden="true" />
-          </Button>
-          <ToolbarSeparator />
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={snap.mode}
-            onValueChange={(v) => v && simulation.setMode(v as Mode)}
-            aria-label="Driving mode"
-          >
-            <ToggleGroupItem value="program" title="Drive with your blocks">
-              <Puzzle aria-hidden="true" className="text-brand-teal" />
-              Program
-            </ToggleGroupItem>
-            <ToggleGroupItem value="manual" title="Drive with the arrow keys">
-              <Joystick aria-hidden="true" className="text-brand-green" />
-              Manual
-            </ToggleGroupItem>
-          </ToggleGroup>
+          {/* Track, Run and Reset never split over rows; the layout keeps the column wide enough for them
+              (data-keep-together). Program/Manual may still wrap to a row of its own. */}
+          <div ref={keepTogetherRef} data-keep-together className="flex shrink-0 flex-nowrap items-center gap-1.5">
+            <WorldMenu trackKey={trackKey} onPick={onPickWorld} />
+            <ToolbarSeparator />
+            <Button size="sm" onClick={onRun}>
+              {snap.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
+              {snap.running ? "Stop" : "Run"} {program}
+            </Button>
+            <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" onClick={() => simulation.resetCar()}>
+              <RotateCcw aria-hidden="true" />
+            </Button>
+          </div>
+          {/* On its own row (wrapped), the switch drops the divider in front of it, so it lines up under
+              the track menu instead of sitting a divider's width to the right. */}
+          <ToolbarSeparator ref={modeDividerRef} className={modeWrapped ? "hidden" : undefined} />
+          {/* The wrapper takes the whole row when wrapped (basis-full); the switch inside keeps its own width. */}
+          <div ref={modeRowRef} className={modeWrapped ? "flex basis-full" : "flex"}>
+            <ToggleGroup
+              ref={modeRef}
+              type="single"
+              variant="outline"
+              size="sm"
+              value={snap.mode}
+              onValueChange={(v) => v && simulation.setMode(v as Mode)}
+              // Let go of focus once a mode is picked: left on the switch, the arrow keys move between its
+              // two buttons (roving focus) instead of only driving the car.
+              onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
+              aria-label="Driving mode"
+            >
+              <ToggleGroupItem value="program" title="Drive with your blocks">
+                <Puzzle aria-hidden="true" className="text-brand-teal" />
+                Program
+              </ToggleGroupItem>
+              <ToggleGroupItem value="manual" title="Drive with the arrow keys">
+                <Joystick aria-hidden="true" className="text-brand-green" />
+                Manual
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         </>
       }
     >
