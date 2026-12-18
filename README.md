@@ -17,7 +17,7 @@ nexus-tools/
 │   ├── monaco-editor/            # Monaco wrapper
 │   ├── blockly-python-generator/ # Blocks, generator, theme, toolbox
 │   ├── micropython-esp32/        # MicroPython blocks and flyouts
-│   ├── pyodide-executor/         # Pyodide worker runner (obo-blocks)
+│   ├── pyodide-executor/         # Pyodide worker runner (obo-blocks, obo-playground)
 │   ├── skulpt-executor/          # Skulpt runner (obo-code)
 │   ├── eslint-config/            # Shared ESLint configurations
 │   └── typescript-config/        # Shared TypeScript configurations
@@ -82,6 +82,41 @@ pnpm type-check    # Run TypeScript type checking
 pnpm format        # Format code with Prettier
 pnpm format:check  # Check code formatting
 pnpm clean         # Clean all build outputs and node_modules
+```
+
+## 🕹️ Obo Playground
+
+A simulated OBO car on a 3D track. Students program it with blocks or Python, run it in the simulation, and can then run the same program on a real ESP32 car.
+
+### Layout
+
+- **Code panel** (left): the Blocks editor or the Python editor, switched from the panel's title. The Python editor has file tabs, so files opened from the car sit beside `main.py`.
+- **Simulation** (centre): the track, Run / Reset, Program or Manual (arrow keys) driving, and the chase / top camera views.
+- **Bottom panel**: Output, REPL and Flasher for the car. It starts hidden and opens when the car is used.
+- **Right panel**: two tabs, *Sensors* (the simulated distance sensors, motion and motors, plus the track builder) and *Device files* (the files on the connected car).
+
+The header buttons show and hide the code, bottom and right panels. Panel sizes and hidden panels are saved in the browser. The snowflake button turns the snow on or off (it is not shown when the system asks for reduced motion).
+
+### Running on the ESP32 car
+
+Talking to the car uses [Web Serial](https://developer.mozilla.org/docs/Web/API/Web_Serial_API), so it needs Chrome or Edge on a desktop, over `https://` or `localhost`.
+
+1. Open **Device files** and press **Connect**, then pick the car's serial port.
+2. **Run in ESP32** runs the current program on the car (blocks are converted to Python first). Its output goes to the **Output** tab, and **Stop** interrupts it and soft-resets the board, so the motors stop.
+3. **Save Device** saves the program to the car as `main.py`, which runs whenever the car powers on. In the Python editor, the active tab is saved under its own file name.
+4. Unplugging the car disconnects it in the app; plug it back in and connect again.
+
+### Screen size
+
+The playground needs about 1000 × 600 px. On touch screens smaller than that it shows a notice instead: phones are asked to use a computer or tablet, and an upright tablet is asked to turn sideways. Desktop windows are never blocked.
+
+### Testing on a phone or tablet
+
+`next.config.js` allows `*.trycloudflare.com` as a dev origin, so a device on another network can open the dev server through a Cloudflare quick tunnel:
+
+```bash
+pnpm dev:obo-playground
+cloudflared tunnel --url http://localhost:3003
 ```
 
 ## 📦 Shared Packages
