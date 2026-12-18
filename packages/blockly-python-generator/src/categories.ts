@@ -35,6 +35,12 @@ Blockly.Css.register(`
   .blocklyToolboxCategory.blocklyToolboxSelected {
     background-color: var(--accent);
   }
+  /* Blockly's own CSS turns the selected label white, which vanishes on the light theme's pale accent.
+     Use the accent's own text colour (dark navy in light, white in dark), slightly bolder. */
+  .blocklyToolboxCategory.blocklyToolboxSelected .blocklyToolboxCategoryLabel {
+    color: var(--accent-foreground);
+    font-weight: 600;
+  }
   .blocklyTreeRowContentContainer {
     display: flex;
     flex-direction: column;

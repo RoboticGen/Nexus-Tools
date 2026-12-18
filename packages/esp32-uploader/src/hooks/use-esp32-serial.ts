@@ -45,7 +45,9 @@ export function useESP32Serial({ baudRate }: UseESP32SerialOptions) {
 
       return port;
     } catch (error: any) {
-      console.error("[useESP32Serial] Connection error:", error);
+      // Closing the port picker is a normal choice, not an error worth logging.
+      const cancelled = error?.name === "NotFoundError" && error.message?.includes("No port selected");
+      if (!cancelled) console.error("[useESP32Serial] Connection error:", error);
       
       if (error.name === "NotFoundError") {
         if (error.message?.includes("No port selected")) {

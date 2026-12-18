@@ -77,6 +77,7 @@ export function BlocksEditor({
   onImportWorld,
   actions,
   title = "Blocks",
+  groupActions,
 }: {
   getCodeRef: RefObject<(() => string) | null>;
   getPythonRef?: RefObject<(() => string) | null>;
@@ -88,6 +89,8 @@ export function BlocksEditor({
   onImportWorld: (key: string, track: Track) => void;
   actions?: ReactNode;
   title?: ReactNode;
+  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
+  groupActions?: boolean;
 }) {
   const divRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
@@ -221,6 +224,7 @@ export function BlocksEditor({
   return (
     <BlocklyPanel
       title={title}
+      groupActions={groupActions}
       className="h-full"
       workspace={workspace}
       actions={

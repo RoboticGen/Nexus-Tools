@@ -127,6 +127,14 @@
     height: 100%;
   }
 
+  /* Every scrolling area gets the design system's scrollbar (same as the `scrollbar-thin` utility),
+     so nothing falls back to the browser's wide bar on a white track, even in dark mode.
+     `var(--foreground)` resolves per element, so it follows the light and dark themes. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent) transparent;
+  }
+
   /* Monaco's iPad on-screen-keyboard trigger — vendor DOM, no token applies. */
   .iPadShowKeyboard,
   textarea.iPadShowKeyboard {
@@ -399,7 +407,7 @@
   }
 }
 
-/* A thin, soft grey scrollbar on a transparent track (the browser's default is a wide bar on a white track, even in dark mode). Same look as the Blockly category list. */
+/* A thin, soft grey scrollbar on a transparent track (the browser's default is a wide bar on a white track, even in dark mode). Same look as the Blockly category list. Every element already gets it from the base layer; the utility is for re-applying it over a component that set its own. */
 @utility scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent) transparent;

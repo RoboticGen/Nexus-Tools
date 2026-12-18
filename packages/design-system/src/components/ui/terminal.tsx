@@ -13,7 +13,10 @@ type TerminalProps = Omit<React.ComponentProps<"div">, "children" | "title"> & {
   announce?: boolean
   /** Pins to the bottom as output arrives, unless the user has scrolled up. */
   followTail?: boolean
+  /** Height cap in lines, when the terminal sizes to its output. Ignored with `fill`. */
   rows?: number
+  /** Fill the height the parent gives it (pass `h-full` too) and scroll inside it. Without this the scroll area stays `rows` tall, so in a shorter panel the bottom lines are clipped and can't be scrolled to. */
+  fill?: boolean
 }
 
 /** Read-only console output. Both Nexus-Tools apps render this as `<textarea className="terminal-output" readOnly value={output} />`, which has four problems: a textarea is a form control, so screen readers offer to edit it and announce it as a text box; it has no accessible name; it never scrolls to new output, so a running program writes off-screen; and its content is exempt from find-in-page. */
@@ -24,6 +27,7 @@ function Terminal({
   announce = false,
   followTail = true,
   rows = 12,
+  fill = false,
   className,
   ...props
 }: TerminalProps) {
@@ -58,7 +62,7 @@ function Terminal({
     <div
       data-slot="terminal"
       className={cn(
-        "bg-muted/60 border-border overflow-hidden rounded-lg border",
+        "bg-muted/60 border-border flex flex-col overflow-hidden rounded-lg border",
         className
       )}
       {...props}
@@ -70,8 +74,8 @@ function Terminal({
         aria-label={label}
         aria-live={announce ? "polite" : "off"}
         tabIndex={0}
-        style={{ maxHeight: `calc(${rows} * 1.5rem)` }}
-        className="focus-ring overflow-auto p-3"
+        style={fill ? undefined : { maxHeight: `calc(${rows} * 1.5rem)` }}
+        className="focus-ring min-h-0 flex-1 overflow-auto p-3"
       >
         <pre
           className={cn(

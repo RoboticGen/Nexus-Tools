@@ -8,7 +8,7 @@ import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { Checkbox } from "@nexus-tools/design-system/components/ui/checkbox";
 import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
 import { Label } from "@nexus-tools/design-system/components/ui/label";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@nexus-tools/design-system/components/ui/resizable";
+import { TabbedPanel } from "@nexus-tools/design-system/components/ui/tabbed-panel";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
@@ -20,7 +20,8 @@ import { toast } from "sonner";
 
 import { PYTHON_EXAMPLE } from "@/blocks/examples";
 import { Dashboard } from "@/components/dashboard";
-import { EmptyBottomPanel, PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
+import { PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
+import { ScreenSizeNotice } from "@/components/screen-size-notice";
 import { WorldPanel } from "@/components/world-panel";
 import { SCENE_COLORS, type CameraView } from "@/scene/world-scene";
 import { SimulationClient } from "@/sim/simulation-client";
@@ -80,6 +81,7 @@ export default function Home() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [isDeviceConnected, setIsDeviceConnected] = useState(false);
   const [serialPort, setSerialPort] = useState<SerialPort | null>(null);
+  const carConnected = serialPort !== null;
   const outputPanelRef = useRef<ESP32OutputPanelHandle>(null);
   const fileManagerRef = useRef<DeviceFileManagerHandle>(null);
   const saveFileToDeviceRef = useRef<((filename: string, content: string) => Promise<void>) | undefined>(undefined);
@@ -91,6 +93,7 @@ export default function Home() {
   const [pendingExample, setPendingExample] = useState<{ example: Example; editor: typeof editor } | null>(null);
   const [loadWithoutAsking, setLoadWithoutAsking] = useState(false);
   const [rememberTicked, setRememberTicked] = useState(false); // the box in the open dialog
+  const [sideTab, setSideTab] = useState("sensors"); // right panel: sensors or the car's files
   const panels = usePanelLayout(); // which of the code, bottom and sensors panels are shown
 
   const onPyChange = useCallback((code: string) => {
@@ -193,6 +196,11 @@ export default function Home() {
     [editor, pyCode],
   );
 
+  // Output, REPL and Flasher live in the bottom panel: open it when the car is used.
+  const showBottom = useCallback(() => {
+    if (!panels.shown.bottom) panels.toggle("bottom");
+  }, [panels]);
+
   const runOnDevice = useCallback(async () => {
     if (!serialPort) {
       toast.info("Connect the car first");
@@ -209,10 +217,11 @@ export default function Home() {
       toast.error(`Failed to run on the car: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
+    showBottom();
     outputPanelRef.current?.showOutput();
     const outcome = await device.run(code);
     if (outcome === "error") toast.error("Your code stopped with an error - see Output");
-  }, [serialPort, carProgram, device]);
+  }, [serialPort, carProgram, device, showBottom]);
 
   const saveToDevice = useCallback(async (filename: string, content: string) => {
     if (!saveFileToDeviceRef.current) {
@@ -246,8 +255,8 @@ export default function Home() {
         size="sm"
         variant="outline"
         onClick={() => void runOnDevice()}
-        disabled={!serialPort}
-        title={serialPort ? "Run your blocks on the car (output in the Output tab)" : "Connect device first"}
+        disabled={!carConnected}
+        title={carConnected ? "Run your blocks on the car (output in the Output tab)" : "Connect device first"}
       >
         <Zap aria-hidden="true" />
         Run in ESP32
@@ -256,8 +265,8 @@ export default function Home() {
         size="sm"
         variant="outline"
         onClick={() => void saveToDevice("main.py", carProgram())}
-        disabled={!serialPort}
-        title={serialPort ? "Save your blocks to the car as main.py" : "Connect device first"}
+        disabled={!carConnected}
+        title={carConnected ? "Save your blocks to the car as main.py" : "Connect device first"}
       >
         <Save aria-hidden="true" />
         Save Device
@@ -335,71 +344,38 @@ export default function Home() {
           connectionState={isDeviceConnected ? "connected" : "disconnected"}
         />
       }
-      sidebar={
-        <DeviceFileManager
-          ref={fileManagerRef}
-          serialPort={serialPort}
-          isConnected={serialPort !== null}
-          activeFileName={activeFileName}
-          onError={(error) => toast.error(error)}
-          onOpenFileInEditor={(name, content) => {
-            setEditor("python");
-            codeEditorRef.current?.openFileInTab(name, content);
-          }}
-          onConnect={() => outputPanelRef.current?.connectToDevice()}
-          onDisconnect={() => outputPanelRef.current?.resetConnection()}
-        />
-      }
       left={
-        <ResizablePanelGroup direction="vertical" className="gap-2">
-          <ResizablePanel defaultSize={68} minSize={20}>
-            {/* Both stay mounted so switching keeps the Blockly workspace and the editor's undo history. */}
-            <div className={editor === "blocks" ? "h-full" : "hidden"}>
-              <BlocksEditor
-                getCodeRef={getCodeRef}
-                getPythonRef={getPythonRef}
-                loadBlocksRef={loadBlocksRef}
-                world={{ key: trackKey, track }}
-                onImportWorld={(key, t) => applyTrack(t, key)}
-                title={modeSwitch}
-                actions={deviceActions}
-              />
-            </div>
-            <CodeEditor
-              ref={codeEditorRef}
-              className={editor === "python" ? "h-full" : "hidden"}
+        <>
+          {/* Both stay mounted so switching keeps the Blockly workspace and the editor's undo history. */}
+          <div className={editor === "blocks" ? "h-full" : "hidden"}>
+            <BlocksEditor
+              getCodeRef={getCodeRef}
+              getPythonRef={getPythonRef}
+              loadBlocksRef={loadBlocksRef}
+              world={{ key: trackKey, track }}
+              onImportWorld={(key, t) => applyTrack(t, key)}
               title={modeSwitch}
-              defaultFileName="main.py"
-              onActiveTabChange={setActiveFileName}
-              code={pyCode}
-              onChange={onPyChange}
-              onCopy={onCopyPython}
-              onExport={onExportPython}
-              onClear={() => setConfirmClear(true)}
-              onRunInESP32={() => void runOnDevice()}
-              onSaveToDevice={(filename, content) => void saveToDevice(filename, content)}
-              isConnected={serialPort !== null}
+              groupActions
+              actions={deviceActions}
             />
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel defaultSize={32} minSize={15}>
-            <ESP32OutputPanel
-              ref={outputPanelRef}
-              output={device.showing ? device.output : pyOutput}
-              onClear={onOutputClear}
-              onStop={onOutputStop}
-              code={pyCode}
-              onStatusUpdate={(status) => toast.info(status)}
-              onError={(error) => toast.error(error)}
-              onSaveFileToDevice={(saveFunc) => {
-                saveFileToDeviceRef.current = saveFunc;
-              }}
-              onConnectionStatusChange={setIsDeviceConnected}
-              onSerialPortChange={setSerialPort}
-              className="h-full"
-            />
-          </ResizablePanel>
-        </ResizablePanelGroup>
+          </div>
+          <CodeEditor
+            ref={codeEditorRef}
+            className={editor === "python" ? "h-full" : "hidden"}
+            title={modeSwitch}
+            groupActions
+            defaultFileName="main.py"
+            onActiveTabChange={setActiveFileName}
+            code={pyCode}
+            onChange={onPyChange}
+            onCopy={onCopyPython}
+            onExport={onExportPython}
+            onClear={() => setConfirmClear(true)}
+            onRunInESP32={() => void runOnDevice()}
+            onSaveToDevice={(filename, content) => void saveToDevice(filename, content)}
+            isConnected={carConnected}
+          />
+        </>
       }
       center={
         <WorldPanel
@@ -415,16 +391,75 @@ export default function Home() {
           onViewChange={(name) => setView((v) => ({ name, nonce: v.nonce + 1 }))}
         />
       }
-      bottom={<EmptyBottomPanel />}
+      bottom={
+        <ESP32OutputPanel
+          ref={outputPanelRef}
+          output={device.showing ? device.output : pyOutput}
+          onClear={onOutputClear}
+          onStop={onOutputStop}
+          code={pyCode}
+          onStatusUpdate={(status) => toast.info(status)}
+          onError={(error) => toast.error(error)}
+          onSaveFileToDevice={(saveFunc) => {
+            saveFileToDeviceRef.current = saveFunc;
+          }}
+          onConnectionStatusChange={setIsDeviceConnected}
+          onSerialPortChange={setSerialPort}
+          className="h-full"
+        />
+      }
       right={
-        <Dashboard simulation={simulation} track={track} colors={colors} onApplyTrack={(t) => {
-          applyTrack(t, "custom");
-          toast.success("Track updated!");
-        }} />
+        // Both tabs stay mounted, so the file list and the sensor readings keep their state.
+        <TabbedPanel
+          className="h-full"
+          value={sideTab}
+          onValueChange={setSideTab}
+          keepMounted
+          tabs={[
+            {
+              id: "sensors",
+              label: "Sensors",
+              content: (
+                <div className="flex-1 overflow-hidden p-2">
+                  <Dashboard simulation={simulation} track={track} colors={colors} onApplyTrack={(t) => {
+                    applyTrack(t, "custom");
+                    toast.success("Track updated!");
+                  }} />
+                </div>
+              ),
+            },
+            {
+              id: "files",
+              label: "Device files",
+              content: (
+                <DeviceFileManager
+                  collapsible={false}
+                  className="w-full flex-1 border-0 bg-transparent shadow-none"
+                  ref={fileManagerRef}
+                  serialPort={serialPort}
+                  isConnected={carConnected}
+                  activeFileName={activeFileName}
+                  onError={(error) => toast.error(error)}
+                  onOpenFileInEditor={(name, content) => {
+                    setEditor("python");
+                    codeEditorRef.current?.openFileInTab(name, content);
+                  }}
+                  onConnect={() => {
+                    showBottom();
+                    outputPanelRef.current?.connectToDevice();
+                  }}
+                  onDisconnect={() => outputPanelRef.current?.resetConnection()}
+                />
+              ),
+            },
+          ]}
+        />
       }
     >
       {/* Routes Blockly's prompt/confirm through design-system dialogs; rendered outside the panel group. */}
       <BlocklyDialogs />
+      {/* Phones and upright tablets: the playground needs a wide screen. */}
+      <ScreenSizeNotice />
       <ConfirmDialog
         open={askExample !== null}
         onOpenChange={(open) => {

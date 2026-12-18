@@ -1,6 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Development only: Next.js blocks its dev scripts and live reload on any host but localhost.
+  // Lets a phone or tablet open the dev server through a Cloudflare quick tunnel (https://*.trycloudflare.com).
+  allowedDevOrigins: ["*.trycloudflare.com"],
   transpilePackages: [
     "@nexus-tools/auth",
     "@nexus-tools/blockly-python-generator",

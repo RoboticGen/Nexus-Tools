@@ -52,6 +52,8 @@ interface CodeEditorProps {
   /** Name of the tab the editor opens with. */
   defaultFileName?: string;
   title?: React.ReactNode;
+  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
+  groupActions?: boolean;
   /** One buffer and no file tabs, for an app that only ever runs one program. */
   singleFile?: boolean;
   /** Docked under the editor, inside the panel. */
@@ -84,6 +86,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       defaultFileName = "main.py",
       title = "Python Code",
       singleFile = false,
+      groupActions,
       footer,
       className,
     },
@@ -227,6 +230,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     return (
       <CodeEditorPanel
         title={title}
+        groupActions={groupActions}
         toolbarLabel="Editor actions"
         className={className}
         readOnly={!editable}

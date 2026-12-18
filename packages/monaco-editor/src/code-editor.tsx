@@ -54,19 +54,25 @@ export function MonacoCodeEditor({
     [onChange]
   );
 
-  // Suppress only Monaco's internal cancellation errors (scoped, not global)
+  // Suppress only Monaco's internal cancellation errors (scoped, not global). Monaco cancels its own
+  // background work (hovers, suggestions, worker requests) when the editor changes or unmounts, and
+  // reports it as a CancellationError: name and message "Canceled", sometimes logged as
+  // "ERR Canceled: Canceled" or wrapped with other arguments. Harmless, but Next.js shows every
+  // console.error as an error overlay in development.
   useEffect(() => {
     const originalError = console.error;
-    const filteredError = (...args: unknown[]) => {
-      const message = String(args[0] ?? "");
-      // Only suppress if it's clearly a Monaco cancellation error Case-insensitive, check stack to ensure it's from Monaco, not app code
-      if (/\bcancel(?:ed|ed)?\b/i.test(message)) {
-        const stack = (new Error().stack || "").toLowerCase();
-        // Only filter if stack trace mentions monaco (prevents filtering unrelated errors)
-        if (stack.includes("monaco") || stack.includes("editor")) {
-          return;
-        }
+    const isCancellation = (arg: unknown): boolean => {
+      if (arg instanceof Error) return arg.name === "Canceled" || arg.message === "Canceled";
+      if (typeof arg === "string") return /\bERR Canceled\b|^\s*\[?\s*Canceled\b/.test(arg);
+      // @monaco-editor/loader cancels its own loading with { type: "cancelation" }.
+      if (arg && typeof arg === "object") {
+        const { name, message, type } = arg as { name?: unknown; message?: unknown; type?: unknown };
+        return name === "Canceled" || message === "Canceled" || type === "cancelation";
       }
+      return false;
+    };
+    const filteredError = (...args: unknown[]) => {
+      if (args.some(isCancellation)) return;
       originalError.apply(console, args as any);
     };
 
