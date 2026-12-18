@@ -2,14 +2,19 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@nexus-tools/design-system/components/ui/card";
 import { cn } from "@nexus-tools/design-system/lib/utils";
+import { memo } from "react";
 
 import { LINE_SITES, NEAR_WALL, SENSOR_RANGE, TOP_SPEED } from "@/sim/mujoco-world";
+import { useSimulationSnapshot } from "@/sim/use-simulation";
 
 import { TrackBuilder } from "./track-builder";
 
 import type { SceneColors } from "@/scene/world-scene";
-import type { Snapshot } from "@/sim/playground-sim";
+import type { SimulationClient } from "@/sim/simulation-client";
 import type { Track } from "@/sim/track";
+
+// The readings below change ten times a second; the builder only when the track does.
+const StableTrackBuilder = memo(TrackBuilder);
 
 const BAR_FULL_SCALE_M = 1; // bars fill at 1 m; the number shows the real reading
 
@@ -47,16 +52,17 @@ function Fill({ fraction, className }: { fraction: number; className: string }) 
 }
 
 export function Dashboard({
-  snap,
+  simulation,
   track,
   colors,
   onApplyTrack,
 }: {
-  snap: Snapshot | null;
+  simulation: SimulationClient;
   track: Track;
   colors: SceneColors;
   onApplyTrack: (track: Track) => void;
 }) {
+  const snap = useSimulationSnapshot(simulation);
   const sensors = snap?.sensors ?? { front: SENSOR_RANGE, left: SENSOR_RANGE, right: SENSOR_RANGE };
   return (
     // p-px: the cards' outline is a 1px ring outside their box; the padding keeps overflow-y-auto from
@@ -132,7 +138,7 @@ export function Dashboard({
           <CardTitle>Track builder</CardTitle>
         </CardHeader>
         <CardContent>
-          <TrackBuilder track={track} colors={colors} onApply={onApplyTrack} />
+          <StableTrackBuilder track={track} colors={colors} onApply={onApplyTrack} />
         </CardContent>
       </Card>
     </div>
