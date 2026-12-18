@@ -179,7 +179,9 @@ export function useESP32Uploader({ code, onStatusUpdate, onError, onConnectionEs
       onConnectionEstablished?.(port);
       
     } catch (error: any) {
-      console.error("[ESP32Uploader.connectToDevice] Connection error:", error);
+      if (!error?.message?.includes("Connection cancelled")) {
+        console.error("[ESP32Uploader.connectToDevice] Connection error:", error);
+      }
       setIsConnected(false);
       connectedPortRef.current = null;
       setSerialPort(null);
@@ -197,6 +199,14 @@ export function useESP32Uploader({ code, onStatusUpdate, onError, onConnectionEs
     }
   }, [espSupported, connectToESP32, onStatusUpdate, onError, onConnectionEstablished]);
 
+  /** Back to "not connected" (the port itself is closed by the caller). */
+  const clearConnectionState = useCallback(() => {
+    setIsConnected(false);
+    setSerialPort(null);
+    setConnectionError(null);
+    setFlashProgress(0);
+  }, []);
+
   /** Reset connection state */
   const resetConnection = useCallback(async () => {
     // Close existing connection if any
@@ -204,13 +214,10 @@ export function useESP32Uploader({ code, onStatusUpdate, onError, onConnectionEs
       await closePort(connectedPortRef.current);
       connectedPortRef.current = null;
     }
-    
-    setIsConnected(false);
-    setSerialPort(null);
-    setConnectionError(null);
-    setFlashProgress(0);
+
+    clearConnectionState();
     onStatusUpdate?.("Connection cleared");
-  }, [onStatusUpdate, closePort]);
+  }, [onStatusUpdate, closePort, clearConnectionState]);
 
   /** Open uploader modal */
   const openUploader = useCallback(() => {
@@ -250,6 +257,32 @@ export function useESP32Uploader({ code, onStatusUpdate, onError, onConnectionEs
     await writeFileToESP32(connectedPortRef.current, filename, content);
   }, [isConnected, writeFileToESP32, onStatusUpdate]);
 
+
+  // Unplugging the car: the browser fires `disconnect` on navigator.serial for that port. Without this
+  // the app kept showing "connected" and every later action failed with "An unknown system error".
+  useEffect(() => {
+    // Web Serial's events, typed here: the DOM lib this package builds with has no navigator.serial.
+    type SerialEvents = {
+      addEventListener(type: "disconnect", listener: (event: Event) => void): void;
+      removeEventListener(type: "disconnect", listener: (event: Event) => void): void;
+    };
+    const serial = typeof navigator !== "undefined" ? (navigator as Navigator & { serial?: SerialEvents }).serial : undefined;
+    if (!serial?.addEventListener) return;
+
+    const onDisconnect = (event: Event) => {
+      const port = (event as Event & { port?: unknown }).port ?? event.target;
+      if (!connectedPortRef.current || port !== connectedPortRef.current) return;
+      const gone = connectedPortRef.current;
+      connectedPortRef.current = null;
+      // The port is already gone: closing it fails, but this releases the stream manager's locks.
+      closePort(gone).catch(() => {});
+      clearConnectionState();
+      onStatusUpdate?.("ESP32 unplugged. Plug it back in and connect again.");
+    };
+
+    serial.addEventListener("disconnect", onDisconnect);
+    return () => serial.removeEventListener("disconnect", onDisconnect);
+  }, [closePort, onStatusUpdate, clearConnectionState]);
 
   useEffect(() => {
     return () => {

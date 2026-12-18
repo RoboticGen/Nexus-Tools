@@ -41,6 +41,8 @@ class SerialStreamManager {
   private running = false;
   private starting = false;
   private stopRequested = false;
+  /** Stop (Ctrl-C) was sent to the running program. */
+  private stopSent = false;
   private boardWasReset = false;
   private resetting = false;
   private forceStopTimer: ReturnType<typeof setTimeout> | null = null;
@@ -237,6 +239,8 @@ class SerialStreamManager {
         const exec: RawExec = async (code, timeout = 8000, onStdout) => {
           await waitFor(() => buffer.includes(">"), timeout);
           buffer = "";
+          // The end of what was already handed to onStdout, to spot a stopped program below.
+          let streamed = "";
           await this.write(code);
           await this.write(REPL_CONTROL.CTRL_D);
           // Response is "OK" <stdout> \x04 <stderr> \x04, then ">" when ready for the next command.
@@ -247,15 +251,24 @@ class SerialStreamManager {
             // The reboot's boot log isn't the program's output.
             if (onStdout && ok !== -1 && !this.resetting) {
               const eot = buffer.indexOf("\x04", ok + 2);
-              const upto = eot === -1 ? buffer.length : eot;
+              // Hold back a trailing ">": it may be the raw prompt after a stop whose \x04 markers were lost.
+              const upto = eot === -1 ? buffer.length - (buffer.endsWith(">") ? 1 : 0) : eot;
               if (upto > ok + 2) {
+                streamed = (streamed + buffer.slice(ok + 2, upto)).slice(-400);
                 onStdout(buffer.slice(ok + 2, upto));
                 // Drop what was handed over, so a program printing for hours doesn't grow the buffer.
                 buffer = "OK" + buffer.slice(upto);
               }
             }
-            return rawResponseEnd(buffer) !== -1;
+            if (rawResponseEnd(buffer) !== -1) return true;
+            return ok !== -1 && this.stoppedAtPrompt(streamed + buffer.slice(buffer.indexOf("OK") + 2));
           }, timeout);
+          if (rawResponseEnd(buffer) === -1) {
+            // Stopped, but the \x04 markers were lost in serial noise: the traceback already went out as
+            // output. Without this the run never ended and the board was reset 3 s later.
+            buffer = "";
+            return { output: "", error: "KeyboardInterrupt" };
+          }
           const end = rawResponseEnd(buffer);
           const result = parseRawREPLResponse(buffer.slice(0, end));
           buffer = buffer.slice(end);
@@ -319,8 +332,9 @@ class SerialStreamManager {
   async runCode(code: string, onOutput: (text: string) => void): Promise<RawREPLResult> {
     this.starting = true;
     this.stopRequested = false;
+    this.stopSent = false;
     try {
-      return await this.withRawREPL(
+      const result = await this.withRawREPL(
         "runCode",
         async (exec) => {
           this.starting = false;
@@ -337,16 +351,44 @@ class SerialStreamManager {
         },
         { softReset: true, onBootOutput: onOutput },
       );
+      // Stopped mid-run (not before it started, and not already reset by forceStop): start from a clean board.
+      if (this.stopSent && !this.boardWasReset && result.error?.includes("KeyboardInterrupt")) {
+        await this.resetAfterStop();
+      }
+      return result;
     } catch (err) {
       if (this.stopRequested) return { output: "", error: "KeyboardInterrupt" };
       throw err;
     } finally {
       this.starting = false;
+      this.stopSent = false;
       this.boardWasReset = false;
       this.resetting = false;
-      if (this.forceStopTimer) clearTimeout(this.forceStopTimer);
-      this.forceStopTimer = null;
+      this.clearForceStop();
     }
+  }
+
+  /** A stopped program leaves its pins as they were, so a PWM-driven motor keeps spinning. MicroPython's soft
+   *  reset deinitialises every PWM channel (pins driven low) and timer, and clears the program's variables, so
+   *  the board is back in its initial state. boot.py runs again; main.py does not. */
+  private async resetAfterStop(): Promise<void> {
+    this.clearForceStop();
+    this.stopRequested = false;
+    try {
+      await this.withRawREPL("resetAfterStop", async () => undefined, { softReset: true });
+    } catch (err) {
+      console.warn("[SerialStreamManager] Soft reset after Stop failed:", err);
+    }
+  }
+
+  /** After Stop: the program's KeyboardInterrupt traceback, then the raw REPL's ">" prompt, means it has ended. */
+  private stoppedAtPrompt(text: string): boolean {
+    if (!this.stopSent) return false;
+    const at = text.lastIndexOf("KeyboardInterrupt");
+    if (at === -1) return false;
+    // The traceback's last line, then the prompt (with or without the \x04 that should precede it).
+    const tail = text.slice(at).trimEnd();
+    return tail.endsWith("\n>") || tail.endsWith("\n\x04>");
   }
 
   /** Stops a running program, or one still waiting for the board. */
@@ -360,8 +402,15 @@ class SerialStreamManager {
   /** Written straight to the port, since a running program holds the queue. */
   private async writeInterrupt(): Promise<void> {
     // A program that catches KeyboardInterrupt would hold the queue forever, so reset the board if it is still running.
+    this.stopSent = true;
     this.forceStopTimer ??= setTimeout(() => void this.forceStop(), FORCE_STOP_AFTER);
     await this.writer?.write(this.encoder.encode("\r" + REPL_CONTROL.CTRL_C + REPL_CONTROL.CTRL_C));
+  }
+
+  /** Cancels the pending board reset that writeInterrupt() schedules for a program that ignores Stop. */
+  private clearForceStop(): void {
+    if (this.forceStopTimer) clearTimeout(this.forceStopTimer);
+    this.forceStopTimer = null;
   }
 
   private async forceStop(): Promise<void> {
@@ -460,8 +509,7 @@ class SerialStreamManager {
     this.running = false;
     this.starting = false;
     this.resetting = false;
-    if (this.forceStopTimer) clearTimeout(this.forceStopTimer);
-    this.forceStopTimer = null;
+    this.clearForceStop();
     this.operationQueue = [];
     this.isProcessing = false;
     this.listeners.clear();

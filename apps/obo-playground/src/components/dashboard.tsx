@@ -11,14 +11,14 @@ import type { Track } from "@/sim/track";
 
 const BAR_FULL_SCALE_M = 1; // bars fill at 1 m; the number shows the real reading
 
-// A row needs about 15rem for label, bar and number. In a narrower column (tablets, a dragged
-// splitter) the bar would shrink to nothing and the number would be clipped, so the bar hides and
-// the number keeps its full width, wrapping under the label if it must.
+// A row needs about 15rem for label, bar and number on one line. In a narrower column (tablets, a
+// dragged splitter) the bar would shrink to nothing, so it moves to a full-width line of its own under
+// the label and number instead of disappearing.
 function Row({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span className="text-muted-foreground w-14 shrink-0">{label}</span>
-      <div className="bg-muted relative hidden h-2 flex-1 overflow-hidden rounded-full @[15rem]:block">{children}</div>
+      <div className="bg-muted relative order-last h-2 w-full overflow-hidden rounded-full @[15rem]:order-none @[15rem]:w-auto @[15rem]:flex-1">{children}</div>
       <span className="ml-auto shrink-0 text-right font-mono text-xs whitespace-nowrap tabular-nums @[15rem]:w-24">{value}</span>
     </div>
   );
