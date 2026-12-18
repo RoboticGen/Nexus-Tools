@@ -16,8 +16,10 @@ import dynamic from "next/dynamic";
 import { useState, useCallback, useRef, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
+import { ChatPanel } from "@/components/chat-panel";
 import { useBlocklyHandlers } from "@/hooks/use-blockly-handlers";
 import { useEditorHandlers } from "@/hooks/use-editor-handlers";
+import { convertPythonToBlocks } from "@/python-to-blocks";
 
 const BlocklyEditor = dynamic(
   () => import("@/components/blockly-editor").then((mod) => ({ default: mod.BlocklyEditor })),
@@ -46,11 +48,37 @@ export default function Home() {
   const codeEditorRef = useRef<CodeEditorHandle>(null);
   const outputPanelRef = useRef<ESP32OutputPanelHandle>(null);
   const fileManagerRef = useRef<DeviceFileManagerHandle>(null);
+  const importerRef = useRef<((jsonString: string) => boolean) | null>(null);
+  const restoreRef = useRef<((jsonString: string) => boolean) | null>(null);
+  const exportCurrentJsonRef = useRef<(() => string | null) | null>(null);
 
   const { copyTextToClipboard, downloadPythonFile } = useEditorHandlers();
 
   const showNotification = useCallback((message: string, type: "success" | "error" | "info" = "info") => {
     toast[type](message);
+  }, []);
+
+  const handleChatImportJson = useCallback((jsonString: string) => {
+    const imported = importerRef.current?.(jsonString) ?? false;
+    if (imported) showNotification("Workspace imported from chat", "success");
+    return imported;
+  }, [showNotification]);
+
+  const handleChatRestoreJson = useCallback((jsonString: string) => {
+    const restored = (restoreRef.current ?? importerRef.current)?.(jsonString) ?? false;
+    showNotification(restored ? "Blocks restored" : "Unable to restore those blocks", restored ? "success" : "error");
+    return restored;
+  }, [showNotification]);
+
+  const handleGetWorkspaceJson = useCallback(() => exportCurrentJsonRef.current?.() ?? null, []);
+
+  const handleConvertPython = useCallback(async (pythonCode: string) => {
+    try {
+      return await convertPythonToBlocks(pythonCode);
+    } catch (error) {
+      console.error("Python-to-blocks conversion error:", error);
+      return null;
+    }
   }, []);
 
   const {
@@ -161,6 +189,13 @@ export default function Home() {
         />
       }
     >
+      <ChatPanel
+        currentCode={code}
+        onImportJson={handleChatImportJson}
+        onRestoreJson={handleChatRestoreJson}
+        onGetWorkspaceJson={handleGetWorkspaceJson}
+        onConvertPython={handleConvertPython}
+      />
       {/* Columns render unconditionally: gating them on `isClient` changes the panel count between renders, which react-resizable-panels reports as "Previous layout not found for panel index N". Only the Blockly workspace itself waits for the client. */}
       <WorkspaceColumn grow={3} collapsible collapsedSize={0}>
         {isClient && (
@@ -169,6 +204,9 @@ export default function Home() {
             onEditToggle={handleEditToggleWrapper}
             showNotification={showNotification}
             className="h-full"
+            onRegisterImporter={(importer: (jsonString: string) => boolean) => { importerRef.current = importer; }}
+            onRegisterRestore={(restore: (jsonString: string) => boolean) => { restoreRef.current = restore; }}
+            onRegisterExportCurrentJson={(exporter: () => string | null) => { exportCurrentJsonRef.current = exporter; }}
           />
         )}
       </WorkspaceColumn>
