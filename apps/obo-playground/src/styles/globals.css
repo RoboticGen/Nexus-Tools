@@ -14,6 +14,20 @@
   background-color: var(--card);
 }
 
+/* Blockly outlines the workspace in light grey (#c6c6c6); under the panel's top bar it shows as a white strip in dark mode. */
+.blocklyMainBackground {
+  stroke: none;
+}
+
+/* Blockly's zoom buttons are faint (0.4); a little stronger here. */
+.blocklyZoom > image {
+  opacity: 0.6;
+}
+.blocklyZoom > image:hover,
+.blocklyZoom:focus > image {
+  opacity: 0.9;
+}
+
 .blocklyToolboxCategory:hover:not(.blocklyToolboxSelected) {
   opacity: 0.8;
 }

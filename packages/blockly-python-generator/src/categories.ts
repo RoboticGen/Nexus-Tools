@@ -1,98 +1,73 @@
-import { onColor } from "@nexus-tools/design-system/lib/palette";
+import { ContinuousCategory } from "@blockly/continuous-toolbox";
 import * as Blockly from "blockly/core";
 
-export class OboCategory extends Blockly.ToolboxCategory {
-  colour_: string = "";
-  rowDiv_: HTMLDivElement | null = null;
-  htmlDiv_: HTMLDivElement | null = null;
-  iconDom_: HTMLElement | null = null;
-  barDiv_: HTMLDivElement | null = null;
+/*
+  Scratch-style categories: a coloured circle with the name under it. The circle and the
+  column layout come from @blockly/continuous-toolbox's ContinuousCategory. Only the category
+  is used, not the plugin's continuous flyout, so each category still opens its own flyout.
 
+  The plugin registers this CSS only inside registerContinuousToolbox(), which would also
+  switch on its flyout, so the same rules are registered here, plus theme colours.
+  Registered at import time: Blockly injects registered CSS when the workspace is created.
+*/
+Blockly.Css.register(`
+  .blocklyToolbox {
+    /* Long lists (obo-blocks has 12 categories) scroll with a thin, soft grey bar (the design system's scrollbar-thin). */
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent) transparent;
+  }
+  .categoryBubble {
+    margin: 0 auto 0.25rem;
+    border-radius: 100%;
+    /* Visible on the dark theme too, even for near-black categories. */
+    border: 1px solid color-mix(in oklab, var(--foreground) 25%, transparent);
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .blocklyToolboxCategory {
+    height: initial;
+    padding: 6px 2px;
+    margin: 0 4px 2px;
+    border-radius: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .blocklyToolboxCategory.blocklyToolboxSelected {
+    background-color: var(--accent);
+  }
+  .blocklyTreeRowContentContainer {
+    display: flex;
+    flex-direction: column;
+  }
+  .blocklyToolboxCategoryLabel {
+    margin: auto;
+    text-align: center;
+    font-size: 0.75rem;
+    line-height: 1.15;
+    color: var(--foreground);
+    /* Long names wrap onto two lines instead of widening the column ("List Operations"). */
+    white-space: normal;
+    max-width: 5rem;
+  }
+  .blocklyTreeSeparator {
+    border-bottom: 1px solid var(--border);
+    margin: 4px 10px;
+    width: auto;
+  }
+`);
+
+export class OboCategory extends ContinuousCategory {
   /**
-   * Styles the row while Blockly builds it, not afterwards: Blockly measures the category
-   * column right after this and places the flyout at that width. Styling it later (it was a
-   * setTimeout) made the rows 16px wider than measured, so the flyout overlapped them.
+   * The plugin paints a selected row plain grey, which is unreadable on the dark theme.
+   * Here selection only toggles Blockly's selected class; the CSS above gives it the
+   * theme's accent colour.
    * @override
    */
-  protected override createDom_(): HTMLDivElement {
-    const dom = super.createDom_();
-    if (this.rowDiv_) {
-      this.rowDiv_.style.borderRadius = '6px';
-      this.rowDiv_.style.padding = '4px 8px';
-      this.rowDiv_.style.transition = 'all 0.2s ease';
-      this.rowDiv_.style.position = 'relative';
-      this.rowDiv_.style.marginBottom = '8px';
-      this.rowDiv_.style.marginLeft = '4px';
-      this.rowDiv_.style.marginRight = '4px';
-      this.rowDiv_.style.display = 'flex';
-      this.rowDiv_.style.alignItems = 'center';
-      this.rowDiv_.style.overflow = 'visible';
-
-      this.barDiv_ = document.createElement('div');
-      this.barDiv_.style.position = 'absolute';
-      this.barDiv_.style.top = '4px';
-      this.barDiv_.style.bottom = '4px';
-      this.barDiv_.style.right = '2px';
-      this.barDiv_.style.width = '4px';
-      this.barDiv_.style.borderRadius = '2px';
-      this.barDiv_.style.backgroundColor = 'transparent';
-      this.barDiv_.style.transition = 'background-color 0.2s ease';
-
-      this.rowDiv_.appendChild(this.barDiv_);
-    }
-    return dom;
-  }
-
-  /** Paints label and icon to contrast against `background` — not always the category colour, since a selected row flips to white. */
-  private applyForeground_(background: string = this.colour_) {
-    const foreground = onColor(background);
-
-    // `labelDom_` off the base class rather than a class-name query: Blockly 13 renamed `.blocklyTreeLabel` to `.blocklyToolboxCategoryLabel`, and the stale lookup failed silently.
-    const labelDom = (this as unknown as { labelDom_: HTMLElement | null }).labelDom_;
-    if (labelDom) {
-      labelDom.style.color = foreground;
-    }
-
-    if (this.iconDom_) {
-      this.iconDom_.style.color = foreground;
-    }
-  }
-
-  /** @override */
-  addColourBorder_(colour: string) {
-    this.colour_ = colour;
-    if (this.rowDiv_) {
-      this.rowDiv_.style.backgroundColor = colour;
-    }
-    // Deferred: Blockly builds the label element after calling this, so colouring it synchronously finds nothing.
-    setTimeout(() => this.applyForeground_(), 0);
-  }
-
-  /** @override */
-  setSelected(isSelected: boolean) {
-    // A selected row inverts: white pill, category-coloured text.
-    const background = isSelected ? '#ffffff' : this.colour_;
-
-    if (this.rowDiv_) {
-      this.rowDiv_.style.backgroundColor = background;
-      this.rowDiv_.style.color = isSelected ? this.colour_ : onColor(background);
-      this.rowDiv_.style.borderRadius = '6px';
-      this.rowDiv_.style.userSelect = 'none';
-      this.rowDiv_.style.cursor = 'pointer';
-    }
-
-    this.applyForeground_(background);
-
-    if (this.barDiv_) {
-      this.barDiv_.style.backgroundColor = isSelected ? this.colour_ : 'transparent';
-    }
-
-    if (this.htmlDiv_) {
-      (Blockly.utils.aria.setState as any)(
-        this.htmlDiv_,
-        (Blockly.utils.aria.State as any).SELECTED,
-        isSelected
-      );
-    }
+  override setSelected(isSelected: boolean) {
+    if (!this.rowDiv_ || !this.htmlDiv_) return;
+    const selected = this.cssConfig_["selected"] ?? "blocklyToolboxSelected";
+    if (isSelected) Blockly.utils.dom.addClass(this.rowDiv_, selected);
+    else Blockly.utils.dom.removeClass(this.rowDiv_, selected);
+    Blockly.utils.aria.setState(this.htmlDiv_, Blockly.utils.aria.State.SELECTED, isSelected);
   }
 }
