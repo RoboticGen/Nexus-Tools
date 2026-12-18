@@ -70,14 +70,15 @@ export function makeGhost(obj: THREE.Object3D, opacity = 0.55) {
   obj.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    mesh.material = mats.map((m) => {
+    const see = (m: THREE.Material) => {
       const c = m.clone();
       c.transparent = true;
       c.opacity = opacity;
       c.depthWrite = false;
       return c;
-    });
+    };
+    // Keep a single material single: a box given a one-item list draws only its first face.
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(see) : see(mesh.material);
     mesh.castShadow = false;
   });
 }

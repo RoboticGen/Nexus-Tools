@@ -1,20 +1,14 @@
-// Everything the builder palette offers: wall and tape pieces that snap end to end, objects to
-// bump into, and the robot. Each piece is described in its own frame (metres, x forward, y left,
+// Everything the builder palette offers: one wall block and one line block that sit on a 20 cm grid
+// (Clash of Clans style: every block the same size, rows drawn from a block's end), objects to bump
+// into, and the robot. Each piece is described in its own frame (metres, x forward, y left,
 // origin at the piece's centre), so the scene, the physics compiler and the checks share one source.
 
 import { WALL_H, WALL_T } from "../sim/mujoco-world";
 
 import type { Point } from "../sim/track";
 
-export type Category = "walls" | "tape" | "furniture" | "racing" | "robots" | "uploads";
+export type Category = "blocks" | "furniture" | "racing" | "robots" | "uploads";
 export type Kind = "wall" | "tape" | "object" | "robot";
-
-/** Where another piece can join: a point on the piece's edge and the direction it faces outward. */
-export interface Socket {
-  x: number;
-  y: number;
-  a: number;
-}
 
 /** A visual building block; `at` is the bottom centre (x, y, z), z up. */
 export type Part =
@@ -36,7 +30,6 @@ export interface PieceDef {
   category: Category;
   kind: Kind;
   paths: Point[][];
-  sockets: Socket[];
   parts: Part[];
   footprint: Footprint;
   /** Uploaded models: the key of the stored .glb and the scale it is drawn at. */
@@ -44,31 +37,15 @@ export interface PieceDef {
 }
 
 export const TAPE_W = 0.019; // the same black tape as the line presets
+/** Every wall and line block is this long, and lies on a grid of this size. */
+export const BLOCK = 0.2;
 export const CATEGORIES: { id: Category; name: string }[] = [
-  { id: "walls", name: "Walls" },
-  { id: "tape", name: "Lines" },
+  { id: "blocks", name: "Blocks" },
   { id: "furniture", name: "Furniture" },
   { id: "racing", name: "Racing" },
   { id: "robots", name: "Robots" },
   { id: "uploads", name: "My models" },
 ];
-
-const QUARTER = Math.PI / 2;
-
-// Moves paths and sockets so the piece's bounding box is centred on its origin: it then turns
-// about its middle when rotated.
-function centred(paths: Point[][], sockets: Socket[]) {
-  const pts = paths.flat();
-  const xs = pts.map((p) => p[0]);
-  const ys = pts.map((p) => p[1]);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const round = (v: number) => Math.round(v * 1e6) / 1e6;
-  return {
-    paths: paths.map((path) => path.map(([x, y]): Point => [round(x - cx), round(y - cy)])),
-    sockets: sockets.map((s) => ({ x: round(s.x - cx), y: round(s.y - cy), a: s.a })),
-  };
-}
 
 function pathFootprint(paths: Point[][], half: number, h: number): Footprint {
   const pts = paths.flat();
@@ -78,58 +55,22 @@ function pathFootprint(paths: Point[][], half: number, h: number): Footprint {
   return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hx: (x1 - x0) / 2 + half, hy: (y1 - y0) / 2 + half, h };
 }
 
-type Shape = { paths: Point[][]; sockets: Socket[] };
-
-const straight = (len: number): Shape => ({
-  paths: [[[-len / 2, 0], [len / 2, 0]]],
-  sockets: [{ x: -len / 2, y: 0, a: Math.PI }, { x: len / 2, y: 0, a: 0 }],
-});
-
-// A left-hand bend of radius r through `deg` degrees; joined the other way round it turns right.
-function curve(r: number, deg: number): Shape {
-  const phi = (deg * Math.PI) / 180;
-  const n = Math.max(4, Math.round(deg / 11.25));
-  const path: Point[] = [];
-  for (let i = 0; i <= n; i++) {
-    const t = (phi * i) / n;
-    path.push([r * Math.sin(t), r * (1 - Math.cos(t))]);
-  }
-  const end = path[n];
-  return { paths: [path], sockets: [{ x: 0, y: 0, a: Math.PI }, { x: end[0], y: end[1], a: phi }] };
-}
-
-const arm = 0.1;
-const corner: Shape = {
-  paths: [[[-arm, 0], [0, 0], [0, arm]]],
-  sockets: [{ x: -arm, y: 0, a: Math.PI }, { x: 0, y: arm, a: QUARTER }],
-};
-const tee: Shape = {
-  paths: [[[-arm, 0], [arm, 0]], [[0, 0], [0, arm]]],
-  sockets: [{ x: -arm, y: 0, a: Math.PI }, { x: arm, y: 0, a: 0 }, { x: 0, y: arm, a: QUARTER }],
-};
-const cross: Shape = {
-  paths: [[[-arm, 0], [arm, 0]], [[0, -arm], [0, arm]]],
-  sockets: [
-    { x: -arm, y: 0, a: Math.PI },
-    { x: arm, y: 0, a: 0 },
-    { x: 0, y: arm, a: QUARTER },
-    { x: 0, y: -arm, a: -QUARTER },
-  ],
-};
-
-function piece(kind: "wall" | "tape", id: string, name: string, shape: Shape): PieceDef {
-  const { paths, sockets } = centred(shape.paths, shape.sockets);
+// A block runs along its own x axis, one grid step long, centred on its origin.
+function block(kind: "wall" | "tape", name: string): PieceDef {
+  const paths: Point[][] = [[[-BLOCK / 2, 0], [BLOCK / 2, 0]]];
   return {
-    id: `${kind}-${id}`,
+    id: `${kind}-block`,
     name,
-    category: kind === "wall" ? "walls" : "tape",
+    category: "blocks",
     kind,
     paths,
-    sockets,
     parts: [],
     footprint: kind === "wall" ? pathFootprint(paths, WALL_T, WALL_H) : pathFootprint(paths, TAPE_W / 2, 0.002),
   };
 }
+
+/** Wall and line blocks: the pieces that live on the grid and are drawn in rows. */
+export const isBlock = (def: PieceDef | undefined): def is PieceDef => def?.kind === "wall" || def?.kind === "tape";
 
 // Objects are built from boxes and cylinders; the collider is their bounding box.
 function object(category: "furniture" | "racing", id: string, name: string, parts: Part[]): PieceDef {
@@ -148,7 +89,6 @@ function object(category: "furniture" | "racing", id: string, name: string, part
     category,
     kind: "object",
     paths: [],
-    sockets: [],
     parts,
     footprint: { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, h },
   };
@@ -169,23 +109,8 @@ const TYRE = "#27272a";
 const LEAF = "#43b268";
 
 const PIECES: PieceDef[] = [
-  piece("wall", "10", "Wall 10 cm", straight(0.1)),
-  piece("wall", "20", "Wall 20 cm", straight(0.2)),
-  piece("wall", "30", "Wall 30 cm", straight(0.3)),
-  piece("wall", "50", "Wall 50 cm", straight(0.5)),
-  piece("wall", "corner", "Corner", corner),
-  piece("wall", "curve45", "Gentle curve", curve(0.3, 45)),
-  piece("wall", "curve90s", "Tight curve", curve(0.15, 90)),
-  piece("wall", "curve90", "Wide curve", curve(0.3, 90)),
-  piece("wall", "t", "T wall", tee),
-  piece("tape", "10", "Line 10 cm", straight(0.1)),
-  piece("tape", "20", "Line 20 cm", straight(0.2)),
-  piece("tape", "30", "Line 30 cm", straight(0.3)),
-  piece("tape", "curve45", "Gentle bend", curve(0.3, 45)),
-  piece("tape", "curve90s", "Tight bend", curve(0.15, 90)),
-  piece("tape", "curve90", "Wide bend", curve(0.3, 90)),
-  piece("tape", "t", "Line T", tee),
-  piece("tape", "cross", "Crossing", cross),
+  block("wall", "Wall"),
+  block("tape", "Line"),
 
   object("furniture", "sofa", "Sofa", [
     box([0, 0.02, 0], [0.6, 0.18, 0.06], SOFA),
@@ -230,7 +155,6 @@ const PIECES: PieceDef[] = [
     category: "robots",
     kind: "robot",
     paths: [],
-    sockets: [],
     parts: [],
     // the chassis box and the wheels, from obo_car.xml; the origin is the axle midpoint
     footprint: { cx: 0.033, cy: 0, hx: 0.058, hy: 0.062, h: 0.05 },

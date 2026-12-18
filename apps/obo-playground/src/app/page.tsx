@@ -23,7 +23,7 @@ import { PYTHON_EXAMPLE } from "@/blocks/examples";
 import { compileWorld } from "@/builder/compile";
 import { builder } from "@/builder/store";
 import { checkWorld } from "@/builder/validate";
-import { TrackBuilderCard } from "@/components/builder/track-builder-card";
+import { TrackBuilderTab } from "@/components/builder/track-builder-tab";
 import { Dashboard } from "@/components/dashboard";
 import { PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
 import { ScreenSizeNotice } from "@/components/screen-size-notice";
@@ -105,7 +105,6 @@ export default function Home() {
   const [pendingExample, setPendingExample] = useState<{ example: Example; editor: typeof editor } | null>(null);
   const [loadWithoutAsking, setLoadWithoutAsking] = useState(false);
   const [rememberTicked, setRememberTicked] = useState(false); // the box in the open dialog
-  const [sideTab, setSideTab] = useState("sensors"); // right panel: sensors or the car's files
   const panels = usePanelLayout(); // which of the code, bottom and sensors panels are shown
   const snowfall = useSnowfall(); // the snow, and its on/off button for the header
 
@@ -157,7 +156,7 @@ export default function Home() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
+      if (building || isTyping(e.target)) return;
       if (e.key.startsWith("Arrow")) {
         simulation.setKey(e.key, true);
         if (simulation.getSnapshot().mode === "manual") e.preventDefault();
@@ -167,6 +166,7 @@ export default function Home() {
     };
     const up = (e: KeyboardEvent) => simulation.setKey(e.key, false);
     const blur = () => simulation.clearKeys();
+    if (building) simulation.clearKeys();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
@@ -175,7 +175,7 @@ export default function Home() {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, [simulation]);
+  }, [simulation, building]);
 
   const applyTrack = useCallback(
     (next: Track, key: string) => {
@@ -215,14 +215,10 @@ export default function Home() {
     (next: WorldSource) => {
       if (next === source) return;
       setSource(next);
-      if (next === "custom") {
-        simulation.stop();
-        builder.getState().setMode("build");
-      } else {
-        applyTrack(trackFromPreset(presetKey), presetKey);
-      }
+      if (next === "custom") buildWorld();
+      else applyTrack(trackFromPreset(presetKey), presetKey);
     },
-    [source, simulation, applyTrack, presetKey],
+    [source, buildWorld, applyTrack, presetKey],
   );
 
   const onRun = useCallback(() => {
@@ -438,18 +434,13 @@ export default function Home() {
         <WorldPanel
           simulation={simulation}
           track={track}
-          trackKey={trackKey}
+          building={building}
           view={view}
           colors={colors}
           onRun={onRun}
           editor={editor}
           ranProgram={ranProgram}
-          onPickWorld={askToLoad}
           onViewChange={(name) => setView((v) => ({ name, nonce: v.nonce + 1 }))}
-          source={source}
-          onSourceChange={changeSource}
-          onPlay={playWorld}
-          onBuild={buildWorld}
         />
       }
       bottom={
@@ -470,32 +461,18 @@ export default function Home() {
         />
       }
       right={
-        // Both tabs stay mounted, so the file list and the sensor readings keep their state.
         <TabbedPanel
-          className="h-full"
-          value={sideTab}
-          onValueChange={setSideTab}
+          className="h-auto self-start"
+          defaultValue="sensors"
           keepMounted
+          keepTabsTogether
           tabs={[
             {
               id: "sensors",
               label: "Sensors",
               content: (
-                <div className="flex-1 overflow-hidden p-2">
-                  <Dashboard
-                    simulation={simulation}
-                    track={track}
-                    building={building}
-                    trackBuilder={
-                      <TrackBuilderCard
-                        source={source}
-                        building={building}
-                        colors={pieceColors}
-                        onOpenMyWorld={() => changeSource("custom")}
-                        onBuild={buildWorld}
-                      />
-                    }
-                  />
+                <div className="p-2">
+                  <Dashboard simulation={simulation} track={track} />
                 </div>
               ),
             },
@@ -505,7 +482,7 @@ export default function Home() {
               content: (
                 <DeviceFileManager
                   collapsible={false}
-                  className="w-full flex-1 border-0 bg-transparent shadow-none"
+                  className="max-h-[50dvh] w-full flex-1 overflow-y-auto border-0 bg-transparent shadow-none"
                   ref={fileManagerRef}
                   serialPort={serialPort}
                   isConnected={carConnected}
@@ -520,6 +497,30 @@ export default function Home() {
                     outputPanelRef.current?.connectToDevice();
                   }}
                   onDisconnect={() => outputPanelRef.current?.resetConnection()}
+                />
+              ),
+            },
+          ]}
+        />
+      }
+      rightBottom={
+        <TabbedPanel
+          className="h-full"
+          defaultValue="builder"
+          tabs={[
+            {
+              id: "builder",
+              label: "Track builder",
+              content: (
+                <TrackBuilderTab
+                  source={source}
+                  trackKey={trackKey}
+                  onPickWorld={askToLoad}
+                  building={building}
+                  colors={pieceColors}
+                  onSourceChange={changeSource}
+                  onPlay={playWorld}
+                  onBuild={buildWorld}
                 />
               ),
             },

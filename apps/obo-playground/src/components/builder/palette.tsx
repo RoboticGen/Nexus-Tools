@@ -74,7 +74,7 @@ function Tile({ def, colors, onRemove }: { def: PieceDef; colors: PieceColors; o
 
 /** The pieces a student builds with. Only 3D objects: every tile is a piece of the world. */
 export function Palette({ colors }: { colors: PieceColors }) {
-  const [category, setCategory] = useState<Category>("walls");
+  const [category, setCategory] = useState<Category>("blocks");
   const [uploads, setUploads] = useState<PieceDef[]>(uploadDefs);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -130,9 +130,13 @@ export function Palette({ colors }: { colors: PieceColors }) {
           </Button>
         ))}
       </div>
-      <p aria-live="polite" className="text-muted-foreground text-xs">
-        {armed ? `Tap the floor to put down the ${armed.name}. Esc cancels.` : "Drag a piece into the world, or tap it, then tap the floor."}
-      </p>
+      {(armed || category !== "blocks") && (
+        <p aria-live="polite" className="text-muted-foreground text-xs">
+          {armed
+            ? `Tap the floor to put down the ${armed.name.toLowerCase()}. Esc cancels.`
+            : "Drag a piece into the world, or tap it, then tap the floor."}
+        </p>
+      )}
       <div role="list" aria-label="Pieces" className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-1">
         {category === "uploads" && (
           <div role="listitem">

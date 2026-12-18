@@ -44,10 +44,12 @@ const MAX_MIN_PERCENT = 40;
 
 function minPercent(side: PanelSide, total: number, contentPx = 0): number {
   if (total <= 0) return { left: 15, bottom: 10, right: 12 }[side]; // before the first measurement
-  return Math.min(MAX_MIN_PERCENT, (Math.max(MIN_PX[side], contentPx) / total) * 100);
+  // The library keeps sizes to one decimal place and would round a minimum down, leaving the panel up to
+  // a pixel narrower than its content (a tab row then touched the border). Round up to the next 0.1%.
+  return Math.min(MAX_MIN_PERCENT, Math.ceil((Math.max(MIN_PX[side], contentPx) / total) * 1000) / 10);
 }
 
-/** Toolbar groups that must stay on one row: a groupActions toolbar's buttons, or any group marked data-keep-together. */
+/** Groups that must stay on one row: a groupActions toolbar's buttons, or any group marked data-keep-together (also tab rows). */
 const KEEP_TOGETHER = '[data-slot="toolbar-actions"], [data-keep-together]';
 
 /**
@@ -64,13 +66,17 @@ function useToolbarMinWidth(main: HTMLElement | null, side: "left" | "center" | 
       let need = 0;
       const panelWidth = panel.getBoundingClientRect().width;
       for (const row of panel.querySelectorAll<HTMLElement>(KEEP_TOGETHER)) {
-        const width = row.offsetWidth; // natural width: the row doesn't wrap or shrink
+        // Natural width (the row doesn't wrap or shrink), unrounded: offsetWidth would drop the fraction.
+        const width = row.getBoundingClientRect().width;
+        // A toolbar group sits inside a padded toolbar. A row outside one (a tab row) carries its own
+        // padding, so only what is around its container counts.
         const toolbar = row.closest<HTMLElement>('[data-slot="toolbar"]');
-        if (!width || !toolbar) continue;
-        const style = getComputedStyle(toolbar);
-        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-        // Around the toolbar: the panel's padding and the editor's border.
-        const around = panelWidth - toolbar.getBoundingClientRect().width;
+        const container = toolbar ?? row.parentElement;
+        if (!width || !container) continue;
+        const style = getComputedStyle(container);
+        const padding = toolbar ? parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) : 0;
+        // Around the container: the panel's padding and the editor's or card's border.
+        const around = panelWidth - container.getBoundingClientRect().width;
         need = Math.max(need, Math.ceil(width + padding + Math.max(0, around)));
       }
       setPx((prev) => (prev === need ? prev : need));
@@ -120,7 +126,7 @@ function useBoxSize<T extends HTMLElement>() {
   return [setElement, size, element] as const;
 }
 
-const LABEL: Record<PanelSide, string> = { left: "code panel", bottom: "bottom panel", right: "sensors and device files panel" };
+const LABEL: Record<PanelSide, string> = { left: "code panel", bottom: "bottom panel", right: "sensors, track builder and device files panel" };
 const ICON = {
   left: { shown: PanelLeft, hidden: PanelLeftDashed },
   bottom: { shown: PanelBottom, hidden: PanelBottomDashed },
@@ -246,6 +252,7 @@ export function PanelLayout({
   center,
   bottom,
   right,
+  rightBottom,
   children,
 }: {
   layout: Layout;
@@ -254,22 +261,34 @@ export function PanelLayout({
   center: ReactNode;
   bottom: ReactNode;
   right: ReactNode;
+  rightBottom: ReactNode;
   children?: ReactNode;
 }) {
   const { shown } = layout;
+  const rightColumn = (
+    <div className="scrollbar-thin grid h-full grid-rows-[auto_minmax(10rem,1fr)] gap-2 overflow-y-auto">
+      {right}
+      <div className="min-h-0">{rightBottom}</div>
+    </div>
+  );
   // The horizontal group fills <main>; the vertical one (simulation over bottom) is as tall as <main>.
   const [mainRef, box, mainEl] = useBoxSize<HTMLElement>();
   const leftToolbarPx = useToolbarMinWidth(mainEl, "left");
   const rightToolbarPx = useToolbarMinWidth(mainEl, "right");
-  // The simulation column: at least 25%, and wide enough for the World toolbar's track, Run and Reset on one row.
+  // The simulation column needs room for Run and Reset on one row.
   const centerToolbarPx = useToolbarMinWidth(mainEl, "center");
-  const leftMin = minPercent("left", box.width, leftToolbarPx);
-  const rightMin = minPercent("right", box.width, rightToolbarPx);
+  // Sizes are shares of the width left after the two 1px column dividers, not of all of <main>.
+  const columnsWidth = Math.max(0, box.width - 2);
+  const leftMin = minPercent("left", columnsWidth, leftToolbarPx);
+  const rightMin = minPercent("right", columnsWidth, rightToolbarPx);
   // The minimums must fit together, or the library refuses to open a side panel (on a 1024px tablet the
   // three asked for more than the full width, so the code panel's button did nothing). The side panels
   // come first: the simulation gets what's left after both side minimums, but never less than 15%.
-  const centerWanted = box.width > 0 ? Math.max(25, (centerToolbarPx / box.width) * 100) : 25;
+  const centerWanted = columnsWidth > 0 ? Math.max(25, (centerToolbarPx / columnsWidth) * 100) : 25;
   const centerMin = Math.max(15, Math.min(centerWanted, 100 - leftMin - rightMin));
+  // Keep the initial column sizes valid even when a toolbar needs more than its usual share.
+  const leftDefault = Math.max(leftMin, Math.min(OPEN_SIZE.left, 100 - centerMin - rightMin));
+  const rightDefault = Math.max(rightMin, Math.min(OPEN_SIZE.right, 100 - centerMin - leftDefault));
   // While a handle is dragged, open panels can't collapse, so the drag stops at their minimum instead of
   // snapping them hidden (the library collapses a collapsible panel dragged halfway below its minimum).
   // Hidden panels stay collapsible: making one non-collapsible would reopen it at its minimum.
@@ -317,7 +336,7 @@ export function PanelLayout({
               ["left", left],
               ["center", center],
               ["bottom", bottom],
-              ["right", right],
+              ["right", rightColumn],
             ] as const
           ).map(([key, content]) => (
             <section
@@ -333,11 +352,11 @@ export function PanelLayout({
       ) : (
         <main ref={mainRef} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
           <ResizablePanelGroup direction="horizontal" autoSaveId="obo-playground.panels.columns" onLayout={setColumns}>
-            <SidePanel side="left" layout={layout} order={1} defaultSize={OPEN_SIZE.left} {...sideLimits("left", leftMin)} collapsible={collapsible("left")}>
+            <SidePanel side="left" layout={layout} order={1} defaultSize={leftDefault} {...sideLimits("left", leftMin)} collapsible={collapsible("left")}>
               {left}
             </SidePanel>
             <SideHandle shown={shown.left} onDragging={dragHandles.left} />
-            <ResizablePanel id="center" order={2} defaultSize={100 - OPEN_SIZE.left - OPEN_SIZE.right} minSize={centerMin}>
+            <ResizablePanel id="center" order={2} defaultSize={100 - leftDefault - rightDefault} minSize={centerMin}>
               <ResizablePanelGroup direction="vertical" autoSaveId="obo-playground.panels.rows">
                 <ResizablePanel id="simulation" order={1} defaultSize={100} minSize={25}>
                   <Area>{center}</Area>
@@ -350,8 +369,8 @@ export function PanelLayout({
               </ResizablePanelGroup>
             </ResizablePanel>
             <SideHandle shown={shown.right} onDragging={dragHandles.right} />
-            <SidePanel side="right" layout={layout} order={3} defaultSize={OPEN_SIZE.right} {...sideLimits("right", rightMin)} collapsible={collapsible("right")}>
-              {right}
+            <SidePanel side="right" layout={layout} order={3} defaultSize={rightDefault} {...sideLimits("right", rightMin)} collapsible={collapsible("right")}>
+              {rightColumn}
             </SidePanel>
           </ResizablePanelGroup>
         </main>

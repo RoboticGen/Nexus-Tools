@@ -1,13 +1,14 @@
 "use client";
 
-import { Hand, Move3d, RotateCw, Trash2, Undo2 } from "lucide-react";
+import { Hand, Move3d, MoveHorizontal, RotateCw, Trash2, Undo2 } from "lucide-react";
 
 const HINTS = [
-  { icon: Hand, keys: ["Drag"], text: "a piece from the Track builder into the world" },
-  { icon: Move3d, keys: ["Drag"], text: "a piece in the world to move it; ends snap together" },
-  { icon: RotateCw, keys: ["R", "⟳"], text: "turn the piece you picked" },
-  { icon: Trash2, keys: ["Del", "🗑"], text: "take it away" },
-  { icon: Undo2, keys: ["Ctrl+Z"], text: "undo a mistake" },
+  { icon: Hand, keys: ["Drag"], text: "pieces into the world" },
+  { icon: MoveHorizontal, keys: ["Drag"], text: "a faint wall to build a row" },
+  { icon: Move3d, keys: ["Drag"], text: "a piece to move it" },
+  { icon: RotateCw, keys: ["R", "⟳"], text: "turn" },
+  { icon: Trash2, keys: ["Del", "🗑"], text: "delete" },
+  { icon: Undo2, keys: ["Ctrl+Z"], text: "undo" },
 ] as const;
 
 /**
@@ -35,7 +36,7 @@ export function BuildIntro({ show }: { show: boolean }) {
             <span>{text}</span>
           </li>
         ))}
-        <li className="text-muted-foreground text-xs">Drag the floor to look around. Two fingers (or right-drag) pan, pinch or scroll zooms.</li>
+        <li className="text-muted-foreground text-xs">Drag the floor to look around. Pinch or scroll to zoom.</li>
       </ul>
     </div>
   );
