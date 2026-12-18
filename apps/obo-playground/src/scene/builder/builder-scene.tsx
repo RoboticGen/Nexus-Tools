@@ -1,7 +1,8 @@
 "use client";
 
-// Build mode's 3D view: an endless floor, the placed pieces, the one being dragged, free sockets to
-// aim for, and a free-orbit camera (one finger turns, two pan and zoom; a finger on a piece moves it).
+// Build mode's 3D view: an endless floor with the 20 cm block grid, the placed pieces, the one being
+// dragged, the row being drawn, handles on the selected block's ends, and a free-orbit camera (one
+// finger turns, two pan and zoom; a finger on a piece moves it, on a block's end draws a row).
 
 import { CameraControls, Grid } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
@@ -9,22 +10,26 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useStore } from "zustand";
 
-import { getDef, type PieceDef } from "@/builder/catalog";
-import { toWorld } from "@/builder/geom";
-import { freeSockets, placeAtTap } from "@/builder/sockets";
+import { BLOCK, getDef, isBlock, type PieceDef } from "@/builder/catalog";
+import { blockEnds, endNear, growOptions, place, sameBlock, stepBlock } from "@/builder/grid";
 import { builder, redo, undo, type Item } from "@/builder/store";
 import { checkWorld } from "@/builder/validate";
 
-import { sceneApi, startDrag } from "./interaction";
+import { BuildMarker } from "./build-marker";
+import { sceneApi, startDrag, startRowDrag } from "./interaction";
 import { PieceVisual } from "./piece-visual";
 
+import type { PieceColors } from "./meshes";
 import type { SceneColors } from "../world-scene";
 import type { CameraControlsImpl } from "@react-three/drei";
 
 const SELECTED = "#43b268";
 const BAD = "#dc2626";
-const SOCKET = "#fdb713";
 const NUDGE = 0.01;
+/** A press this close to a block's end draws a row from it; nearer the middle it moves the block. */
+const END_REACH = 0.05;
+const ROW_OPACITY = 0.35;
+const GROW_OPACITY = 0.25;
 const TURN = Math.PI / 4;
 
 /** How far the built world reaches from the origin, for the camera and the shadows. */
@@ -53,7 +58,7 @@ function useBuilderKeys() {
       else if (mod && k === "y") redo();
       else if (mod) return;
       else if (e.key === "Delete" || e.key === "Backspace") s.removeSelected();
-      else if (k === "r") s.rotateSelected(e.shiftKey ? -TURN : TURN);
+      else if (k === "r") s.rotateSelected(e.shiftKey ? TURN : -TURN);
       else if (k === "f") sceneApi.frame?.();
       else if (e.key === "Escape") {
         s.select(null);
@@ -91,6 +96,11 @@ function PlacedItem({ item, colors, selected, bad }: { item: Item; colors: Scene
     builder.getState().select(item.id);
     builder.getState().setPlacing(null);
     const p = sceneApi.floorAt?.(e.nativeEvent.clientX, e.nativeEvent.clientY);
+    const end = p && endNear(item, p, END_REACH);
+    if (end) {
+      startRowDrag({ def: item.def, from: end, clientX: e.nativeEvent.clientX, clientY: e.nativeEvent.clientY, pointerId: e.pointerId });
+      return;
+    }
     startDrag({
       def: item.def,
       id: item.id,
@@ -102,7 +112,7 @@ function PlacedItem({ item, colors, selected, bad }: { item: Item; colors: Scene
     });
   };
   return (
-    <group position={[item.x, 0, -item.y]} rotation-y={item.rot} onPointerDown={onPointerDown}>
+    <group position={[item.x, 0, -item.y]} rotation-y={item.rot} onPointerDown={onPointerDown} onClick={keepClick}>
       <PieceVisual def={def} colors={colors} />
       {/* an easy target for fingers, even on a flat line piece */}
       <mesh position={[cx, Math.max(h, 0.03) / 2, -cy]}>
@@ -114,6 +124,10 @@ function PlacedItem({ item, colors, selected, bad }: { item: Item; colors: Scene
   );
 }
 
+// The floor sits under every piece, so it gets their clicks too and would clear the selection a
+// press on a piece just made. Pieces, faint blocks and handles keep their clicks to themselves.
+const keepClick = (e: ThreeEvent<MouseEvent>) => e.stopPropagation();
+
 const tmp = new THREE.Vector3();
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -121,7 +135,7 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
   const items = useStore(builder, (s) => s.items);
   const selected = useStore(builder, (s) => s.selected);
   const drag = useStore(builder, (s) => s.drag);
-  const placing = useStore(builder, (s) => s.placing);
+  const row = useStore(builder, (s) => s.row);
   const check = useMemo(() => checkWorld(items), [items]);
   const controls = useRef<CameraControlsImpl>(null);
   const get = useThree((s) => s.get);
@@ -172,33 +186,44 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
   }, [get]);
 
   const dragDef = drag ? getDef(drag.def) : undefined;
-  const sockets = useMemo(
-    () => (dragDef && (dragDef.kind === "wall" || dragDef.kind === "tape") ? freeSockets(items, dragDef.kind, drag?.id ?? null) : []),
-    [items, dragDef, drag?.id],
-  );
+  const selectedItem = items.find((it) => it.id === selected);
+  const rowDef = row ? getDef(row.def) : undefined;
   const badRobot = check.robot && check.problem ? check.robot.id : undefined;
+
+  // Whether the press began on the floor itself, nothing in front of it. A tapped faint block turns
+  // into a real one before the click arrives, so it can't stop that click; this check can.
+  const floorPressed = useRef(false);
+  useEffect(() => {
+    // Every press starts as "not the floor"; the floor's own handler, which runs later, sets it.
+    const reset = () => (floorPressed.current = false);
+    window.addEventListener("pointerdown", reset, true);
+    return () => window.removeEventListener("pointerdown", reset, true);
+  }, []);
+  const onFloorDown = (e: ThreeEvent<PointerEvent>) => {
+    floorPressed.current = e.intersections[0]?.eventObject === e.eventObject;
+  };
 
   // A tap on empty floor places the armed piece there, or clears the selection.
   const onFloorClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!floorPressed.current) return; // the press was on a piece, a faint block or a handle
     if (e.delta > 6) return; // that was an orbit
     const s = builder.getState();
     if (!s.placing) return s.select(null);
-    const at = placeAtTap(s.placing, [e.point.x, -e.point.z], s.items);
-    s.add(s.placing, at);
+    s.add(s.placing, place(s.placing, { x: e.point.x, y: -e.point.z, rot: 0 }, false));
     s.setPlacing(null);
   };
 
   return (
     <>
       <CameraControls ref={controls} makeDefault minDistance={0.15} maxDistance={30} maxPolarAngle={Math.PI / 2 - 0.05} smoothTime={0.2} />
-      <mesh rotation-x={-Math.PI / 2} receiveShadow onClick={onFloorClick}>
+      <mesh rotation-x={-Math.PI / 2} receiveShadow onPointerDown={onFloorDown} onClick={onFloorClick}>
         <planeGeometry args={[200, 200]} />
         <meshStandardMaterial color={colors.floor} roughness={1} />
       </mesh>
       <Grid
         infiniteGrid
-        cellSize={0.1}
-        sectionSize={0.5}
+        cellSize={BLOCK}
+        sectionSize={BLOCK * 5}
         cellColor={colors.grid}
         sectionColor={colors.wall}
         sectionThickness={0.8}
@@ -216,32 +241,79 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
           <Footprint def={dragDef} color={SELECTED} />
         </group>
       )}
-      {sockets.map((s, i) => {
-        const hit = drag?.target && Math.hypot(drag.target[0] - s.x, drag.target[1] - s.y) < 0.003;
-        return (
-          <mesh key={i} position={[s.x, 0.004, -s.y]} rotation-x={-Math.PI / 2}>
-            <circleGeometry args={[hit ? 0.022 : 0.015, 24]} />
-            <meshBasicMaterial color={SOCKET} transparent opacity={hit ? 1 : 0.7} depthWrite={false} />
-          </mesh>
-        );
-      })}
-      {placing && <PlacingHint def={placing} />}
+      {/* the row being drawn: faint blocks, except where that block already stands */}
+      {rowDef &&
+        row!.poses
+          .filter((p) => !items.some((it) => sameBlock(it, row!.def, p)))
+          .map((p, i) => (
+            <group key={i} position={[p.x, 0, -p.y]} rotation-y={p.rot}>
+              <PieceVisual def={rowDef} colors={pieceColors} ghost ghostOpacity={ROW_OPACITY} />
+            </group>
+          ))}
+      {!drag && !row && selectedItem && isBlock(getDef(selectedItem.def)) && (
+        <>
+          <GrowGhosts item={selectedItem} items={items} colors={pieceColors} />
+          <EndHandles item={selectedItem} />
+        </>
+      )}
     </>
   );
 }
 
-// While a tile is armed, show where its free ends are, so a child knows where to tap.
-function PlacingHint({ def }: { def: string }) {
-  const items = useStore(builder, (s) => s.items);
-  const d = getDef(def);
-  if (!d || !(d.kind === "wall" || d.kind === "tape")) return null;
-  return freeSockets(items, d.kind).map((s, i) => {
-    const [x, y] = toWorld({ x: s.x, y: s.y, rot: s.a }, [0.04, 0]);
+// The selected block's ends: grab one and drag to draw a row of the same block from it.
+function EndHandles({ item }: { item: Item }) {
+  const ends = blockEnds(item);
+  const height = getDef(item.def)!.footprint.h;
+  return ends.map(([x, y], i) => {
+    const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
+      if (e.button > 0) return;
+      e.stopPropagation();
+      const { clientX, clientY } = e.nativeEvent;
+      startRowDrag({ def: item.def, from: [x, y], clientX, clientY, pointerId: e.pointerId });
+    };
     return (
-      <mesh key={i} position={[x, 0.004, -y]} rotation-x={-Math.PI / 2}>
-        <circleGeometry args={[0.015, 24]} />
-        <meshBasicMaterial color={SOCKET} transparent opacity={0.8} depthWrite={false} />
-      </mesh>
+      <group key={`${x},${y}`} onClick={keepClick}>
+        <BuildMarker from={ends[i]} to={ends[1 - i]} height={height} onPointerDown={onPointerDown} />
+        {/* a bigger, invisible target for fingers */}
+        <mesh position={[x, height / 2, -y]} visible={false} onPointerDown={onPointerDown}>
+          <cylinderGeometry args={[END_REACH, END_REACH, height + 0.01, 16]} />
+        </mesh>
+      </group>
+    );
+  });
+}
+
+// Clash of Clans style: a faint block on every free side of the selected block's ends, with a green
+// arrow pointing the way it grows. Tap one to add it, or drag it out along its arrow to add a row.
+function GrowGhosts({ item, items, colors }: { item: Item; items: Item[]; colors: PieceColors }) {
+  const def = getDef(item.def);
+  if (!def) return null;
+  return growOptions(items, item).map(({ from, dir }) => {
+    const pose = stepBlock(from, dir);
+    const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
+      if (e.button > 0) return;
+      e.stopPropagation();
+      const { clientX, clientY } = e.nativeEvent;
+      startRowDrag({ def: item.def, from, dir: [dir[0], dir[1]], clientX, clientY, pointerId: e.pointerId });
+    };
+    return (
+      <group key={`${from[0]},${from[1]},${dir[0]},${dir[1]}`} onClick={keepClick}>
+        <group position={[pose.x, 0, -pose.y]} rotation-y={pose.rot}>
+          <PieceVisual def={def} colors={colors} ghost ghostOpacity={GROW_OPACITY} />
+          {/* the whole faint block is the target, a little taller than a line so fingers find it */}
+          <mesh position-y={0.04} onPointerDown={onPointerDown}>
+            <boxGeometry args={[BLOCK, 0.08, 0.08]} />
+            <meshBasicMaterial colorWrite={false} depthWrite={false} />
+          </mesh>
+        </group>
+        <BuildMarker
+          from={from}
+          to={[from[0] + dir[0] * BLOCK, from[1] + dir[1] * BLOCK]}
+          height={def.footprint.h}
+          isArrow
+          onPointerDown={onPointerDown}
+        />
+      </group>
     );
   });
 }

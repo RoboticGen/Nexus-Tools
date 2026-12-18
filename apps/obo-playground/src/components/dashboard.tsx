@@ -50,28 +50,19 @@ function Fill({ fraction, className }: { fraction: number; className: string }) 
 export function Dashboard({
   simulation,
   track,
-  trackBuilder,
-  building = false,
 }: {
   simulation: SimulationClient;
   track: Track;
-  /** The Track builder card: last in the column, or first while building, when the sensors read nothing. */
-  trackBuilder?: React.ReactNode;
-  building?: boolean;
 }) {
   const snap = useSimulationSnapshot(simulation);
   const sensors = snap?.sensors ?? { front: SENSOR_RANGE, left: SENSOR_RANGE, right: SENSOR_RANGE };
   return (
-    // p-px: the cards' outline is a 1px ring outside their box; the padding keeps overflow-y-auto from
-    // clipping it and lands it where the panels' borders are. Cards don't shrink, so a short column
-    // scrolls; the last one grows, so in a tall window the column ends level with the panels beside it.
-    <div className="@container scrollbar-thin flex h-full flex-col gap-2 overflow-y-auto p-px [&>*]:shrink-0 [&>*:last-child]:grow">
-      {building && trackBuilder}
+    <div className="@container flex flex-col gap-2 p-px [&>*]:gap-1.5 [&>*]:py-1.5">
       <Card size="sm">
         <CardHeader>
           <CardTitle>Distance sensors</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-2">
+        <CardContent className="flex flex-col gap-1">
           {(["front", "left", "right"] as const).map((dir) => {
             const d = sensors[dir];
             return (
@@ -106,7 +97,7 @@ export function Dashboard({
         <CardHeader>
           <CardTitle>Motion</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-2">
+        <CardContent className="flex flex-col gap-1">
           <Row label="Speed" value={`${((snap?.speed ?? 0) * 100).toFixed(1)} cm/s`}>
             <Fill fraction={(snap?.speed ?? 0) / TOP_SPEED} className="bg-tone-brand" />
           </Row>
@@ -121,7 +112,7 @@ export function Dashboard({
         <CardHeader>
           <CardTitle>Motors</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-2">
+        <CardContent className="flex flex-col gap-1">
           <Row label="Left" value={(snap?.motorL ?? 0).toFixed(2)}>
             <SignedBar value={snap?.motorL ?? 0} />
           </Row>
@@ -130,8 +121,6 @@ export function Dashboard({
           </Row>
         </CardContent>
       </Card>
-
-      {!building && trackBuilder}
     </div>
   );
 }

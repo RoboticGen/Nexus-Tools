@@ -6,7 +6,15 @@ import { Globe, Hammer } from "lucide-react";
 export type WorldSource = "preset" | "custom";
 
 /** Preset worlds or the student's own; replaces picking "Custom track" from the world list. */
-export function WorldSourceSwitch({ value, onChange }: { value: WorldSource; onChange: (v: WorldSource) => void }) {
+export function WorldSourceSwitch({
+  value,
+  onChange,
+  className,
+}: {
+  value: WorldSource;
+  onChange: (v: WorldSource) => void;
+  className?: string;
+}) {
   return (
     <ToggleGroup
       type="single"
@@ -15,6 +23,7 @@ export function WorldSourceSwitch({ value, onChange }: { value: WorldSource; onC
       value={value}
       onValueChange={(v) => v && onChange(v as WorldSource)}
       aria-label="Which world"
+      className={className}
     >
       <ToggleGroupItem value="preset" title="Pick one of the ready-made worlds">
         <Globe aria-hidden="true" className="text-brand-teal" />

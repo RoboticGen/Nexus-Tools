@@ -1,70 +1,110 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { getDef, STATIC_PIECES } from "./catalog";
+import { BLOCK, STATIC_PIECES } from "./catalog";
 import { compileWorld } from "./compile";
-import { toWorld } from "./geom";
-import { freeSockets, place } from "./sockets";
+import { blockEnds, endNear, growOptions, isUpright, place, rowAlong, rowTo, snapBlock } from "./grid";
 import { builder, redo, undo, type Item } from "./store";
 import { checkWorld, enclosure, wallSegments } from "./validate";
 import { MujocoWorld } from "../sim/mujoco-world";
 import { PlaygroundSim } from "../sim/playground-sim";
 
+import type { Point } from "../sim/track";
+
 let n = 0;
 const item = (def: string, x = 0, y = 0, rot = 0): Item => ({ id: `t${++n}`, def, x, y, rot });
 
-// Builds a chain by dropping each piece next to the last free socket, the way a child drags them.
-function chain(defs: string[], first: Item): Item[] {
-  const items = [first];
-  for (const def of defs) {
-    const free = freeSockets(items, getDef(def)!.kind);
-    const t = free[free.length - 1];
-    // roughly where a child would drop it: its first socket near the free end, 2 cm off and turned a bit
-    const s = getDef(def)!.sockets[0];
-    const rot = t.a + Math.PI - s.a + 0.2;
-    const [ox, oy] = toWorld({ x: 0, y: 0, rot }, [s.x, s.y]);
-    const p = place(def, { x: t.x - ox + 0.015, y: t.y - oy - 0.015, rot }, items);
-    expect(p.target).not.toBeNull();
-    items.push(item(def, p.x, p.y, p.rot));
-  }
-  return items;
+// Draws rows of blocks corner to corner, the way a child drags from a block's end.
+function rows(def: string, corners: Point[]): Item[] {
+  const out: Item[] = [];
+  for (let i = 1; i < corners.length; i++) for (const p of rowTo(corners[i - 1], corners[i])) out.push(item(def, p.x, p.y, p.rot));
+  return out;
 }
 
-// A closed rectangle of walls, 1 m by 0.6 m, built from corners and straights.
-function room(): Item[] {
-  const pieces = ["wall-50", "wall-30", "wall-corner", "wall-20", "wall-20", "wall-corner", "wall-50", "wall-30", "wall-corner", "wall-20", "wall-20", "wall-corner"];
-  return chain(pieces.slice(1), item(pieces[0]));
-}
+// A closed rectangle of wall blocks, 1 m by 0.6 m, with its corner at the origin.
+const room = () => rows("wall-block", [[0, 0], [1, 0], [1, 0.6], [0, 0.6], [0, 0]]);
 
 describe("catalog", () => {
-  it("centres every piece and keeps sockets on its paths", () => {
+  it("has one wall block and one line block, each one grid step long", () => {
+    const blocks = STATIC_PIECES.filter((d) => d.category === "blocks");
+    expect(blocks.map((d) => d.id)).toEqual(["wall-block", "tape-block"]);
+    for (const def of blocks) {
+      const [[a, b]] = def.paths;
+      expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeCloseTo(BLOCK, 9);
+    }
     for (const def of STATIC_PIECES) {
-      const pts = def.paths.flat();
-      for (const s of def.sockets) expect(pts.some(([x, y]) => Math.hypot(x - s.x, y - s.y) < 1e-6)).toBe(true);
       expect(def.footprint.hx).toBeGreaterThan(0);
       expect(def.footprint.hy).toBeGreaterThan(0);
     }
   });
 });
 
-describe("snapping", () => {
-  it("joins a straight wall to the end of another", () => {
-    const a = item("wall-20");
-    const p = place("wall-20", { x: 0.23, y: 0.02, rot: 0.4 }, [a]);
-    expect(p.target).not.toBeNull();
-    expect(p.x).toBeCloseTo(0.2, 6);
-    expect(p.y).toBeCloseTo(0, 6);
-    expect(Math.abs(Math.sin(p.rot))).toBeLessThan(1e-6);
+describe("grid", () => {
+  it("puts a block on the nearest grid edge, along x or y", () => {
+    expect(snapBlock(0.12, 0.03)).toEqual({ x: 0.1, y: 0, rot: 0 });
+    expect(snapBlock(0.02, 0.33)).toEqual({ x: 0, y: 0.3, rot: Math.PI / 2 });
+    // moving keeps the direction
+    expect(snapBlock(0.12, 0.03, true)).toEqual({ x: 0.2, y: 0.1, rot: Math.PI / 2 });
+    expect(place("wall-block", { x: 0.12, y: 0.03, rot: 0.4 }, false)).toEqual({ x: 0.1, y: 0, rot: 0 });
   });
 
-  it("falls back to the grid out of reach, and never snaps walls to lines", () => {
-    expect(place("wall-20", { x: 0.52, y: 0.31, rot: 0 }, [item("wall-20")])).toMatchObject({ x: 0.5, y: 0.3, target: null });
-    expect(place("tape-20", { x: 0.21, y: 0, rot: 0 }, [item("wall-20")]).target).toBeNull();
+  it("leaves objects free, on a 1 cm grid at their own angle", () => {
+    expect(place("box", { x: 0.123, y: 0.456, rot: 0.4 }, false)).toEqual({ x: 0.12, y: 0.46, rot: 0.4 });
   });
 
-  it("closes a circle from four wide curves", () => {
-    const items = chain(["wall-curve90", "wall-curve90", "wall-curve90"], item("wall-curve90"));
-    // the last end lands on the first one, so no socket is left free
-    expect(freeSockets(items, "wall")).toHaveLength(0);
+  it("finds a block's ends on grid points, and only near them", () => {
+    const b = item("wall-block", 0, 0.3, Math.PI / 2);
+    const [p, q] = blockEnds(b);
+    expect([p, q].sort((u, v) => u[1] - v[1])).toEqual([[0, 0.2], [0, 0.4]]);
+    expect(endNear(b, [0.01, 0.39], 0.05)).toEqual([0, 0.4]);
+    expect(endNear(b, [0, 0.3], 0.05)).toBeNull();
+    expect(endNear(item("box"), [0, 0], 1)).toBeNull();
+  });
+
+  it("draws a straight row from an end, a whole block at a time", () => {
+    // mostly along x, a little off: three blocks along x
+    const r = rowTo([0.2, 0], [0.78, 0.07]);
+    expect(r.map((p) => [p.x, p.y])).toEqual([[0.3, 0], [0.5, 0], [0.7, 0]]);
+    expect(r.every((p) => !isUpright(p.rot))).toBe(true);
+    // backwards along y
+    expect(rowTo([0, 0], [0.02, -0.41]).map((p) => [p.x, p.y, isUpright(p.rot)])).toEqual([
+      [0, -0.1, true],
+      [0, -0.3, true],
+    ]);
+    // under half a block: nothing yet
+    expect(rowTo([0, 0], [0.09, 0])).toEqual([]);
+  });
+
+  it("offers a faint block on every free side of a block's ends", () => {
+    const a = item("wall-block", 0.1, 0);
+    // alone: three ways on from each end (not back along itself)
+    expect(growOptions([a], a)).toHaveLength(6);
+    // joined at its right end: only the free left end offers anything; a line there doesn't count
+    const b = item("wall-block", 0.3, 0);
+    const opts = growOptions([a, b], a);
+    expect(opts).toHaveLength(3);
+    expect(opts.every((o) => o.from[0] === 0 && o.from[1] === 0)).toBe(true);
+    expect(growOptions([a, item("tape-block", 0.3, 0)], a)).toHaveLength(6);
+    // in the middle of a row: nothing to offer
+    expect(growOptions([item("wall-block", -0.1, 0), a, b], a)).toEqual([]);
+    expect(growOptions([item("box")], item("box"))).toEqual([]);
+  });
+
+  it("grows a grabbed faint block along its arrow only, at least one block", () => {
+    const right = rowAlong([0.2, 0], [1, 0], [0.75, 0.3]);
+    expect(right.map((p) => [p.x, p.y])).toEqual([[0.3, 0], [0.5, 0], [0.7, 0]]);
+    // dragged back past its start: still the one grabbed block
+    expect(rowAlong([0.2, 0], [1, 0], [-0.5, 0])).toEqual([{ x: 0.3, y: 0, rot: 0 }]);
+    const down = rowAlong([0, 0], [0, -1], [0.1, -0.42]);
+    expect(down.map((p) => [p.x, p.y, isUpright(p.rot)])).toEqual([[0, -0.1, true], [0, -0.3, true]]);
+  });
+
+  it("meets at every corner: the rows of a room share their end points", () => {
+    const ends = room().flatMap((b) => blockEnds(b).map(([x, y]) => `${x},${y}`));
+    const count = new Map<string, number>();
+    for (const e of ends) count.set(e, (count.get(e) ?? 0) + 1);
+    // a closed ring: every grid point is shared by exactly two blocks
+    expect([...count.values()].every((c) => c === 2)).toBe(true);
+    expect(count.size).toBe(16);
   });
 });
 
@@ -73,25 +113,22 @@ describe("checks", () => {
     const walls = wallSegments(room());
     const area = enclosure(walls);
     expect(area.any).toBe(true);
-    const inside = room()[0];
-    // the first wall runs along the bottom edge; the room lies to its left
-    const [cx, cy] = toWorld(inside, [0.25, 0.3]);
-    expect(area.inside(cx, cy)).toBe(true);
-    expect(area.inside(cx, cy + 2)).toBe(false);
+    expect(area.inside(0.5, 0.3)).toBe(true);
+    expect(area.inside(0.5, 2.3)).toBe(false);
   });
 
   it("asks for the robot, then blocks a robot in a wall, outside the walls or in an object", () => {
     const walls = room();
     expect(checkWorld(walls).problem).toMatch(/Drag the OBO Car/);
-    const [cx, cy] = toWorld(walls[0], [0.25, 0.3]);
+    const [cx, cy] = [0.5, 0.3];
     expect(checkWorld([...walls, item("obo-car", cx, cy)]).ok).toBe(true);
-    expect(checkWorld([...walls, item("obo-car", walls[0].x, walls[0].y)]).problem).toMatch(/touching a wall/);
+    expect(checkWorld([...walls, item("obo-car", 0.5, 0)]).problem).toMatch(/touching a wall/);
     expect(checkWorld([...walls, item("obo-car", cx, cy + 2)]).problem).toMatch(/outside your walls/);
     expect(checkWorld([...walls, item("obo-car", cx, cy), item("box", cx + 0.03, cy)]).problem).toMatch(/inside an object/);
   });
 
   it("lets the robot go anywhere when no walls close an area", () => {
-    expect(checkWorld([item("wall-50"), item("obo-car", 0, 1)]).ok).toBe(true);
+    expect(checkWorld([...rows("wall-block", [[0, 0], [1, 0]]), item("obo-car", 0, 1)]).ok).toBe(true);
   });
 });
 
@@ -104,7 +141,7 @@ describe("store", () => {
 
   it("undoes and redoes placing, but not selecting", () => {
     const s = builder.getState();
-    const id = s.add("wall-20", { x: 0, y: 0, rot: 0 });
+    const id = s.add("wall-block", { x: 0.1, y: 0, rot: 0 });
     builder.getState().select(null);
     builder.getState().select(id);
     expect(builder.temporal.getState().pastStates).toHaveLength(1);
@@ -112,6 +149,57 @@ describe("store", () => {
     expect(builder.getState().items).toHaveLength(0);
     redo();
     expect(builder.getState().items).toHaveLength(1);
+  });
+
+  it("adds a row in one undo step, and never doubles a block", () => {
+    const s = builder.getState();
+    s.add("wall-block", { x: 0.1, y: 0, rot: 0 });
+    builder.getState().addRow("wall-block", rowTo([0, 0], [0.6, 0]));
+    expect(builder.getState().items).toHaveLength(3);
+    // the same block turned round, and a line on the same edge: the line is new, the wall isn't
+    builder.getState().add("wall-block", { x: 0.3, y: 0, rot: Math.PI });
+    builder.getState().add("tape-block", { x: 0.3, y: 0, rot: 0 });
+    expect(builder.getState().items).toHaveLength(4);
+    undo();
+    undo();
+    expect(builder.getState().items).toHaveLength(1);
+  });
+
+  it("turns a block a quarter and nudges it a whole block", () => {
+    const s = builder.getState();
+    s.add("wall-block", { x: 0.1, y: 0, rot: 0 });
+    builder.getState().rotateSelected(Math.PI / 4);
+    const turned = builder.getState().items[0];
+    expect(isUpright(turned.rot)).toBe(true);
+    expect(turned).toMatchObject({ x: 0, y: 0.1, rot: Math.PI / 2 });
+    builder.getState().nudgeSelected(0.01, 0);
+    expect(builder.getState().items[0].x).toBeCloseTo(turned.x + BLOCK, 9);
+  });
+
+  it("turns around a fixed endpoint without drifting, even after a move", () => {
+    const s = builder.getState();
+    const id = s.add("tape-block", { x: 0.1, y: 0, rot: 0 });
+    const current = () => builder.getState().items[0];
+    s.rotateSelected(-Math.PI / 4);
+    expect(current()).toMatchObject({ x: 0, y: -0.1 });
+    s.update(id, place("tape-block", { ...current(), x: 0.4 }, true));
+    s.rotateSelected(Math.PI / 4);
+    expect(current()).toMatchObject({ x: 0.5, y: 0 });
+    for (let i = 0; i < 4; i++) s.rotateSelected(Math.PI / 4);
+    expect(blockEnds(current())).toEqual([[0.4, 0], [0.6, 0]]);
+  });
+
+  it("rejects moves, nudges and turns onto occupied edges without adding undo steps", () => {
+    const s = builder.getState();
+    s.add("wall-block", { x: 0.3, y: 0, rot: 0 });
+    s.add("wall-block", { x: 0, y: 0.1, rot: Math.PI / 2 });
+    const id = s.add("wall-block", { x: 0.1, y: 0, rot: 0 });
+    const before = builder.getState().items;
+    s.update(id, { x: 0.3, y: 0, rot: Math.PI });
+    s.nudgeSelected(0.01, 0);
+    s.rotateSelected(Math.PI / 4);
+    expect(builder.getState().items).toBe(before);
+    expect(builder.temporal.getState().pastStates).toHaveLength(3);
   });
 
   it("keeps one robot: placing another moves it", () => {
@@ -127,21 +215,21 @@ describe("store", () => {
 describe("compiled world", () => {
   it("becomes walls, tape, rotated furniture and a start", () => {
     const t = compileWorld("  ", [
-      item("wall-20"),
-      item("tape-curve90"),
+      item("wall-block", 0.1, 0),
+      ...rows("tape-block", [[0, 0.4], [0.6, 0.4]]),
       item("box", 1, 0, Math.PI / 4),
       item("obo-car", -0.5, 0.2, 1),
     ]);
     expect(t.name).toBe("My world");
     expect(t.walls).toHaveLength(1);
-    expect(t.tape?.segments.length).toBeGreaterThan(4);
+    expect(t.tape?.segments).toHaveLength(3);
     expect(t.furniture?.[0]).toMatchObject({ x: 1, y: 0, rot: Math.PI / 4, look: { def: "box" } });
     expect(t.start).toEqual({ x: -0.5, y: 0.2, heading: 1 });
     expect(t.freeDrive).toBe(true);
   });
 
   it("drives in MuJoCo: the sonar sees a turned box, the line sensors see the tape", async () => {
-    const t = compileWorld("test", [item("obo-car", 0, 0, 0), item("box", 0.5, 0, Math.PI / 4), item("tape-30", 0.15, 0)]);
+    const t = compileWorld("test", [item("obo-car", 0, 0, 0), item("box", 0.5, 0, Math.PI / 4), ...rows("tape-block", [[0, 0], [0.4, 0]])]);
     const world = new MujocoWorld(t);
     try {
       await world.init();
@@ -170,9 +258,9 @@ describe("compiled world", () => {
 describe("store ids", () => {
   it("gives each placed piece its own id, even when added from a drag", () => {
     builder.getState().clear();
-    const drag = { id: null, def: "wall-20", x: 0, y: 0, rot: 0, visible: true, target: null };
-    const a = builder.getState().add("wall-20", drag);
-    const b = builder.getState().add("wall-20", { ...drag, x: 0.2 });
+    const drag = { id: null, def: "wall-block", x: 0.1, y: 0, rot: 0, visible: true };
+    const a = builder.getState().add("wall-block", drag);
+    const b = builder.getState().add("wall-block", { ...drag, x: 0.3 });
     expect(a).not.toBe(b);
     expect(builder.getState().items.map((it) => it.id)).toEqual([a, b]);
     builder.getState().clear();

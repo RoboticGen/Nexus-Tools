@@ -10,12 +10,12 @@ import { ParkedOboCar } from "../obo-car";
 import type { PieceDef } from "@/builder/catalog";
 import type * as THREE from "three";
 
-function BuiltPiece({ def, colors, ghost }: { def: PieceDef; colors: PieceColors; ghost: boolean }) {
+function BuiltPiece({ def, colors, ghost, ghostOpacity }: { def: PieceDef; colors: PieceColors; ghost: boolean; ghostOpacity?: number }) {
   const obj = useMemo(() => {
     const o = buildPiece(def, colors);
-    if (ghost) makeGhost(o);
+    if (ghost) makeGhost(o, ghostOpacity);
     return o;
-  }, [def, colors, ghost]);
+  }, [def, colors, ghost, ghostOpacity]);
   useEffect(() => () => disposePiece(obj), [obj]);
   return <primitive object={obj} />;
 }
@@ -55,8 +55,19 @@ function UploadedPiece({ def, ghost }: { def: PieceDef; ghost: boolean }) {
 }
 
 /** How a piece looks, in its own frame (three axes); the caller positions and turns it. */
-export function PieceVisual({ def, colors, ghost = false }: { def: PieceDef; colors: PieceColors; ghost?: boolean }) {
+export function PieceVisual({
+  def,
+  colors,
+  ghost = false,
+  ghostOpacity,
+}: {
+  def: PieceDef;
+  colors: PieceColors;
+  ghost?: boolean;
+  /** How see-through a ghost is; rows being drawn are fainter than a piece being dragged. */
+  ghostOpacity?: number;
+}) {
   if (def.kind === "robot") return <ParkedOboCar />;
   if (def.model) return <UploadedPiece def={def} ghost={ghost} />;
-  return <BuiltPiece def={def} colors={colors} ghost={ghost} />;
+  return <BuiltPiece def={def} colors={colors} ghost={ghost} ghostOpacity={ghostOpacity} />;
 }

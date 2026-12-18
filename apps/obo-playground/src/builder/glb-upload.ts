@@ -33,7 +33,6 @@ function defFor(meta: UploadMeta): PieceDef {
     category: "uploads",
     kind: "object",
     paths: [],
-    sockets: [],
     parts: [],
     footprint: { cx: 0, cy: 0, hx: sx / 2, hy: sy / 2, h },
     model: { key: meta.key, scale: meta.scale, offset: meta.offset },
