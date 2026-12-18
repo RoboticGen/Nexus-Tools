@@ -22,6 +22,7 @@ import { PYTHON_EXAMPLE } from "@/blocks/examples";
 import { Dashboard } from "@/components/dashboard";
 import { PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
 import { ScreenSizeNotice } from "@/components/screen-size-notice";
+import { useSnowfall } from "@/components/snowfall";
 import { WorldPanel } from "@/components/world-panel";
 import { SCENE_COLORS, type CameraView } from "@/scene/world-scene";
 import { SimulationClient } from "@/sim/simulation-client";
@@ -95,6 +96,7 @@ export default function Home() {
   const [rememberTicked, setRememberTicked] = useState(false); // the box in the open dialog
   const [sideTab, setSideTab] = useState("sensors"); // right panel: sensors or the car's files
   const panels = usePanelLayout(); // which of the code, bottom and sensors panels are shown
+  const snowfall = useSnowfall(); // the snow, and its on/off button for the header
 
   const onPyChange = useCallback((code: string) => {
     setPyCode(code);
@@ -340,7 +342,12 @@ export default function Home() {
           title="Obo Playground"
           logoSrc="/brand/obo-playground-wordmark.webp"
           logoSrcDark="/brand/obo-playground-wordmark-dark.webp"
-          actions={<PanelToggles layout={panels} />}
+          actions={
+            <>
+              {snowfall.button}
+              <PanelToggles layout={panels} />
+            </>
+          }
           connectionState={isDeviceConnected ? "connected" : "disconnected"}
         />
       }
@@ -458,6 +465,7 @@ export default function Home() {
     >
       {/* Routes Blockly's prompt/confirm through design-system dialogs; rendered outside the panel group. */}
       <BlocklyDialogs />
+      {snowfall.snow}
       {/* Phones and upright tablets: the playground needs a wide screen. */}
       <ScreenSizeNotice />
       <ConfirmDialog
