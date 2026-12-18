@@ -11,10 +11,15 @@ import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
 import { Code, Puzzle } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useStore } from "zustand";
 
 import { PYTHON_EXAMPLE } from "@/blocks/examples";
+import { compileWorld } from "@/builder/compile";
+import { builder } from "@/builder/store";
+import { checkWorld } from "@/builder/validate";
+import { TrackBuilderCard } from "@/components/builder/track-builder-card";
 import { Dashboard } from "@/components/dashboard";
 import { EmptyBottomPanel, PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
 import { WorldPanel } from "@/components/world-panel";
@@ -22,6 +27,7 @@ import { SCENE_COLORS, type CameraView } from "@/scene/world-scene";
 import { SimulationClient } from "@/sim/simulation-client";
 import { TRACK_PRESETS, trackFromPreset, type Track } from "@/sim/track";
 
+import type { WorldSource } from "@/components/builder/world-source-switch";
 import type { Example } from "@/components/world-menu";
 
 const BlocksEditor = dynamic(() => import("@/components/blocks-editor").then((m) => m.BlocksEditor), {
@@ -67,6 +73,11 @@ export default function Home() {
   );
   const [track, setTrack] = useState<Track>(simulation.track);
   const [trackKey, setTrackKey] = useState("oval");
+  const [source, setSource] = useState<WorldSource>("preset");
+  const [presetKey, setPresetKey] = useState("oval"); // the preset to go back to from My world
+  const buildMode = useStore(builder, (s) => s.mode);
+  const building = source === "custom" && buildMode === "build";
+  const pieceColors = useMemo(() => ({ wall: colors.wall, tape: colors.tape }), [colors.wall, colors.tape]);
   const [view, setView] = useState<{ name: CameraView; nonce: number }>({ name: "chase", nonce: 0 });
   const getCodeRef = useRef<(() => string) | null>(null);
   const loadBlocksRef = useRef<((xml: string) => void) | null>(null);
@@ -154,9 +165,48 @@ export default function Home() {
     (next: Track, key: string) => {
       setTrack(next);
       setTrackKey(key);
+      if (key in TRACK_PRESETS) {
+        setPresetKey(key);
+        setSource("preset");
+      }
       simulation.setTrack(next);
     },
     [simulation],
+  );
+
+  // My world: build it from pieces, then Play turns it into a world the car can drive.
+  const playWorld = useCallback(() => {
+    const { items, name } = builder.getState();
+    const check = checkWorld(items);
+    if (!check.ok) {
+      toast.info(check.problem ?? "Your world isn't ready yet.");
+      return;
+    }
+    const world = compileWorld(name, items);
+    setTrack(world);
+    setTrackKey("my-world");
+    simulation.setTrack(world);
+    builder.getState().setMode("play");
+    setView((v) => ({ name: "chase", nonce: v.nonce + 1 }));
+  }, [simulation]);
+
+  const buildWorld = useCallback(() => {
+    simulation.stop();
+    builder.getState().setMode("build");
+  }, [simulation]);
+
+  const changeSource = useCallback(
+    (next: WorldSource) => {
+      if (next === source) return;
+      setSource(next);
+      if (next === "custom") {
+        simulation.stop();
+        builder.getState().setMode("build");
+      } else {
+        applyTrack(trackFromPreset(presetKey), presetKey);
+      }
+    },
+    [source, simulation, applyTrack, presetKey],
   );
 
   const onRun = useCallback(() => {
@@ -291,14 +341,28 @@ export default function Home() {
           ranProgram={ranProgram}
           onPickWorld={askToLoad}
           onViewChange={(name) => setView((v) => ({ name, nonce: v.nonce + 1 }))}
+          source={source}
+          onSourceChange={changeSource}
+          onPlay={playWorld}
+          onBuild={buildWorld}
         />
       }
       bottom={<EmptyBottomPanel />}
       right={
-        <Dashboard simulation={simulation} track={track} colors={colors} onApplyTrack={(t) => {
-          applyTrack(t, "custom");
-          toast.success("Track updated!");
-        }} />
+        <Dashboard
+          simulation={simulation}
+          track={track}
+          building={building}
+          trackBuilder={
+            <TrackBuilderCard
+              source={source}
+              building={building}
+              colors={pieceColors}
+              onOpenMyWorld={() => changeSource("custom")}
+              onBuild={buildWorld}
+            />
+          }
+        />
       }
     >
       {/* Routes Blockly's prompt/confirm through design-system dialogs; rendered outside the panel group. */}

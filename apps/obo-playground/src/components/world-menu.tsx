@@ -20,12 +20,26 @@ export type Example = (typeof EXAMPLES)[number];
  * The one place to choose a world. Each world comes with its example program, so the list
  * shows both, and picking one hands its example to `onPick`, which asks before replacing code.
  */
-export function WorldMenu({ trackKey, onPick }: { trackKey: string; onPick: (example: Example) => void }) {
-  const current = trackKey === "custom" ? "Custom track" : (TRACK_PRESETS[trackKey]?.name ?? "Choose a world");
+export function WorldMenu({
+  trackKey,
+  onPick,
+  disabled = false,
+}: {
+  trackKey: string;
+  onPick: (example: Example) => void;
+  /** Greyed out while the student is in My world. */
+  disabled?: boolean;
+}) {
+  const current =
+    trackKey === "custom"
+      ? "Custom track"
+      : trackKey === "my-world"
+        ? "My world"
+        : (TRACK_PRESETS[trackKey]?.name ?? "Choose a world");
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size="sm" variant="outline" aria-label={`World: ${current}`} className="w-44 justify-between">
+      <DropdownMenuTrigger asChild disabled={disabled}>
+        <Button size="sm" variant="outline" disabled={disabled} aria-label={`World: ${current}`} className="w-44 justify-between">
           <span className="flex min-w-0 items-center gap-1.5">
             <MapIcon aria-hidden="true" className="text-brand-teal" />
             <span className="truncate">{current}</span>

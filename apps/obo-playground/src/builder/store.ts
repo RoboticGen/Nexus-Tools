@@ -1,0 +1,133 @@
+// The world a student builds, kept outside React so dragging one piece doesn't re-render the page.
+// Only `items` goes into the undo history; selection, the piece being dragged and the mode don't.
+// It lives in memory: a reload starts an empty world (saving comes in a later version).
+
+import { temporal } from "zundo";
+import { createStore } from "zustand/vanilla";
+
+import { getDef } from "./catalog";
+
+import type { Pose } from "./geom";
+
+export interface Item extends Pose {
+  id: string;
+  def: string;
+}
+
+/** A piece following the pointer: an existing item (`id`) or a new one from the palette (`id` null). */
+export interface Drag extends Pose {
+  id: string | null;
+  def: string;
+  /** False while the pointer is off the floor, e.g. still over the palette. */
+  visible: boolean;
+  /** The socket it snapped to, if any. */
+  target: [number, number] | null;
+}
+
+export type BuildMode = "build" | "play";
+
+export interface BuilderState {
+  name: string;
+  items: Item[];
+  selected: string | null;
+  drag: Drag | null;
+  /** A palette piece armed by a tap: the next tap on the floor places it. */
+  placing: string | null;
+  mode: BuildMode;
+
+  add(def: string, pose: Pose): string;
+  update(id: string, pose: Pose): void;
+  remove(id: string): void;
+  select(id: string | null): void;
+  setDrag(drag: Drag | null): void;
+  setPlacing(def: string | null): void;
+  setMode(mode: BuildMode): void;
+  rename(name: string): void;
+  rotateSelected(delta: number): void;
+  nudgeSelected(dx: number, dy: number): void;
+  removeSelected(): void;
+  clear(): void;
+}
+
+let counter = 0;
+const newId = () => `i${++counter}-${Date.now().toString(36)}`;
+
+export const builder = createStore<BuilderState>()(
+  temporal(
+    (set, get) => ({
+      name: "My world",
+      items: [],
+      selected: null,
+      drag: null,
+      placing: null,
+      mode: "build",
+
+      add(def, pose) {
+        // One robot per world: placing it again moves the one already there.
+        if (getDef(def)?.kind === "robot") {
+          const robot = get().items.find((it) => getDef(it.def)?.kind === "robot");
+          if (robot) {
+            get().update(robot.id, pose);
+            set({ selected: robot.id });
+            return robot.id;
+          }
+        }
+        const id = newId();
+        set((s) => ({ items: [...s.items, { id, def, x: pose.x, y: pose.y, rot: pose.rot }], selected: id }));
+        return id;
+      },
+      update(id, pose) {
+        set((s) => ({ items: s.items.map((it) => (it.id === id ? { ...it, x: pose.x, y: pose.y, rot: pose.rot } : it)) }));
+      },
+      remove(id) {
+        set((s) => ({ items: s.items.filter((it) => it.id !== id), selected: s.selected === id ? null : s.selected }));
+      },
+      select(id) {
+        set({ selected: id });
+      },
+      setDrag(drag) {
+        set({ drag });
+      },
+      setPlacing(placing) {
+        set({ placing });
+      },
+      setMode(mode) {
+        set({ mode, drag: null, placing: null });
+      },
+      rename(name) {
+        set({ name });
+      },
+      rotateSelected(delta) {
+        const it = get().items.find((i) => i.id === get().selected);
+        if (it) get().update(it.id, { ...it, rot: Math.atan2(Math.sin(it.rot + delta), Math.cos(it.rot + delta)) });
+      },
+      nudgeSelected(dx, dy) {
+        const it = get().items.find((i) => i.id === get().selected);
+        if (it) get().update(it.id, { ...it, x: it.x + dx, y: it.y + dy });
+      },
+      removeSelected() {
+        const id = get().selected;
+        if (id) get().remove(id);
+      },
+      clear() {
+        set({ items: [], selected: null, drag: null, placing: null });
+      },
+    }),
+    {
+      partialize: (s) => ({ items: s.items }),
+      equality: (a, b) => a.items === b.items,
+      limit: 100,
+    },
+  ),
+);
+
+export const undo = () => builder.temporal.getState().undo();
+export const redo = () => builder.temporal.getState().redo();
+
+declare global {
+  interface Window {
+    __oboBuilder?: typeof builder;
+  }
+}
+// for debugging and advanced lessons, like window.__oboPlayground
+if (typeof window !== "undefined") window.__oboBuilder = builder;

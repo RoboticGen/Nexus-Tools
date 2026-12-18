@@ -58,7 +58,7 @@ function buildMJCF(track: Track): string {
     .map(([x, y], i) => `<geom name="post${i}" type="box" pos="${x} ${y} ${wh / 2}" size="${WALL_T * 1.4} ${WALL_T * 1.4} ${wh / 2}"/>`)
     .join("\n");
   const furniture = (track.furniture ?? [])
-    .map((f, i) => `<geom name="furniture${i}" type="box" pos="${f.x} ${f.y} ${f.h / 2}" size="${f.hx} ${f.hy} ${f.h / 2}"/>`)
+    .map((f, i) => `<geom name="furniture${i}" type="box" pos="${f.x} ${f.y} ${f.h / 2}" euler="0 0 ${f.rot ?? 0}" size="${f.hx} ${f.hy} ${f.h / 2}"/>`)
     .join("\n");
   // Mocap bodies: moved by the gate cycle, not by forces. They don't collide (contype 0), so a boom
   // can never land on the car, but the rangefinders still see them.

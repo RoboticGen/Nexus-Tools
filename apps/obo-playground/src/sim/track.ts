@@ -34,6 +34,7 @@ export interface Track {
   crossing?: Crossing;
   furniture?: Furniture[];
   clean?: CleanGrid;
+  freeDrive?: boolean; // a built world: no laps or goal, just drive
 }
 
 // Two straights joined by constant-radius semicircles; starts mid top straight heading +x.

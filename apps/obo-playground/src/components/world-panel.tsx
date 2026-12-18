@@ -3,14 +3,23 @@
 import { Alert, AlertDescription, AlertTitle } from "@nexus-tools/design-system/components/ui/alert";
 import { Badge } from "@nexus-tools/design-system/components/ui/badge";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
+import { Input } from "@nexus-tools/design-system/components/ui/input";
 import { Panel } from "@nexus-tools/design-system/components/ui/panel";
 import { Spinner } from "@nexus-tools/design-system/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolbar";
-import { Car, Grid3x3, Joystick, Play, Puzzle, RotateCcw, Square } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Car, Grid3x3, Hammer, Joystick, Maximize2, Play, Puzzle, RotateCcw, Square } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useStore } from "zustand";
 
+import { getDef } from "@/builder/catalog";
+import { builder } from "@/builder/store";
+import { checkWorld } from "@/builder/validate";
+import { BuildIntro } from "@/components/builder/build-intro";
+import { BuilderToolbar } from "@/components/builder/builder-toolbar";
+import { WorldSourceSwitch, type WorldSource } from "@/components/builder/world-source-switch";
 import { WorldMenu, type Example } from "@/components/world-menu";
+import { sceneApi } from "@/scene/builder/interaction";
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
 import { useSimulationSnapshot } from "@/sim/use-simulation";
 
@@ -41,6 +50,10 @@ export function WorldPanel({
   ranProgram,
   onPickWorld,
   onViewChange,
+  source,
+  onSourceChange,
+  onPlay,
+  onBuild,
 }: {
   simulation: SimulationClient;
   track: Track;
@@ -52,9 +65,20 @@ export function WorldPanel({
   ranProgram: "blocks" | "python"; // the program started last
   onPickWorld: (example: Example) => void;
   onViewChange: (name: CameraView) => void;
+  source: WorldSource;
+  onSourceChange: (source: WorldSource) => void;
+  /** Builds the student's world into the sim and drives it. */
+  onPlay: () => void;
+  onBuild: () => void;
 }) {
   const snap = useSimulationSnapshot(simulation);
   const program = (snap.running ? ranProgram : editor) === "python" ? "Python" : "blocks";
+  const buildMode = useStore(builder, (s) => s.mode);
+  const items = useStore(builder, (s) => s.items);
+  const worldName = useStore(builder, (s) => s.name);
+  const check = useMemo(() => checkWorld(items), [items]);
+  const building = source === "custom" && buildMode === "build";
+
   const engine = snap.engine;
   const badge = ENGINE_BADGE[engine];
 
@@ -71,6 +95,23 @@ export function WorldPanel({
     return () => clearTimeout(timer);
   }, [showIntro]);
 
+  // Build mode's intro: on entering it, and again from the help button. Longer than Manual's: more to read.
+  const [prevBuilding, setPrevBuilding] = useState(building);
+  const [buildIntro, setBuildIntro] = useState(0); // a counter bumped to show it; 0 = hidden
+  if (building !== prevBuilding) {
+    setPrevBuilding(building);
+    setBuildIntro((n) => (building ? n + 1 : 0));
+  }
+  useEffect(() => {
+    if (!buildIntro) return;
+    const timer = setTimeout(() => setBuildIntro(0), 4000);
+    return () => clearTimeout(timer);
+  }, [buildIntro]);
+  const selectedName = useStore(builder, (s) => {
+    const it = s.items.find((i) => i.id === s.selected);
+    return it ? (getDef(it.def)?.name ?? null) : null;
+  });
+
   return (
     <Panel
       title={
@@ -85,13 +126,50 @@ export function WorldPanel({
       className="h-full"
       actions={
         <>
-          <WorldMenu trackKey={trackKey} onPick={onPickWorld} />
+          <WorldSourceSwitch value={source} onChange={onSourceChange} />
+          {/* a disabled control shows no tooltip, so the wrapper carries it */}
+          <span title={source === "custom" ? "Switch to Preset worlds to pick one" : undefined} className="inline-flex">
+            <WorldMenu trackKey={trackKey} onPick={onPickWorld} disabled={source === "custom"} />
+          </span>
+          {source === "custom" && (
+            <Input
+              aria-label="World name"
+              value={worldName}
+              maxLength={32}
+              onChange={(e) => builder.getState().rename(e.target.value)}
+              className="h-7 w-32 text-sm"
+            />
+          )}
+          {/* only does anything in My world; greyed in presets with the reason in its title */}
+          <span title={source === "preset" ? "Switch to My world to build your own" : building && !check.ok ? (check.problem ?? undefined) : undefined}>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={source === "custom" ? buildMode : ""}
+              disabled={source === "preset"}
+              onValueChange={(v) => {
+                if (v === "play") onPlay();
+                else if (v === "build") onBuild();
+              }}
+              aria-label="Build or play your world"
+            >
+              <ToggleGroupItem value="build" title="Build: add and move pieces">
+                <Hammer aria-hidden="true" className="text-brand-green" />
+                Build
+              </ToggleGroupItem>
+              <ToggleGroupItem value="play" disabled={source === "custom" && !check.ok} title={check.ok ? "Play: drive in your world" : (check.problem ?? undefined)}>
+                <Play aria-hidden="true" className="text-brand-teal" />
+                Play
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </span>
           <ToolbarSeparator />
-          <Button size="sm" onClick={onRun}>
+          <Button size="sm" onClick={onRun} disabled={building} title={building ? "Press Play to drive in your world" : undefined}>
             {snap.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
             {snap.running ? "Stop" : "Run"} {program}
           </Button>
-          <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" onClick={() => simulation.resetCar()}>
+          <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" disabled={building} onClick={() => simulation.resetCar()}>
             <RotateCcw aria-hidden="true" />
           </Button>
           <ToolbarSeparator />
@@ -101,6 +179,7 @@ export function WorldPanel({
             size="sm"
             value={snap.mode}
             onValueChange={(v) => v && simulation.setMode(v as Mode)}
+            disabled={building}
             aria-label="Driving mode"
           >
             <ToggleGroupItem value="program" title="Drive with your blocks">
@@ -115,21 +194,55 @@ export function WorldPanel({
         </>
       }
     >
-      <div className="relative h-full min-h-0">
-        <WorldScene simulation={simulation} track={track} view={view} colors={colors} />
+      <div className="flex h-full min-h-0 flex-col">
+      <div className="relative min-h-0 flex-1">
+        <WorldScene simulation={simulation} track={track} view={view} colors={colors} building={building} />
 
+        {building ? (
+          <>
+            <BuilderToolbar onHelp={() => setBuildIntro((n) => n + 1)} />
+            <div
+              role="toolbar"
+              aria-label="Camera"
+              className="bg-card/85 absolute top-2 right-2 flex flex-col gap-0.5 rounded-xl border p-1 shadow-sm backdrop-blur"
+            >
+              <Button size="icon-lg" variant="ghost" aria-label="Show everything (F)" title="Show everything (F)" onClick={() => sceneApi.frame?.()}>
+                <Maximize2 aria-hidden="true" className="text-brand-teal" />
+              </Button>
+              <Button size="icon-lg" variant="ghost" aria-label="Look from the top" title="Look from the top" onClick={() => sceneApi.top?.()}>
+                <Grid3x3 aria-hidden="true" className="text-brand-teal" />
+              </Button>
+            </div>
+            {selectedName && (
+              <Badge variant="secondary" className="pointer-events-none absolute right-2 bottom-2 max-w-[48%] whitespace-normal">
+                {selectedName}: drag to move · R or ⟳ to turn · Del to delete
+              </Badge>
+            )}
+            <BuildIntro show={!!buildIntro} />
+            {check.problem && (
+              <Badge tone={check.robot ? "danger" : "info"} className="pointer-events-none absolute bottom-2 left-2 max-w-[48%] whitespace-normal">
+                {check.problem}
+              </Badge>
+            )}
+          </>
+        ) : (
+        <>
         <div className="pointer-events-none absolute top-2 right-12 left-2 flex flex-wrap gap-1.5">
           <Badge variant="secondary">
             {snap.clean
               ? `Cleaned ${Math.floor(snap.clean.fraction * 100)}% · goal ${Math.round(snap.clean.target * 100)}%`
               : snap.isMaze
                 ? snap.finished ? "Goal reached" : "Find the goal"
-                : `Lap ${snap.lap}/${snap.totalLaps}`}
+                : snap.freeDrive
+                  ? "Free drive"
+                  : `Lap ${snap.lap}/${snap.totalLaps}`}
           </Badge>
           <Badge variant="secondary" className="font-mono tabular-nums">
             {snap.elapsed.toFixed(2)}s{snap.clean && ` / ${snap.clean.seconds}s`}
           </Badge>
-          <Badge variant="secondary" className="font-mono tabular-nums">Best {snap.best ? `${snap.best.toFixed(2)}s` : "-"}</Badge>
+          {!snap.freeDrive && (
+            <Badge variant="secondary" className="font-mono tabular-nums">Best {snap.best ? `${snap.best.toFixed(2)}s` : "-"}</Badge>
+          )}
           <Badge variant="secondary" className="font-mono tabular-nums">{Math.round(snap.speed * 100)} cm/s</Badge>
         </div>
         {/* Inside the scene, as OBO Lab does. Clicking the active view again reframes it. */}
@@ -212,6 +325,9 @@ export function WorldPanel({
             </Alert>
           </div>
         )}
+        </>
+        )}
+      </div>
       </div>
     </Panel>
   );
