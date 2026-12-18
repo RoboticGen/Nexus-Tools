@@ -17,7 +17,7 @@
     "@nexus-tools/esp32-uploader": "workspace:*",
     "@nexus-tools/micropython-esp32": "workspace:*",
     "@nexus-tools/pyodide-executor": "workspace:*",
-    "blockly": "^13.2.1",
+    "blockly": "^13.5.1",
     "lucide-react": "^1.32.0",
     "next": "^16.3.1",
     "next-auth": "^4.24.15",

@@ -15,7 +15,8 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "blockly": "^13.2.1",
+    "@blockly/continuous-toolbox": "^13.5.1",
+    "blockly": "^13.5.1",
     "@nexus-tools/design-system": "workspace:*"
   },
   "devDependencies": {

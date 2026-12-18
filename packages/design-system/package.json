@@ -39,7 +39,7 @@
     "next-auth": "^4.24.15",
     "@nexus-tools/auth": "workspace:*",
     "next": "^16.3.1",
-    "blockly": "^13.2.1"
+    "blockly": "^13.5.1"
   },
   "peerDependencies": {
     "react": "^19.0.0",
