@@ -4,18 +4,19 @@ import { Alert, AlertDescription, AlertTitle } from "@nexus-tools/design-system/
 import { Badge } from "@nexus-tools/design-system/components/ui/badge";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { Panel } from "@nexus-tools/design-system/components/ui/panel";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@nexus-tools/design-system/components/ui/select";
 import { Spinner } from "@nexus-tools/design-system/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolbar";
-import { Car, Grid3x3, Joystick, Map as MapIcon, Play, Puzzle, RotateCcw, Square } from "lucide-react";
+import { Car, Grid3x3, Joystick, Play, Puzzle, RotateCcw, Square } from "lucide-react";
+import { useEffect, useState } from "react";
 
+import { WorldMenu, type Example } from "@/components/world-menu";
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
-import { TRACK_PRESETS, type Track } from "@/sim/track";
 import { useSimulationSnapshot } from "@/sim/use-simulation";
 
 import type { Mode } from "@/sim/playground-sim";
 import type { SimulationClient } from "@/sim/simulation-client";
+import type { Track } from "@/sim/track";
 
 const VIEWS = [
   { name: "chase", label: "Chase view: follow the car (1)", icon: Car },
@@ -38,7 +39,7 @@ export function WorldPanel({
   onRun,
   editor,
   ranProgram,
-  onTrackChange,
+  onPickWorld,
   onViewChange,
 }: {
   simulation: SimulationClient;
@@ -49,13 +50,27 @@ export function WorldPanel({
   onRun: () => void;
   editor: "blocks" | "python"; // the open editor
   ranProgram: "blocks" | "python"; // the program started last
-  onTrackChange: (key: string) => void;
+  onPickWorld: (example: Example) => void;
   onViewChange: (name: CameraView) => void;
 }) {
   const snap = useSimulationSnapshot(simulation);
   const program = (snap.running ? ranProgram : editor) === "python" ? "Python" : "blocks";
   const engine = snap.engine;
   const badge = ENGINE_BADGE[engine];
+
+  const mode = snap.mode;
+  const [prevMode, setPrevMode] = useState(mode);
+  const [showIntro, setShowIntro] = useState(false);
+  if (mode !== prevMode) {
+    setPrevMode(mode);
+    setShowIntro(mode === "manual");
+  }
+  useEffect(() => {
+    if (!showIntro) return;
+    const timer = setTimeout(() => setShowIntro(false), 1000);
+    return () => clearTimeout(timer);
+  }, [showIntro]);
+
   return (
     <Panel
       title={
@@ -70,20 +85,7 @@ export function WorldPanel({
       className="h-full"
       actions={
         <>
-          <Select value={trackKey} onValueChange={onTrackChange}>
-            <SelectTrigger size="sm" aria-label="Track" className="w-44">
-              <MapIcon aria-hidden="true" className="text-brand-teal" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(TRACK_PRESETS).map(([key, p]) => (
-                <SelectItem key={key} value={key}>
-                  {p.name}
-                </SelectItem>
-              ))}
-              {trackKey === "custom" && <SelectItem value="custom">Custom track</SelectItem>}
-            </SelectContent>
-          </Select>
+          <WorldMenu trackKey={trackKey} onPick={onPickWorld} />
           <ToolbarSeparator />
           <Button size="sm" onClick={onRun}>
             {snap.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
@@ -153,11 +155,40 @@ export function WorldPanel({
             );
           })}
         </div>
-        {snap.mode === "manual" && (
-          <p className="bg-card/80 text-muted-foreground pointer-events-none absolute bottom-2 left-2 rounded-md px-2 py-1 text-xs">
+
+        {mode === "manual" && (
+          <Badge variant="secondary" className="pointer-events-none absolute bottom-2 left-2">
+            <Joystick aria-hidden="true" className="text-brand-green" />
             Manual: drive with the arrow keys
-          </p>
+          </Badge>
         )}
+
+        {/* Manual-mode intro. Always mounted, so opacity can fade it both in and out. */}
+        <div
+          aria-hidden="true"
+          className={`@container pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 p-4 transition-opacity duration-300 motion-reduce:transition-none ${
+            showIntro ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <p className="text-foreground text-center text-3xl font-bold drop-shadow @md:text-5xl @2xl:text-6xl">
+            MANUAL MODE
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { arrow: "↑", cell: "col-start-2 row-start-1" },
+              { arrow: "←", cell: "col-start-1 row-start-2" },
+              { arrow: "↓", cell: "col-start-2 row-start-2" },
+              { arrow: "→", cell: "col-start-3 row-start-2" },
+            ].map(({ arrow, cell }) => (
+              <kbd
+                key={arrow}
+                className={`bg-card/85 text-foreground flex size-12 items-center justify-center rounded-xl border text-2xl font-bold shadow-sm backdrop-blur @md:size-16 @md:text-4xl ${cell}`}
+              >
+                {arrow}
+              </kbd>
+            ))}
+          </div>
+        </div>
 
         {snap.countdown && (
           <div

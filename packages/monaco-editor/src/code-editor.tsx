@@ -1,9 +1,40 @@
 "use client";
 
-import { Editor } from "@monaco-editor/react";
+import { Editor, type BeforeMount } from "@monaco-editor/react";
 import { useCallback, useEffect } from "react";
 
 import { type MonacoCodeEditorProps } from "./types";
+
+/*
+  Monaco's own themes, with a thin, soft scroll slider (like the Blockly toolbox's scrollbar)
+  instead of the default wide grey block. The slider's rounded ends come from the design
+  system's theme.css, since Monaco has no option for them.
+*/
+const SLIDER = {
+  light: { rest: "#0000001f", hover: "#00000038", active: "#00000052" },
+  dark: { rest: "#ffffff24", hover: "#ffffff3d", active: "#ffffff57" },
+};
+const THEMES: Record<string, { name: string; base: "vs" | "vs-dark"; slider: typeof SLIDER.light }> = {
+  "vs-light": { name: "nexus-light", base: "vs", slider: SLIDER.light },
+  vs: { name: "nexus-light", base: "vs", slider: SLIDER.light },
+  "vs-dark": { name: "nexus-dark", base: "vs-dark", slider: SLIDER.dark },
+};
+
+const defineThemes: BeforeMount = (monaco) => {
+  for (const { name, base, slider } of Object.values(THEMES)) {
+    monaco.editor.defineTheme(name, {
+      base,
+      inherit: true,
+      rules: [],
+      colors: {
+        "scrollbar.shadow": "#00000000",
+        "scrollbarSlider.background": slider.rest,
+        "scrollbarSlider.hoverBackground": slider.hover,
+        "scrollbarSlider.activeBackground": slider.active,
+      },
+    });
+  }
+};
 
 export function MonacoCodeEditor({
   code,
@@ -52,7 +83,8 @@ export function MonacoCodeEditor({
       language={language}
       height={height}
       onChange={handleChange}
-      theme={theme}
+      beforeMount={defineThemes}
+      theme={THEMES[theme]?.name ?? theme}
       options={{
         minimap: { enabled: showMinimap },
         fontSize: 14,
@@ -61,6 +93,14 @@ export function MonacoCodeEditor({
         scrollBeyondLastLine: false,
         wordWrap: "on",
         automaticLayout: true,
+        // A 6 px slider centred in a 12 px track (Monaco's default is a 14 px block), no shadow.
+        scrollbar: {
+          verticalScrollbarSize: 12,
+          horizontalScrollbarSize: 12,
+          verticalSliderSize: 6,
+          horizontalSliderSize: 6,
+          useShadows: false,
+        },
         readOnly: readOnly,
         tabSize: 2,
         insertSpaces: true,

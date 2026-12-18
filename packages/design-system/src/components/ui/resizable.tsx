@@ -5,7 +5,6 @@ import {
   PanelResizeHandle,
   type ImperativePanelHandle,
   type PanelGroupProps,
-  type PanelProps,
   type PanelResizeHandleProps,
 } from "react-resizable-panels"
 
@@ -25,7 +24,9 @@ function ResizablePanelGroup({ className, ...props }: PanelGroupProps) {
   )
 }
 
-function ResizablePanel({ ...props }: PanelProps) {
+// The library's own Panel props, `ref` included: React 19 passes it through as a prop, so a
+// caller can hold the panel's handle (collapse, expand, resize). `PanelProps` alone has no `ref`.
+function ResizablePanel({ ...props }: React.ComponentProps<typeof Panel>) {
   return <Panel data-slot="resizable-panel" {...props} />
 }
 

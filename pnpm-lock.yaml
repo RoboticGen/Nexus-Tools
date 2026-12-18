@@ -54,8 +54,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/pyodide-executor
       blockly:
-        specifier: ^13.2.1
-        version: 13.2.1(jsdom@29.1.1)
+        specifier: ^13.5.1
+        version: 13.5.1(jsdom@29.1.1)
       lucide-react:
         specifier: ^1.32.0
         version: 1.32.0(react@19.2.8)
@@ -200,8 +200,8 @@ importers:
         specifier: ^9.8.2
         version: 9.8.2(@types/react@19.2.18)(react-dom@19.2.8)(react@19.2.8)(three@0.186.1)
       blockly:
-        specifier: ^13.2.1
-        version: 13.2.1(jsdom@29.1.1)
+        specifier: ^13.5.1
+        version: 13.5.1(jsdom@29.1.1)
       lucide-react:
         specifier: ^1.32.0
         version: 1.32.0(react@19.2.8)
@@ -305,12 +305,15 @@ importers:
 
   packages/blockly-python-generator:
     dependencies:
+      '@blockly/continuous-toolbox':
+        specifier: ^13.5.1
+        version: 13.5.1(blockly@13.5.1)
       '@nexus-tools/design-system':
         specifier: workspace:*
         version: link:../design-system
       blockly:
-        specifier: ^13.2.1
-        version: 13.2.1(jsdom@29.1.1)
+        specifier: ^13.5.1
+        version: 13.5.1(jsdom@29.1.1)
     devDependencies:
       '@nexus-tools/typescript-config':
         specifier: workspace:*
@@ -368,8 +371,8 @@ importers:
         specifier: ^19.2.4
         version: 19.2.4(@types/react@19.2.18)
       blockly:
-        specifier: ^13.2.1
-        version: 13.2.1(jsdom@29.1.1)
+        specifier: ^13.5.1
+        version: 13.5.1(jsdom@29.1.1)
       eslint:
         specifier: ^9.39.5
         version: 9.39.5
@@ -451,8 +454,8 @@ importers:
         specifier: workspace:*
         version: link:../blockly-python-generator
       blockly:
-        specifier: ^13.2.1
-        version: 13.2.1(jsdom@29.1.1)
+        specifier: ^13.5.1
+        version: 13.5.1(jsdom@29.1.1)
     devDependencies:
       '@nexus-tools/typescript-config':
         specifier: workspace:*
@@ -709,6 +712,14 @@ packages:
     dependencies:
       '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
+    dev: false
+
+  /@blockly/continuous-toolbox@13.5.1(blockly@13.5.1):
+    resolution: {integrity: sha512-FQ6eqsUL2ymb31BXmW95EHpS7PxAbvffeKVjFMoVC+0Df4cBY5s4d1DEy77LZRgq9wL43Uy2Elf9tznZVzNx4Q==}
+    peerDependencies:
+      blockly: ^13.5.1
+    dependencies:
+      blockly: 13.5.1(jsdom@29.1.1)
     dev: false
 
   /@bramus/specificity@2.4.2:
@@ -3722,11 +3733,11 @@ packages:
     dependencies:
       require-from-string: 2.0.2
 
-  /blockly@13.2.1(jsdom@29.1.1):
-    resolution: {integrity: sha512-iOa37H0ks5Zup2G1zZyviLX9E5WzWh3h0Zs8Nta2cPKmnAGHjZ6wrp3VqLTaquTJReJKPwaJZ39K7AD24rT4lg==}
+  /blockly@13.5.1(jsdom@29.1.1):
+    resolution: {integrity: sha512-rZ2ZT2y3D6LUyt2ZdmgWQ95FQBBWPObnl/kyZVT2UPdInc6ZJioyn4+nWbU90fjKCW296Qug5g+GletnvXBavA==}
     engines: {node: '>=22'}
     peerDependencies:
-      jsdom: '>=27.4.0 <30.0.0'
+      jsdom: '>=27.4.0 <32.0.0'
     dependencies:
       jsdom: 29.1.1
 

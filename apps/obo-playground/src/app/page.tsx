@@ -2,10 +2,11 @@
 
 import { BlocklyDialogs } from "@nexus-tools/design-system/components/blockly-dialogs";
 import { CodeEditor } from "@nexus-tools/design-system/components/code-editor";
+import { Checkbox } from "@nexus-tools/design-system/components/ui/checkbox";
 import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
+import { Label } from "@nexus-tools/design-system/components/ui/label";
 import { Terminal } from "@nexus-tools/design-system/components/ui/terminal";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
-import { WorkspaceColumn, WorkspaceLayout } from "@nexus-tools/design-system/components/ui/workspace-layout";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
 import { Code, Puzzle } from "lucide-react";
@@ -15,11 +16,13 @@ import { toast } from "sonner";
 
 import { PYTHON_EXAMPLE } from "@/blocks/examples";
 import { Dashboard } from "@/components/dashboard";
-import { ExamplesMenu, type Example } from "@/components/examples-menu";
+import { EmptyBottomPanel, PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
 import { WorldPanel } from "@/components/world-panel";
 import { SCENE_COLORS, type CameraView } from "@/scene/world-scene";
 import { SimulationClient } from "@/sim/simulation-client";
 import { TRACK_PRESETS, trackFromPreset, type Track } from "@/sim/track";
+
+import type { Example } from "@/components/world-menu";
 
 const BlocksEditor = dynamic(() => import("@/components/blocks-editor").then((m) => m.BlocksEditor), {
   ssr: false,
@@ -72,6 +75,11 @@ export default function Home() {
   const [pyCode, setPyCode] = useState(loadPython);
   const [pyKey, setPyKey] = useState(0); // bumped to reload the editor with an example
   const [confirmClear, setConfirmClear] = useState(false);
+  const [askExample, setAskExample] = useState<Example | null>(null);
+  const [pendingExample, setPendingExample] = useState<{ example: Example; editor: typeof editor } | null>(null);
+  const [loadWithoutAsking, setLoadWithoutAsking] = useState(false);
+  const [rememberTicked, setRememberTicked] = useState(false); // the box in the open dialog
+  const panels = usePanelLayout(); // which of the code, bottom and sensors panels are shown
 
   const onPyChange = useCallback((code: string) => {
     setPyCode(code);
@@ -81,6 +89,30 @@ export default function Home() {
       // not saved this time; nothing else depends on it
     }
   }, []);
+
+  // Puts an example's program into one editor. Python is converted from the example's blocks.
+  const loadIntoEditor = useCallback(
+    async (example: Example, target: typeof editor) => {
+      if (target === "python") {
+        const { xmlToPython } = await import("@/blocks/robot-python");
+        onPyChange(xmlToPython(example.xml));
+        setPyKey((k) => k + 1);
+      } else {
+        loadBlocksRef.current?.(example.xml);
+      }
+    },
+    [onPyChange],
+  );
+
+  useEffect(() => {
+    if (!pendingExample || pendingExample.editor !== editor) return;
+    const { example } = pendingExample;
+    const frame = requestAnimationFrame(() => {
+      setPendingExample(null);
+      loadIntoEditor(example, editor).catch(() => toast.error("Couldn't load that example. Try again."));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor, pendingExample, loadIntoEditor]);
 
   useEffect(() => {
     simulation.connect();
@@ -164,23 +196,22 @@ export default function Home() {
     toast.success("Saved main.py. Copy it to the car next to obocar.py.");
   };
 
-  // An example sets up its world and the program, in whichever editor is open: Python is
-  // converted from the example's blocks.
-  const onPickExample = async (example: Example) => {
-    if (editor === "python") {
-      try {
-        const { xmlToPython } = await import("@/blocks/robot-python");
-        onPyChange(xmlToPython(example.xml));
-        setPyKey((k) => k + 1);
-      } catch {
-        toast.error("Couldn't load that example. Try again.");
-        return;
-      }
-    } else {
-      loadBlocksRef.current?.(example.xml);
+  const loadExample = async (example: Example) => {
+    try {
+      await loadIntoEditor(example, editor);
+    } catch {
+      toast.error("Couldn't load that example. Try again.");
+      return;
     }
+    setPendingExample({ example, editor: editor === "python" ? "blocks" : "python" });
     applyTrack(trackFromPreset(example.track), example.track);
     toast.success(`Loaded “${example.title}” on ${TRACK_PRESETS[example.track].name}. Press Run!`);
+  };
+
+  // Asks before replacing the code, unless the user ticked "Remember my choice".
+  const askToLoad = (example: Example) => {
+    if (loadWithoutAsking) void loadExample(example);
+    else setAskExample(example);
   };
 
   const modeSwitch = (
@@ -204,49 +235,51 @@ export default function Home() {
   );
 
   return (
-    <WorkspaceLayout
+    <PanelLayout
+      layout={panels}
       header={
         <WorkspaceNavbar
           title="Obo Playground"
           logoSrc="/brand/obo-playground-wordmark.webp"
           logoSrcDark="/brand/obo-playground-wordmark-dark.webp"
-          actions={<ExamplesMenu onPick={onPickExample} />}
+          actions={<PanelToggles layout={panels} />}
         />
       }
-    >
-      <WorkspaceColumn grow={3} collapsible collapsedSize={0}>
-        {/* Both stay mounted so switching keeps the Blockly workspace and the editor's undo history. */}
-        <div className={editor === "blocks" ? "h-full" : "hidden"}>
-          <BlocksEditor
-            getCodeRef={getCodeRef}
-            loadBlocksRef={loadBlocksRef}
-            world={{ key: trackKey, track }}
-            onImportWorld={(key, t) => applyTrack(t, key)}
-            title={modeSwitch}
-          />
-        </div>
-        <CodeEditor
-          key={pyKey}
-          className={editor === "python" ? "h-full" : "hidden"}
-          title={modeSwitch}
-          singleFile
-          code={pyCode}
-          onChange={onPyChange}
-          onCopy={onCopyPython}
-          onExport={onExportPython}
-          onClear={() => setConfirmClear(true)}
-          footer={
-            <Terminal
-              className="shrink-0 rounded-none border-x-0 border-b-0"
-              output={pyOutput}
-              label="Program output"
-              placeholder="Your print() output shows here."
-              rows={5}
+      left={
+        <>
+          {/* Both stay mounted so switching keeps the Blockly workspace and the editor's undo history. */}
+          <div className={editor === "blocks" ? "h-full" : "hidden"}>
+            <BlocksEditor
+              getCodeRef={getCodeRef}
+              loadBlocksRef={loadBlocksRef}
+              world={{ key: trackKey, track }}
+              onImportWorld={(key, t) => applyTrack(t, key)}
+              title={modeSwitch}
             />
-          }
-        />
-      </WorkspaceColumn>
-      <WorkspaceColumn grow={4}>
+          </div>
+          <CodeEditor
+            key={pyKey}
+            className={editor === "python" ? "h-full" : "hidden"}
+            title={modeSwitch}
+            singleFile
+            code={pyCode}
+            onChange={onPyChange}
+            onCopy={onCopyPython}
+            onExport={onExportPython}
+            onClear={() => setConfirmClear(true)}
+            footer={
+              <Terminal
+                className="shrink-0 rounded-none border-x-0 border-b-0"
+                output={pyOutput}
+                label="Program output"
+                placeholder="Your print() output shows here."
+                rows={5}
+              />
+            }
+          />
+        </>
+      }
+      center={
         <WorldPanel
           simulation={simulation}
           track={track}
@@ -256,19 +289,47 @@ export default function Home() {
           onRun={onRun}
           editor={editor}
           ranProgram={ranProgram}
-          onTrackChange={(key) => applyTrack(trackFromPreset(key), key)}
+          onPickWorld={askToLoad}
           onViewChange={(name) => setView((v) => ({ name, nonce: v.nonce + 1 }))}
         />
-      </WorkspaceColumn>
-      <WorkspaceColumn grow={2} collapsible collapsedSize={0}>
+      }
+      bottom={<EmptyBottomPanel />}
+      right={
         <Dashboard simulation={simulation} track={track} colors={colors} onApplyTrack={(t) => {
           applyTrack(t, "custom");
           toast.success("Track updated!");
         }} />
-      </WorkspaceColumn>
-
+      }
+    >
       {/* Routes Blockly's prompt/confirm through design-system dialogs; rendered outside the panel group. */}
       <BlocklyDialogs />
+      <ConfirmDialog
+        open={askExample !== null}
+        onOpenChange={(open) => {
+          if (open) return;
+          setAskExample(null);
+          setRememberTicked(false); // Cancel ignores the tick
+        }}
+        title={askExample ? `Load the “${askExample.title}” example?` : ""}
+        confirmLabel="Load example"
+        footerStart={
+          <Label htmlFor="remember-example-choice" className="font-normal whitespace-nowrap">
+            <Checkbox
+              id="remember-example-choice"
+              checked={rememberTicked}
+              onCheckedChange={(checked) => setRememberTicked(checked === true)}
+            />
+            Remember my choice
+          </Label>
+        }
+        onConfirm={() => {
+          const example = askExample;
+          if (rememberTicked) setLoadWithoutAsking(true);
+          setRememberTicked(false);
+          setAskExample(null);
+          if (example) void loadExample(example);
+        }}
+      />
       <ConfirmDialog
         open={confirmClear}
         onOpenChange={setConfirmClear}
@@ -282,6 +343,6 @@ export default function Home() {
           setConfirmClear(false);
         }}
       />
-    </WorkspaceLayout>
+    </PanelLayout>
   );
 }

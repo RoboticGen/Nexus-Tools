@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@nexus-tools/blockly-python-generator": "workspace:*",
-    "blockly": "^13.2.1"
+    "blockly": "^13.5.1"
   },
   "devDependencies": {
     "@nexus-tools/typescript-config": "workspace:*",

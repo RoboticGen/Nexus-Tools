@@ -24,6 +24,7 @@ type ConfirmDialogProps = {
   /** Awaited, so the button can show progress until it settles. */
   onConfirm: () => void | Promise<void>
   pending?: boolean
+  footerStart?: React.ReactNode
 }
 
 /** Blocking confirmation for an action that cannot be undone. */
@@ -37,6 +38,7 @@ function ConfirmDialog({
   tone = "default",
   onConfirm,
   pending = false,
+  footerStart,
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -48,6 +50,9 @@ function ConfirmDialog({
           )}
         </AlertDialogHeader>
         <AlertDialogFooter>
+          {footerStart && (
+            <div className="order-last flex items-center sm:order-none sm:mr-auto">{footerStart}</div>
+          )}
           <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             disabled={pending}
