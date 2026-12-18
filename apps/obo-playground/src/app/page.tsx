@@ -7,7 +7,6 @@ import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-
 import { Label } from "@nexus-tools/design-system/components/ui/label";
 import { Terminal } from "@nexus-tools/design-system/components/ui/terminal";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
-import { WorkspaceColumn, WorkspaceLayout } from "@nexus-tools/design-system/components/ui/workspace-layout";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
 import { Code, Puzzle } from "lucide-react";
@@ -17,6 +16,7 @@ import { toast } from "sonner";
 
 import { PYTHON_EXAMPLE } from "@/blocks/examples";
 import { Dashboard } from "@/components/dashboard";
+import { EmptyBottomPanel, PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
 import { WorldPanel } from "@/components/world-panel";
 import { SCENE_COLORS, type CameraView } from "@/scene/world-scene";
 import { SimulationClient } from "@/sim/simulation-client";
@@ -79,6 +79,7 @@ export default function Home() {
   const [pendingExample, setPendingExample] = useState<{ example: Example; editor: typeof editor } | null>(null);
   const [loadWithoutAsking, setLoadWithoutAsking] = useState(false);
   const [rememberTicked, setRememberTicked] = useState(false); // the box in the open dialog
+  const panels = usePanelLayout(); // which of the code, bottom and sensors panels are shown
 
   const onPyChange = useCallback((code: string) => {
     setPyCode(code);
@@ -234,48 +235,51 @@ export default function Home() {
   );
 
   return (
-    <WorkspaceLayout
+    <PanelLayout
+      layout={panels}
       header={
         <WorkspaceNavbar
           title="Obo Playground"
           logoSrc="/brand/obo-playground-wordmark.webp"
           logoSrcDark="/brand/obo-playground-wordmark-dark.webp"
+          actions={<PanelToggles layout={panels} />}
         />
       }
-    >
-      <WorkspaceColumn grow={3} collapsible collapsedSize={0}>
-        {/* Both stay mounted so switching keeps the Blockly workspace and the editor's undo history. */}
-        <div className={editor === "blocks" ? "h-full" : "hidden"}>
-          <BlocksEditor
-            getCodeRef={getCodeRef}
-            loadBlocksRef={loadBlocksRef}
-            world={{ key: trackKey, track }}
-            onImportWorld={(key, t) => applyTrack(t, key)}
-            title={modeSwitch}
-          />
-        </div>
-        <CodeEditor
-          key={pyKey}
-          className={editor === "python" ? "h-full" : "hidden"}
-          title={modeSwitch}
-          singleFile
-          code={pyCode}
-          onChange={onPyChange}
-          onCopy={onCopyPython}
-          onExport={onExportPython}
-          onClear={() => setConfirmClear(true)}
-          footer={
-            <Terminal
-              className="shrink-0 rounded-none border-x-0 border-b-0"
-              output={pyOutput}
-              label="Program output"
-              placeholder="Your print() output shows here."
-              rows={5}
+      left={
+        <>
+          {/* Both stay mounted so switching keeps the Blockly workspace and the editor's undo history. */}
+          <div className={editor === "blocks" ? "h-full" : "hidden"}>
+            <BlocksEditor
+              getCodeRef={getCodeRef}
+              loadBlocksRef={loadBlocksRef}
+              world={{ key: trackKey, track }}
+              onImportWorld={(key, t) => applyTrack(t, key)}
+              title={modeSwitch}
             />
-          }
-        />
-      </WorkspaceColumn>
-      <WorkspaceColumn grow={4}>
+          </div>
+          <CodeEditor
+            key={pyKey}
+            className={editor === "python" ? "h-full" : "hidden"}
+            title={modeSwitch}
+            singleFile
+            code={pyCode}
+            onChange={onPyChange}
+            onCopy={onCopyPython}
+            onExport={onExportPython}
+            onClear={() => setConfirmClear(true)}
+            footer={
+              <Terminal
+                className="shrink-0 rounded-none border-x-0 border-b-0"
+                output={pyOutput}
+                label="Program output"
+                placeholder="Your print() output shows here."
+                rows={5}
+              />
+            }
+          />
+        </>
+      }
+      center={
         <WorldPanel
           simulation={simulation}
           track={track}
@@ -288,14 +292,15 @@ export default function Home() {
           onPickWorld={askToLoad}
           onViewChange={(name) => setView((v) => ({ name, nonce: v.nonce + 1 }))}
         />
-      </WorkspaceColumn>
-      <WorkspaceColumn grow={2} collapsible collapsedSize={0}>
+      }
+      bottom={<EmptyBottomPanel />}
+      right={
         <Dashboard simulation={simulation} track={track} colors={colors} onApplyTrack={(t) => {
           applyTrack(t, "custom");
           toast.success("Track updated!");
         }} />
-      </WorkspaceColumn>
-
+      }
+    >
       {/* Routes Blockly's prompt/confirm through design-system dialogs; rendered outside the panel group. */}
       <BlocklyDialogs />
       <ConfirmDialog
@@ -338,6 +343,6 @@ export default function Home() {
           setConfirmClear(false);
         }}
       />
-    </WorkspaceLayout>
+    </PanelLayout>
   );
 }
