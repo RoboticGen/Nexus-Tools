@@ -17,17 +17,22 @@
     "@nexus-tools/auth": "workspace:*",
     "@nexus-tools/blockly-python-generator": "workspace:*",
     "@nexus-tools/design-system": "workspace:*",
+    "@nexus-tools/esp32-uploader": "workspace:*",
     "@nexus-tools/pyodide-executor": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "blockly": "^13.5.1",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "idb-keyval": "^6.3.0",
     "lucide-react": "^1.32.0",
     "next": "^16.3.1",
     "next-auth": "^4.24.15",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "sonner": "^2.0.8",
-    "three": "^0.186.1"
+    "three": "^0.186.1",
+    "zundo": "^2.3.0",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@gltf-transform/core": "4.5.1",

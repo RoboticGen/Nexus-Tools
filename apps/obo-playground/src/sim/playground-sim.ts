@@ -30,6 +30,7 @@ export interface Snapshot {
   countdown: string | null;
   trackName: string;
   isMaze: boolean;
+  freeDrive: boolean;
   lap: number;
   totalLaps: number;
   elapsed: number;
@@ -336,6 +337,7 @@ export class PlaygroundSim {
       countdown: this.countdown,
       trackName: this.track.name,
       isMaze: this.race.isMaze,
+      freeDrive: !!this.track.freeDrive,
       lap: Math.min(this.race.lap, this.race.totalLaps),
       totalLaps: this.race.totalLaps,
       elapsed: this.race.elapsed,

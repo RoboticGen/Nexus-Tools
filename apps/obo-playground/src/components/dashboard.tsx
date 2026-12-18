@@ -2,30 +2,23 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@nexus-tools/design-system/components/ui/card";
 import { cn } from "@nexus-tools/design-system/lib/utils";
-import { memo } from "react";
 
 import { LINE_SITES, NEAR_WALL, SENSOR_RANGE, TOP_SPEED } from "@/sim/mujoco-world";
 import { useSimulationSnapshot } from "@/sim/use-simulation";
 
-import { TrackBuilder } from "./track-builder";
-
-import type { SceneColors } from "@/scene/world-scene";
 import type { SimulationClient } from "@/sim/simulation-client";
 import type { Track } from "@/sim/track";
 
-// The readings below change ten times a second; the builder only when the track does.
-const StableTrackBuilder = memo(TrackBuilder);
-
 const BAR_FULL_SCALE_M = 1; // bars fill at 1 m; the number shows the real reading
 
-// A row needs about 15rem for label, bar and number. In a narrower column (tablets, a dragged
-// splitter) the bar would shrink to nothing and the number would be clipped, so the bar hides and
-// the number keeps its full width, wrapping under the label if it must.
+// A row needs about 15rem for label, bar and number on one line. In a narrower column (tablets, a
+// dragged splitter) the bar would shrink to nothing, so it moves to a full-width line of its own under
+// the label and number instead of disappearing.
 function Row({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span className="text-muted-foreground w-14 shrink-0">{label}</span>
-      <div className="bg-muted relative hidden h-2 flex-1 overflow-hidden rounded-full @[15rem]:block">{children}</div>
+      <div className="bg-muted relative order-last h-2 w-full overflow-hidden rounded-full @[15rem]:order-none @[15rem]:w-auto @[15rem]:flex-1">{children}</div>
       <span className="ml-auto shrink-0 text-right font-mono text-xs whitespace-nowrap tabular-nums @[15rem]:w-24">{value}</span>
     </div>
   );
@@ -57,26 +50,19 @@ function Fill({ fraction, className }: { fraction: number; className: string }) 
 export function Dashboard({
   simulation,
   track,
-  colors,
-  onApplyTrack,
 }: {
   simulation: SimulationClient;
   track: Track;
-  colors: SceneColors;
-  onApplyTrack: (track: Track) => void;
 }) {
   const snap = useSimulationSnapshot(simulation);
   const sensors = snap?.sensors ?? { front: SENSOR_RANGE, left: SENSOR_RANGE, right: SENSOR_RANGE };
   return (
-    // p-px: the cards' outline is a 1px ring outside their box; the padding keeps overflow-y-auto from
-    // clipping it and lands it where the panels' borders are. Cards don't shrink, so a short column
-    // scrolls; the last one grows, so in a tall window the column ends level with the panels beside it.
-    <div className="@container scrollbar-thin flex h-full flex-col gap-2 overflow-y-auto p-px [&>*]:shrink-0 [&>*:last-child]:grow">
+    <div className="@container flex flex-col gap-2 p-px [&>*]:gap-1.5 [&>*]:py-1.5">
       <Card size="sm">
         <CardHeader>
           <CardTitle>Distance sensors</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-2">
+        <CardContent className="flex flex-col gap-1">
           {(["front", "left", "right"] as const).map((dir) => {
             const d = sensors[dir];
             return (
@@ -111,7 +97,7 @@ export function Dashboard({
         <CardHeader>
           <CardTitle>Motion</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-2">
+        <CardContent className="flex flex-col gap-1">
           <Row label="Speed" value={`${((snap?.speed ?? 0) * 100).toFixed(1)} cm/s`}>
             <Fill fraction={(snap?.speed ?? 0) / TOP_SPEED} className="bg-tone-brand" />
           </Row>
@@ -126,22 +112,13 @@ export function Dashboard({
         <CardHeader>
           <CardTitle>Motors</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-2">
+        <CardContent className="flex flex-col gap-1">
           <Row label="Left" value={(snap?.motorL ?? 0).toFixed(2)}>
             <SignedBar value={snap?.motorL ?? 0} />
           </Row>
           <Row label="Right" value={(snap?.motorR ?? 0).toFixed(2)}>
             <SignedBar value={snap?.motorR ?? 0} />
           </Row>
-        </CardContent>
-      </Card>
-
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle>Track builder</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <StableTrackBuilder track={track} colors={colors} onApply={onApplyTrack} />
         </CardContent>
       </Card>
     </div>

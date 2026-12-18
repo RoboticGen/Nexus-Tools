@@ -97,7 +97,7 @@ function ReplConsole({
           placeholder={placeholder}
           label={label}
           followTail
-          rows={10}
+          fill
           className="h-full"
         />
       </div>

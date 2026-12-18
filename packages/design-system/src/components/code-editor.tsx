@@ -52,6 +52,8 @@ interface CodeEditorProps {
   /** Name of the tab the editor opens with. */
   defaultFileName?: string;
   title?: React.ReactNode;
+  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
+  groupActions?: boolean;
   /** One buffer and no file tabs, for an app that only ever runs one program. */
   singleFile?: boolean;
   /** Docked under the editor, inside the panel. */
@@ -61,6 +63,8 @@ interface CodeEditorProps {
 
 export interface CodeEditorHandle {
   openFileInTab: (filename: string, content: string) => void;
+  /** Replaces the active tab's code in place, keeping every other tab. */
+  setActiveTabCode: (code: string) => void;
 }
 
 /** The Python editor panel shared by obo-code and obo-blocks; they differ only in the read-only buffer, which is the `isEditing` prop. */
@@ -82,6 +86,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       defaultFileName = "main.py",
       title = "Python Code",
       singleFile = false,
+      groupActions,
       footer,
       className,
     },
@@ -170,7 +175,17 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       [tabs, isGenerated, onChange, onActiveTabChange]
     );
 
-    useImperativeHandle(ref, () => ({ openFileInTab }), [openFileInTab]);
+    const setActiveTabCode = useCallback(
+      (value: string) => {
+        setTabs((prevTabs) =>
+          prevTabs.map((tab) => (tab.id === activeTabId ? { ...tab, code: value } : tab))
+        );
+        onChange(value);
+      },
+      [activeTabId, onChange]
+    );
+
+    useImperativeHandle(ref, () => ({ openFileInTab, setActiveTabCode }), [openFileInTab, setActiveTabCode]);
 
     const handleCloseTab = useCallback(
       (tabId: string) => {
@@ -215,6 +230,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     return (
       <CodeEditorPanel
         title={title}
+        groupActions={groupActions}
         toolbarLabel="Editor actions"
         className={className}
         readOnly={!editable}

@@ -9,6 +9,8 @@ type ToolbarProps = Omit<React.ComponentProps<"div">, "title"> & {
   title?: React.ReactNode
   /** Right-hand slot. Buttons go here. */
   children?: React.ReactNode
+  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
+  groupActions?: boolean
   size?: "sm" | "default"
 }
 
@@ -16,11 +18,15 @@ type ToolbarProps = Omit<React.ComponentProps<"div">, "title"> & {
 function Toolbar({
   label,
   title,
+  groupActions = false,
   children,
   size = "default",
   className,
   ...props
 }: ToolbarProps) {
+  // The title row is as tall as the toolbar's controls (h-7 buttons in "sm", h-8 by default), so a plain
+  // text title and a title row holding a switch come out the same height when the buttons wrap below.
+  const titleHeight = size === "sm" ? "min-h-7" : "min-h-8"
   return (
     <div
       data-slot="toolbar"
@@ -34,13 +40,33 @@ function Toolbar({
       )}
       {...props}
     >
-      {title && (
-        <span className="text-foreground mr-auto truncate text-sm font-medium">{title}</span>
+      {groupActions ? (
+        <>
+          <div className={cn("text-foreground flex shrink-0 items-center gap-2 text-sm font-medium", titleHeight)}>
+            {title}
+          </div>
+          {/* One group that never breaks: beside the title when it fits, else the whole group wraps to the
+              next row (left-aligned). A layout can read its width (data-slot) as its panel's minimum. */}
+          {children && (
+            <div data-slot="toolbar-actions" className="flex shrink-0 flex-nowrap items-center gap-1.5">
+              {children}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {title && (
+            // Line height, not flex, so a long title still truncates with an ellipsis.
+            <span className={cn("text-foreground mr-auto truncate text-sm font-medium", size === "sm" ? "leading-7" : "leading-8")}>
+              {title}
+            </span>
+          )}
+          {/* ml-auto only when there is no title, so buttons still sit right. */}
+          <div className={cn("flex flex-wrap items-center gap-1.5", !title && "ml-auto")}>
+            {children}
+          </div>
+        </>
       )}
-      {/* ml-auto only when there is no title, so buttons still sit right. */}
-      <div className={cn("flex flex-wrap items-center gap-1.5", !title && "ml-auto")}>
-        {children}
-      </div>
     </div>
   )
 }

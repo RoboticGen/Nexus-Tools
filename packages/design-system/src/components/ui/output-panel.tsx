@@ -1,6 +1,5 @@
 import { ConnectionStatus, type ConnectionState } from "@nexus-tools/design-system/components/ui/connection-status"
-import { Panel } from "@nexus-tools/design-system/components/ui/panel"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nexus-tools/design-system/components/ui/tabs"
+import { TabbedPanel } from "@nexus-tools/design-system/components/ui/tabbed-panel"
 import { Terminal } from "@nexus-tools/design-system/components/ui/terminal"
 import { Toolbar } from "@nexus-tools/design-system/components/ui/toolbar"
 
@@ -15,7 +14,7 @@ type OutputPanelTab = {
   content?: React.ReactNode
 }
 
-type OutputPanelProps = Omit<React.ComponentProps<"div">, "title"> & {
+type OutputPanelProps = Omit<React.ComponentProps<"div">, "title" | "defaultValue"> & {
   /** Tabs to show. Default: Output, REPL, Flasher. */
   tabs?: OutputPanelTab[]
   /** Active tab ID. */
@@ -97,73 +96,55 @@ function OutputPanel({
     return null
   }
 
+  const content = (tab: OutputPanelTab): React.ReactNode => {
+    if (tab.requiresDevice === true && !isConnected) {
+      return (
+        <div className="flex flex-col items-start gap-3 p-4">
+          <p className="text-muted-foreground text-sm">
+            {NEEDS_DEVICE[tab.id] ?? "Connect your device first to use this tab."}
+          </p>
+          <ConnectionStatus
+            state={connectionState}
+            onConnect={onConnect}
+            onDisconnect={onDisconnect}
+            disabled={busy}
+          />
+        </div>
+      )
+    }
+    if (tab.id === OUTPUT_TAB) {
+      return (
+        <>
+          {outputActions && (
+            <Toolbar label="Output actions" size="sm">
+              {outputActions}
+            </Toolbar>
+          )}
+          <div className="flex-1 overflow-hidden p-2">
+            {/* `fill` + `h-full`: the terminal takes the panel's height and scrolls inside it. */}
+            <Terminal
+              output={output}
+              placeholder={outputPlaceholder}
+              label={terminalLabel}
+              followTail
+              fill
+              className="h-full"
+            />
+          </div>
+        </>
+      )
+    }
+    return <div className="flex-1 overflow-auto p-3">{tab.content ?? builtIn(tab)}</div>
+  }
+
   return (
-    <Panel data-slot="output-panel" {...props}>
-      <Tabs
-        value={activeTab}
-        onValueChange={onTabChange}
-        className="flex flex-1 flex-col overflow-hidden"
-      >
-        <TabsList
-          variant="line"
-          className="border-border shrink-0 justify-start rounded-none border-b px-2"
-        >
-          {tabs.map((tab) => (
-            <TabsTrigger key={tab.id} value={tab.id} disabled={tab.disabled}>
-              {tab.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-
-        {tabs.map((tab) => {
-          const blocked = tab.requiresDevice === true && !isConnected
-
-          return (
-            <TabsContent
-              key={tab.id}
-              value={tab.id}
-              className="m-0 flex flex-1 flex-col overflow-hidden"
-            >
-              {blocked ? (
-                <div className="flex flex-col items-start gap-3 p-4">
-                  <p className="text-muted-foreground text-sm">
-                    {NEEDS_DEVICE[tab.id] ?? "Connect your device first to use this tab."}
-                  </p>
-                  <ConnectionStatus
-                    state={connectionState}
-                    onConnect={onConnect}
-                    onDisconnect={onDisconnect}
-                    disabled={busy}
-                  />
-                </div>
-              ) : tab.id === OUTPUT_TAB ? (
-                <>
-                  {outputActions && (
-                    <Toolbar label="Output actions" size="sm">
-                      {outputActions}
-                    </Toolbar>
-                  )}
-                  <div className="flex-1 overflow-hidden p-2">
-                    {/* `rows` is the minimum height; `h-full` lets it take the
-                        panel. Passing both is deliberate. */}
-                    <Terminal
-                      output={output}
-                      placeholder={outputPlaceholder}
-                      label={terminalLabel}
-                      followTail
-                      rows={10}
-                      className="h-full"
-                    />
-                  </div>
-                </>
-              ) : (
-                <div className="flex-1 overflow-auto p-3">{tab.content ?? builtIn(tab)}</div>
-              )}
-            </TabsContent>
-          )
-        })}
-      </Tabs>
-    </Panel>
+    <TabbedPanel
+      data-slot="output-panel"
+      value={activeTab}
+      onValueChange={onTabChange}
+      tabs={tabs.map((tab) => ({ id: tab.id, label: tab.label, disabled: tab.disabled, content: content(tab) }))}
+      {...props}
+    />
   )
 }
 

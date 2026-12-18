@@ -9,6 +9,8 @@ type PanelProps = Omit<React.ComponentProps<"div">, "title"> & {
   title?: React.ReactNode
   /** Right-hand toolbar slot. Needs `toolbarLabel`. */
   actions?: React.ReactNode
+  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. Needs `toolbarLabel`. */
+  groupActions?: boolean
   children: React.ReactNode
 }
 
@@ -17,6 +19,7 @@ function Panel({
   title,
   toolbarLabel,
   actions,
+  groupActions,
   children,
   className,
   ...props
@@ -31,7 +34,7 @@ function Panel({
       {...props}
     >
       {toolbarLabel && (
-        <Toolbar label={toolbarLabel} title={title} size="sm">
+        <Toolbar label={toolbarLabel} title={title} groupActions={groupActions} size="sm">
           {actions}
         </Toolbar>
       )}
