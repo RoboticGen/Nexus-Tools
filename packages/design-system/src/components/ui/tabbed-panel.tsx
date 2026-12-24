@@ -17,6 +17,11 @@ type TabbedPanelProps = Omit<React.ComponentProps<"div">, "title" | "defaultValu
   onValueChange?: (id: string) => void
   /** Keep every tab's content mounted, hidden while inactive, so it keeps its state (scroll, data, refs). */
   keepMounted?: boolean
+  /**
+   * Mark the tab row `data-keep-together`, so a resizable layout that honours it never makes the panel
+   * narrower than the tabs (no clipped labels, even padding on both ends).
+   */
+  keepTabsTogether?: boolean
 }
 
 /** A `Panel` whose body is a row of line tabs, each with a body that fills the panel. Used by `OutputPanel`. */
@@ -26,6 +31,7 @@ function TabbedPanel({
   defaultValue,
   onValueChange,
   keepMounted = false,
+  keepTabsTogether = false,
   ...props
 }: TabbedPanelProps) {
   return (
@@ -38,6 +44,7 @@ function TabbedPanel({
       >
         <TabsList
           variant="line"
+          data-keep-together={keepTabsTogether ? "" : undefined}
           className="border-border shrink-0 justify-start rounded-none border-b px-2"
         >
           {tabs.map((tab) => (

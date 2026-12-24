@@ -15,10 +15,15 @@ import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
 import { serialStreamManager, useESP32Runner, type SerialPort } from "@nexus-tools/esp32-uploader";
 import { Code, Puzzle, Save, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useStore } from "zustand";
 
 import { PYTHON_EXAMPLE } from "@/blocks/examples";
+import { compileWorld } from "@/builder/compile";
+import { builder } from "@/builder/store";
+import { checkWorld } from "@/builder/validate";
+import { TrackBuilderTab } from "@/components/builder/track-builder-tab";
 import { Dashboard } from "@/components/dashboard";
 import { PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
 import { ScreenSizeNotice } from "@/components/screen-size-notice";
@@ -28,6 +33,7 @@ import { SCENE_COLORS, type CameraView } from "@/scene/world-scene";
 import { SimulationClient } from "@/sim/simulation-client";
 import { TRACK_PRESETS, trackFromPreset, type Track } from "@/sim/track";
 
+import type { WorldSource } from "@/components/builder/world-source-switch";
 import type { Example } from "@/components/world-menu";
 
 const BlocksEditor = dynamic(() => import("@/components/blocks-editor").then((m) => m.BlocksEditor), {
@@ -73,6 +79,11 @@ export default function Home() {
   );
   const [track, setTrack] = useState<Track>(simulation.track);
   const [trackKey, setTrackKey] = useState("oval");
+  const [source, setSource] = useState<WorldSource>("preset");
+  const [presetKey, setPresetKey] = useState("oval"); // the preset to go back to from My world
+  const buildMode = useStore(builder, (s) => s.mode);
+  const building = source === "custom" && buildMode === "build";
+  const pieceColors = useMemo(() => ({ wall: colors.wall, tape: colors.tape }), [colors.wall, colors.tape]);
   const [view, setView] = useState<{ name: CameraView; nonce: number }>({ name: "chase", nonce: 0 });
   const getCodeRef = useRef<(() => string) | null>(null);
   const loadBlocksRef = useRef<((xml: string) => void) | null>(null);
@@ -94,7 +105,6 @@ export default function Home() {
   const [pendingExample, setPendingExample] = useState<{ example: Example; editor: typeof editor } | null>(null);
   const [loadWithoutAsking, setLoadWithoutAsking] = useState(false);
   const [rememberTicked, setRememberTicked] = useState(false); // the box in the open dialog
-  const [sideTab, setSideTab] = useState("sensors"); // right panel: sensors or the car's files
   const panels = usePanelLayout(); // which of the code, bottom and sensors panels are shown
   const snowfall = useSnowfall(); // the snow, and its on/off button for the header
 
@@ -146,7 +156,7 @@ export default function Home() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
+      if (building || isTyping(e.target)) return;
       if (e.key.startsWith("Arrow")) {
         simulation.setKey(e.key, true);
         if (simulation.getSnapshot().mode === "manual") e.preventDefault();
@@ -156,6 +166,7 @@ export default function Home() {
     };
     const up = (e: KeyboardEvent) => simulation.setKey(e.key, false);
     const blur = () => simulation.clearKeys();
+    if (building) simulation.clearKeys();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
@@ -164,15 +175,50 @@ export default function Home() {
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, [simulation]);
+  }, [simulation, building]);
 
   const applyTrack = useCallback(
     (next: Track, key: string) => {
       setTrack(next);
       setTrackKey(key);
+      if (key in TRACK_PRESETS) {
+        setPresetKey(key);
+        setSource("preset");
+      }
       simulation.setTrack(next);
     },
     [simulation],
+  );
+
+  // My world: build it from pieces, then Play turns it into a world the car can drive.
+  const playWorld = useCallback(() => {
+    const { items, name } = builder.getState();
+    const check = checkWorld(items);
+    if (!check.ok) {
+      toast.info(check.problem ?? "Your world isn't ready yet.");
+      return;
+    }
+    const world = compileWorld(name, items);
+    setTrack(world);
+    setTrackKey("my-world");
+    simulation.setTrack(world);
+    builder.getState().setMode("play");
+    setView((v) => ({ name: "chase", nonce: v.nonce + 1 }));
+  }, [simulation]);
+
+  const buildWorld = useCallback(() => {
+    simulation.stop();
+    builder.getState().setMode("build");
+  }, [simulation]);
+
+  const changeSource = useCallback(
+    (next: WorldSource) => {
+      if (next === source) return;
+      setSource(next);
+      if (next === "custom") buildWorld();
+      else applyTrack(trackFromPreset(presetKey), presetKey);
+    },
+    [source, buildWorld, applyTrack, presetKey],
   );
 
   const onRun = useCallback(() => {
@@ -388,13 +434,12 @@ export default function Home() {
         <WorldPanel
           simulation={simulation}
           track={track}
-          trackKey={trackKey}
+          building={building}
           view={view}
           colors={colors}
           onRun={onRun}
           editor={editor}
           ranProgram={ranProgram}
-          onPickWorld={askToLoad}
           onViewChange={(name) => setView((v) => ({ name, nonce: v.nonce + 1 }))}
         />
       }
@@ -416,22 +461,18 @@ export default function Home() {
         />
       }
       right={
-        // Both tabs stay mounted, so the file list and the sensor readings keep their state.
         <TabbedPanel
-          className="h-full"
-          value={sideTab}
-          onValueChange={setSideTab}
+          className="h-auto self-start"
+          defaultValue="sensors"
           keepMounted
+          keepTabsTogether
           tabs={[
             {
               id: "sensors",
               label: "Sensors",
               content: (
-                <div className="flex-1 overflow-hidden p-2">
-                  <Dashboard simulation={simulation} track={track} colors={colors} onApplyTrack={(t) => {
-                    applyTrack(t, "custom");
-                    toast.success("Track updated!");
-                  }} />
+                <div className="p-2">
+                  <Dashboard simulation={simulation} track={track} />
                 </div>
               ),
             },
@@ -441,7 +482,7 @@ export default function Home() {
               content: (
                 <DeviceFileManager
                   collapsible={false}
-                  className="w-full flex-1 border-0 bg-transparent shadow-none"
+                  className="max-h-[50dvh] w-full flex-1 overflow-y-auto border-0 bg-transparent shadow-none"
                   ref={fileManagerRef}
                   serialPort={serialPort}
                   isConnected={carConnected}
@@ -456,6 +497,30 @@ export default function Home() {
                     outputPanelRef.current?.connectToDevice();
                   }}
                   onDisconnect={() => outputPanelRef.current?.resetConnection()}
+                />
+              ),
+            },
+          ]}
+        />
+      }
+      rightBottom={
+        <TabbedPanel
+          className="h-full"
+          defaultValue="builder"
+          tabs={[
+            {
+              id: "builder",
+              label: "Track builder",
+              content: (
+                <TrackBuilderTab
+                  source={source}
+                  trackKey={trackKey}
+                  onPickWorld={askToLoad}
+                  building={building}
+                  colors={pieceColors}
+                  onSourceChange={changeSource}
+                  onPlay={playWorld}
+                  onBuild={buildWorld}
                 />
               ),
             },
