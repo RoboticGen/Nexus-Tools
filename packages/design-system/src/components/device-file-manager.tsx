@@ -15,6 +15,9 @@ interface DeviceFileManagerProps {
   onExpandChange?: (expanded: boolean) => void;
   onConnect?: () => void;
   onDisconnect?: () => void;
+  /** See `DeviceSidebar`. */
+  collapsible?: boolean;
+  className?: string;
 }
 
 export interface DeviceFileManagerHandle {
@@ -25,7 +28,7 @@ export interface DeviceFileManagerHandle {
 /** `DeviceSidebar` has no concept of directories — only files render. */
 export const DeviceFileManager = forwardRef<DeviceFileManagerHandle, DeviceFileManagerProps>(
   function DeviceFileManager(
-    { serialPort, isConnected, activeFileName = null, onError, onOpenFileInEditor, onExpandChange, onConnect, onDisconnect },
+    { serialPort, isConnected, activeFileName = null, onError, onOpenFileInEditor, onExpandChange, onConnect, onDisconnect, collapsible, className },
     ref
   ) {
     const { files, isLoading, error, fetchFiles, refreshFiles, downloadFile, viewFile, deleteFile } =
@@ -68,6 +71,8 @@ export const DeviceFileManager = forwardRef<DeviceFileManagerHandle, DeviceFileM
 
     return (
       <DeviceSidebar
+        collapsible={collapsible}
+        className={className}
         connectionState={isConnected ? "connected" : "disconnected"}
         onConnect={onConnect}
         onDisconnect={onDisconnect}

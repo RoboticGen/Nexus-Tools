@@ -21,10 +21,32 @@ import { toast } from "sonner";
 import { EXAMPLE_XML } from "@/blocks/examples";
 import { projectFile, readProjectFile } from "@/blocks/project-file";
 import { compileWorkspace, darkTheme, theme, toolbox } from "@/blocks/robot-blocks";
+import { workspaceToPython } from "@/blocks/robot-python";
 
 import type { Track } from "@/sim/track";
 
 const STORAGE_KEY = "obo-playground.blocks";
+
+// Blockly uses the same flyout class for the toolbox and the trash, on opposite sides.
+// Scale the actual trash workspace so Blockly keeps the drag targets aligned with the previews.
+class PlaygroundFlyout extends FixedScaleFlyout {
+  override getFlyoutScale() {
+    if (this.toolboxPosition_ === this.targetWorkspace.toolboxPosition) return super.getFlyoutScale();
+
+    const { width, height } = this.targetWorkspace.getMetricsManager().getViewMetrics();
+    if (width <= 0 || height <= 0) return super.getFlyoutScale();
+    let widest = 0;
+    let tallest = 0;
+    for (const item of this.getContents()) {
+      const box = item.getElement().getBoundingRectangle();
+      widest = Math.max(widest, box.getWidth());
+      tallest = Math.max(tallest, box.getHeight());
+    }
+    // Leave room to drop onto the canvas. Match the padding in VerticalFlyout's width calculation.
+    const available = Math.max(1, width * 0.55 - Blockly.Scrollbar.scrollbarThickness);
+    return Math.min(0.65, available / (widest + 1.5 * this.MARGIN + this.tabWidth_), height / (tallest + 2 * this.MARGIN));
+  }
+}
 
 function loadExample(workspace: Blockly.Workspace, xml = EXAMPLE_XML) {
   workspace.clear();
@@ -70,19 +92,26 @@ function withSaved<T>(work: (workspace: Blockly.Workspace) => T): T {
 
 export function BlocksEditor({
   getCodeRef,
+  getPythonRef,
   loadBlocksRef,
   world,
   onImportWorld,
+  actions,
   title = "Blocks",
+  groupActions,
 }: {
   getCodeRef: RefObject<(() => string) | null>;
+  getPythonRef?: RefObject<(() => string) | null>;
   /** Set once the workspace exists; replaces its blocks with the given XML. */
   loadBlocksRef: RefObject<((xml: string) => void) | null>;
   /** The current world, saved with the blocks on Export. */
   world: { key: string; track: Track };
   /** Switches to the world an imported file was saved with. */
   onImportWorld: (key: string, track: Track) => void;
+  actions?: ReactNode;
   title?: ReactNode;
+  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
+  groupActions?: boolean;
 }) {
   const divRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
@@ -108,7 +137,7 @@ export function BlocksEditor({
     Blockly.registry.register(
       Blockly.registry.Type.FLYOUTS_VERTICAL_TOOLBOX,
       Blockly.registry.DEFAULT,
-      FixedScaleFlyout,
+      PlaygroundFlyout,
       true,
     );
 
@@ -128,6 +157,8 @@ export function BlocksEditor({
       if (!entry || entry.contentRect.width <= 0 || entry.contentRect.height <= 0) return;
       if (workspaceRef.current) {
         Blockly.svgResize(workspaceRef.current);
+        const trash = workspaceRef.current.trashcan;
+        if (trash?.contentsIsOpen()) trash.flyout?.reflow();
         return;
       }
       const workspace = Blockly.inject(div, {
@@ -152,6 +183,7 @@ export function BlocksEditor({
       workspaceRef.current = workspace;
       setWorkspace(workspace);
       getCodeRef.current = () => compileWorkspace(workspace);
+      if (getPythonRef) getPythonRef.current = () => workspaceToPython(workspace);
       loadBlocksRef.current = (xml) => loadExample(workspace, xml);
     });
     observer.observe(div);
@@ -159,12 +191,13 @@ export function BlocksEditor({
     return () => {
       observer.disconnect();
       getCodeRef.current = null;
+      if (getPythonRef) getPythonRef.current = null;
       loadBlocksRef.current = null;
       workspaceRef.current?.dispose();
       workspaceRef.current = null;
       setWorkspace(null);
     };
-  }, [getCodeRef, loadBlocksRef]);
+  }, [getCodeRef, getPythonRef, loadBlocksRef]);
 
   const onExport = () => {
     const workspace = workspaceRef.current;
@@ -214,10 +247,12 @@ export function BlocksEditor({
   return (
     <BlocklyPanel
       title={title}
+      groupActions={groupActions}
       className="h-full"
       workspace={workspace}
       actions={
         <>
+          {actions}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="sm" variant="outline">

@@ -18,7 +18,8 @@ export function useESP32Runner() {
     const id = ++runIdRef.current;
     const append = (text: string) => {
       if (runIdRef.current !== id) return;
-      setOutput((prev) => (prev + text.replace(/\r\n/g, "\n")).slice(-OUTPUT_LIMIT));
+      // \uFFFD: bytes that weren't valid text (serial noise, e.g. from the motors); never the program's output.
+      setOutput((prev) => (prev + text.replace(/\r\n/g, "\n").replace(/\uFFFD/g, "")).slice(-OUTPUT_LIMIT));
     };
     const finish = (text: string) => {
       if (runIdRef.current !== id) return;

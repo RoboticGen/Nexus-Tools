@@ -1,13 +1,13 @@
 "use client";
 
 import { Button } from "@nexus-tools/design-system/components/ui/button";
-import { Panel } from "@nexus-tools/design-system/components/ui/panel";
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
   type ImperativePanelHandle,
 } from "@nexus-tools/design-system/components/ui/resizable";
+import { PHONE_QUERY, useMediaQuery } from "@nexus-tools/design-system/hooks/use-media-query";
 import {
   PanelBottom,
   PanelBottomDashed,
@@ -16,7 +16,7 @@ import {
   PanelRight,
   PanelRightDashed,
 } from "lucide-react";
-import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 /*
   The workspace with three panels that can be hidden: left (the code editors), right (the
@@ -31,24 +31,106 @@ type Shown = Record<PanelSide, boolean>;
 
 /** Size (% of the row or column) a panel opens at the first time; afterwards it reopens at its last size. */
 const OPEN_SIZE: Record<PanelSide, number> = { left: 33, bottom: 30, right: 22 };
-const LABEL: Record<PanelSide, string> = { left: "code panel", bottom: "bottom panel", right: "sensors panel" };
+/**
+ * The smallest a side panel can be and still be usable, in px (left and right: width; bottom: height).
+ * Dragging stops there; only the header buttons hide a panel. The library sizes in %, so these are
+ * converted as the window resizes. right: the sensor rows keep label, bar and number on one line from
+ * 15rem (dashboard.tsx, a container query): 240px plus the panel's padding, border and the dashboard's
+ * scrollbar, so the bars never drop under the text.
+ */
+const MIN_PX: Record<PanelSide, number> = { left: 340, bottom: 170, right: 292 };
+/** A minimum never takes more than this % of the row or column, so the simulation keeps room on small screens. */
+const MAX_MIN_PERCENT = 40;
+
+function minPercent(side: PanelSide, total: number, contentPx = 0): number {
+  if (total <= 0) return { left: 15, bottom: 10, right: 12 }[side]; // before the first measurement
+  return Math.min(MAX_MIN_PERCENT, (Math.max(MIN_PX[side], contentPx) / total) * 100);
+}
+
+/** Toolbar groups that must stay on one row: a groupActions toolbar's buttons, or any group marked data-keep-together. */
+const KEEP_TOGETHER = '[data-slot="toolbar-actions"], [data-keep-together]';
+
+/**
+ * The width a panel needs so no toolbar group that must stay on one row breaks: the widest such group
+ * shown in it (KEEP_TOGETHER), plus the toolbar's padding and the space around the toolbar. Hidden editors
+ * measure 0, so switching Blocks/Python changes it. 0 while there is nothing to measure.
+ */
+function useToolbarMinWidth(main: HTMLElement | null, side: "left" | "center" | "right") {
+  const [px, setPx] = useState(0);
+  useEffect(() => {
+    const panel = main?.querySelector<HTMLElement>(`[data-panel-id="${side}"]`);
+    if (!panel) return;
+    const measure = () => {
+      let need = 0;
+      const panelWidth = panel.getBoundingClientRect().width;
+      for (const row of panel.querySelectorAll<HTMLElement>(KEEP_TOGETHER)) {
+        const width = row.offsetWidth; // natural width: the row doesn't wrap or shrink
+        const toolbar = row.closest<HTMLElement>('[data-slot="toolbar"]');
+        if (!width || !toolbar) continue;
+        const style = getComputedStyle(toolbar);
+        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        // Around the toolbar: the panel's padding and the editor's border.
+        const around = panelWidth - toolbar.getBoundingClientRect().width;
+        need = Math.max(need, Math.ceil(width + padding + Math.max(0, around)));
+      }
+      setPx((prev) => (prev === need ? prev : need));
+    };
+    // Showing or hiding an editor resizes its row (to or from 0), so resize observers cover Blocks/Python.
+    const resize = new ResizeObserver(measure);
+    let rows: HTMLElement[] = [];
+    const collect = () => {
+      const found = [...panel.querySelectorAll<HTMLElement>(KEEP_TOGETHER)];
+      if (found.length === rows.length && found.every((row, i) => row === rows[i])) return;
+      rows = found;
+      resize.disconnect();
+      resize.observe(panel);
+      for (const row of rows) resize.observe(row);
+      measure();
+    };
+    // Editors mount late (Blockly loads dynamically). They also rewrite their own DOM constantly, so
+    // look for new rows at most once a frame.
+    let frame = 0;
+    const mutations = new MutationObserver(() => {
+      if (!frame) frame = requestAnimationFrame(() => ((frame = 0), collect()));
+    });
+    mutations.observe(panel, { childList: true, subtree: true });
+    collect();
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      mutations.disconnect();
+    };
+  }, [main, side]);
+  return px;
+}
+
+/** The element's size, kept current with a ResizeObserver. */
+function useBoxSize<T extends HTMLElement>() {
+  const [element, setElement] = useState<T | null>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setSize((s) => (s.width === width && s.height === height ? s : { width, height }));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, size, element] as const;
+}
+
+const LABEL: Record<PanelSide, string> = { left: "code panel", bottom: "bottom panel", right: "sensors and device files panel" };
 const ICON = {
   left: { shown: PanelLeft, hidden: PanelLeftDashed },
   bottom: { shown: PanelBottom, hidden: PanelBottomDashed },
   right: { shown: PanelRight, hidden: PanelRightDashed },
 };
 
-const PHONE_QUERY = "(max-width: 767px)";
-function subscribePhone(onChange: () => void) {
-  const query = window.matchMedia(PHONE_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
 /** Which panels are shown, and a toggle for each. Shared by `PanelLayout` and `PanelToggles`. */
 export function usePanelLayout() {
   // Server render and first paint assume a desktop; phones switch right after hydration (as WorkspaceLayout does).
-  const isPhone = useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
+  const isPhone = useMediaQuery(PHONE_QUERY);
   // On a desktop the panels report their own state (onCollapse/onExpand, also on load, after the
   // saved layout is restored), so this only holds until then.
   const [shown, setShown] = useState<Shown>({ left: true, bottom: false, right: true });
@@ -98,17 +180,6 @@ export function PanelToggles({ layout }: { layout: Layout }) {
   );
 }
 
-/** Placeholder for the bottom panel until it has tools of its own. */
-export function EmptyBottomPanel() {
-  return (
-    <Panel toolbarLabel="Bottom panel" title="Tools" className="h-full">
-      <p className="text-muted-foreground flex h-full items-center justify-center p-4 text-center text-sm">
-        Nothing here yet. More tools are coming to this panel.
-      </p>
-    </Panel>
-  );
-}
-
 /** The panel's content, padded so an equal 8 px sits on both sides of every resize handle (as WorkspaceColumn does). */
 function Area({ children }: { children: ReactNode }) {
   return <div className="flex h-full min-h-0 min-w-0 flex-col gap-2 p-2 [&>*]:min-h-0 [&>*]:flex-1">{children}</div>;
@@ -120,6 +191,8 @@ function SidePanel({
   order,
   defaultSize,
   minSize,
+  maxSize,
+  collapsible,
   children,
 }: {
   side: PanelSide;
@@ -127,6 +200,8 @@ function SidePanel({
   order: number;
   defaultSize: number;
   minSize: number;
+  maxSize?: number;
+  collapsible: boolean;
   children: ReactNode;
 }) {
   return (
@@ -134,15 +209,28 @@ function SidePanel({
       id={side}
       order={order}
       ref={layout.refs[side] as RefObject<ImperativePanelHandle>}
-      collapsible
+      collapsible={collapsible}
       collapsedSize={0}
       defaultSize={defaultSize}
       minSize={minSize}
+      maxSize={maxSize}
       onCollapse={() => layout.setSide(side, false)}
       onExpand={() => layout.setSide(side, true)}
     >
       <Area>{children}</Area>
     </ResizablePanel>
+  );
+}
+
+/** The drag handle beside a side panel. Hidden with its panel, so no grip or divider is left at the edge; the header buttons bring the panel back. */
+function SideHandle({ shown, onDragging }: { shown: boolean; onDragging: (dragging: boolean) => void }) {
+  return (
+    <ResizableHandle
+      withHandle
+      disabled={!shown}
+      onDragging={onDragging}
+      className={shown ? undefined : "hidden"}
+    />
   );
 }
 
@@ -169,6 +257,54 @@ export function PanelLayout({
   children?: ReactNode;
 }) {
   const { shown } = layout;
+  // The horizontal group fills <main>; the vertical one (simulation over bottom) is as tall as <main>.
+  const [mainRef, box, mainEl] = useBoxSize<HTMLElement>();
+  const leftToolbarPx = useToolbarMinWidth(mainEl, "left");
+  const rightToolbarPx = useToolbarMinWidth(mainEl, "right");
+  // The simulation column: at least 25%, and wide enough for the World toolbar's track, Run and Reset on one row.
+  const centerToolbarPx = useToolbarMinWidth(mainEl, "center");
+  const leftMin = minPercent("left", box.width, leftToolbarPx);
+  const rightMin = minPercent("right", box.width, rightToolbarPx);
+  // The minimums must fit together, or the library refuses to open a side panel (on a 1024px tablet the
+  // three asked for more than the full width, so the code panel's button did nothing). The side panels
+  // come first: the simulation gets what's left after both side minimums, but never less than 15%.
+  const centerWanted = box.width > 0 ? Math.max(25, (centerToolbarPx / box.width) * 100) : 25;
+  const centerMin = Math.max(15, Math.min(centerWanted, 100 - leftMin - rightMin));
+  // While a handle is dragged, open panels can't collapse, so the drag stops at their minimum instead of
+  // snapping them hidden (the library collapses a collapsible panel dragged halfway below its minimum).
+  // Hidden panels stay collapsible: making one non-collapsible would reopen it at its minimum.
+  const [dragging, setDragging] = useState<PanelSide | null>(null);
+  const collapsible = (side: PanelSide) => !(dragging && shown[side]);
+  // Stable callbacks: a changed onDragging must not re-register a handle mid-drag.
+  const dragHandles = useMemo(() => {
+    const make = (side: PanelSide) => (active: boolean) => setDragging(active ? side : null);
+    return { left: make("left"), bottom: make("bottom"), right: make("right") };
+  }, []);
+  // Each divider moves only the two panels beside it. The library would otherwise pass the rest of a drag
+  // on to the next panel once the neighbour hits its minimum (dragging the left divider could push the
+  // right one). While one column divider is dragged, the side panel across the simulation is held at its
+  // current size, so the drag stops at the simulation's minimum instead.
+  const [columns, setColumns] = useState<number[]>([]); // left, center, right, in %
+  const held = (side: "left" | "right") => {
+    const other = side === "left" ? "right" : "left";
+    return dragging === other ? columns[side === "left" ? 0 : 2] : undefined;
+  };
+  const sideLimits = (side: "left" | "right", min: number) => {
+    const size = held(side);
+    return size === undefined ? { minSize: min, maxSize: undefined } : { minSize: size, maxSize: size };
+  };
+  // The library reports a drag's end on pointerup only. On touch screens the browser often cancels the
+  // touch instead, which left `dragging` stuck on: the panels stayed non-collapsible and the header's
+  // show/hide buttons did nothing. Any release, cancel or lost focus ends the drag.
+  useEffect(() => {
+    if (!dragging) return;
+    const end = () => setDragging(null);
+    const events = ["pointerup", "pointercancel", "touchend", "touchcancel", "blur"] as const;
+    for (const name of events) window.addEventListener(name, end);
+    return () => {
+      for (const name of events) window.removeEventListener(name, end);
+    };
+  }, [dragging]);
   return (
     <div data-slot="panel-layout" className="bg-background text-foreground flex h-dvh flex-col overflow-hidden">
       {header}
@@ -195,26 +331,26 @@ export function PanelLayout({
           ))}
         </main>
       ) : (
-        <main className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <ResizablePanelGroup direction="horizontal" autoSaveId="obo-playground.panels.columns">
-            <SidePanel side="left" layout={layout} order={1} defaultSize={OPEN_SIZE.left} minSize={15}>
+        <main ref={mainRef} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          <ResizablePanelGroup direction="horizontal" autoSaveId="obo-playground.panels.columns" onLayout={setColumns}>
+            <SidePanel side="left" layout={layout} order={1} defaultSize={OPEN_SIZE.left} {...sideLimits("left", leftMin)} collapsible={collapsible("left")}>
               {left}
             </SidePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel id="center" order={2} defaultSize={100 - OPEN_SIZE.left - OPEN_SIZE.right} minSize={25}>
+            <SideHandle shown={shown.left} onDragging={dragHandles.left} />
+            <ResizablePanel id="center" order={2} defaultSize={100 - OPEN_SIZE.left - OPEN_SIZE.right} minSize={centerMin}>
               <ResizablePanelGroup direction="vertical" autoSaveId="obo-playground.panels.rows">
                 <ResizablePanel id="simulation" order={1} defaultSize={100} minSize={25}>
                   <Area>{center}</Area>
                 </ResizablePanel>
-                <ResizableHandle withHandle />
+                <SideHandle shown={shown.bottom} onDragging={dragHandles.bottom} />
                 {/* Starts hidden: size 0 is its collapsed size. */}
-                <SidePanel side="bottom" layout={layout} order={2} defaultSize={0} minSize={10}>
+                <SidePanel side="bottom" layout={layout} order={2} defaultSize={0} minSize={minPercent("bottom", box.height)} collapsible={collapsible("bottom")}>
                   {bottom}
                 </SidePanel>
               </ResizablePanelGroup>
             </ResizablePanel>
-            <ResizableHandle withHandle />
-            <SidePanel side="right" layout={layout} order={3} defaultSize={OPEN_SIZE.right} minSize={12}>
+            <SideHandle shown={shown.right} onDragging={dragHandles.right} />
+            <SidePanel side="right" layout={layout} order={3} defaultSize={OPEN_SIZE.right} {...sideLimits("right", rightMin)} collapsible={collapsible("right")}>
               {right}
             </SidePanel>
           </ResizablePanelGroup>
