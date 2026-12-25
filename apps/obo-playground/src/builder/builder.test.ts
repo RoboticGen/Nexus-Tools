@@ -160,8 +160,8 @@ describe("store", () => {
   it("undoes and redoes placing, but not selecting", () => {
     const s = builder.getState();
     const id = s.add("wall-block", { x: 0.1, y: 0, rot: 0 });
-    builder.getState().select(null);
-    builder.getState().select(id);
+    builder.getState().select([]);
+    builder.getState().select([id]);
     expect(builder.temporal.getState().pastStates).toHaveLength(1);
     undo();
     expect(builder.getState().items).toHaveLength(0);
@@ -218,6 +218,24 @@ describe("store", () => {
     s.rotateSelected(Math.PI / 4);
     expect(builder.getState().items).toBe(before);
     expect(builder.temporal.getState().pastStates).toHaveLength(3);
+  });
+
+  it("moves and deletes several pieces together, each in one undo step", () => {
+    const s = builder.getState();
+    const ids = [0.1, 0.3].map((x) => s.add("wall-block", { x, y: 0, rot: 0 }));
+    ids.push(s.add("box", { x: 0.05, y: 0.5, rot: 0 }));
+    s.add("wall-block", { x: 0.7, y: 0, rot: 0 });
+    const xs = () => builder.getState().items.map((it) => Number(it.x.toFixed(3)));
+    s.select(ids);
+    s.nudgeSelected(0.01, 0); // a whole grid step, onto each other's old places
+    expect(xs()).toEqual([0.3, 0.5, 0.25, 0.7]);
+    s.nudgeSelected(0.01, 0); // blocked by the wall that stays
+    expect(xs()).toEqual([0.3, 0.5, 0.25, 0.7]);
+    s.removeSelected();
+    expect(xs()).toEqual([0.7]);
+    undo();
+    undo();
+    expect(xs()).toEqual([0.1, 0.3, 0.05, 0.7]);
   });
 
   it("keeps one robot: placing another moves it", () => {

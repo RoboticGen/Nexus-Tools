@@ -12,9 +12,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 
 import { ARC_STEP, BLOCK, getDef, isBlock } from "@/builder/catalog";
-import { builder } from "@/builder/store";
+import { builder, onlySelected } from "@/builder/store";
 import { checkWorld } from "@/builder/validate";
-import { BuildIntro } from "@/components/builder/build-intro";
+import { BuildIntro, Key } from "@/components/builder/build-intro";
 import { BuilderToolbar } from "@/components/builder/builder-toolbar";
 import { sceneApi } from "@/scene/builder/interaction";
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
@@ -98,10 +98,10 @@ export function WorldPanel({
     };
   }, [buildIntro]);
   const selectedName = useStore(builder, (s) => {
-    const it = s.items.find((i) => i.id === s.selected);
+    const it = onlySelected(s);
     return it ? (getDef(it.def)?.name ?? null) : null;
   });
-  const selectedIsBlock = useStore(builder, (s) => isBlock(getDef(s.items.find((i) => i.id === s.selected)?.def ?? "")));
+  const selectedIsBlock = useStore(builder, (s) => isBlock(getDef(onlySelected(s)?.def ?? "")));
   const row = useStore(builder, (s) => s.row);
   const rowLength = row?.poses.length ?? null;
   const pieceLength = row && getDef(row.def)?.curved ? BLOCK * getDef(row.def)!.arcSteps! * ARC_STEP : BLOCK;
@@ -178,19 +178,22 @@ export function WorldPanel({
               </Button>
             </div>
             {rowLength !== null ? (
-              <Badge variant="secondary" className="pointer-events-none absolute right-2 bottom-2 font-mono tabular-nums">
+              <Badge variant="secondary" className="pointer-events-none absolute right-2 bottom-12 font-mono tabular-nums">
                 {rowLength} {rowLength === 1 ? "block" : "blocks"} · {Math.round(rowLength * pieceLength * 100)} cm
               </Badge>
             ) : (
               selectedName && (
-                <Badge variant="secondary" className="pointer-events-none absolute right-2 bottom-2 h-auto max-w-[48%] whitespace-normal">
+                <Badge variant="secondary" className="pointer-events-none absolute right-2 bottom-12 h-auto max-w-[48%] whitespace-normal">
                   {selectedIsBlock ? `Tap or drag a faint ${selectedName.toLowerCase()} to build` : `Drag to move · R to turn`}
                 </Badge>
               )
             )}
+            <p className="bg-card/85 pointer-events-none absolute inset-x-0 bottom-2 mx-auto flex w-fit items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs shadow-sm backdrop-blur">
+              <Key>Shift</Key>+<Key>Drag</Key> over pieces to select many
+            </p>
             <BuildIntro show={!!buildIntro} />
             {check.robot && check.problem && (
-              <Badge tone="danger" className="pointer-events-none absolute bottom-2 left-2 h-auto max-w-[48%] whitespace-normal">
+              <Badge tone="danger" className="pointer-events-none absolute bottom-12 left-2 h-auto max-w-[48%] whitespace-normal">
                 {check.problem}
               </Badge>
             )}

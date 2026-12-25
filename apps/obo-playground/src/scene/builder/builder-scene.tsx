@@ -2,9 +2,11 @@
 
 // Build mode's 3D view: an endless floor with the 20 cm block grid, the placed pieces, the one being
 // dragged, the row being drawn, handles on the selected block's ends, and a free-orbit camera (one
-// finger turns, two pan and zoom; a finger on a piece moves it, on a block's end draws a row).
+// finger turns, two pan and zoom; a finger on a piece moves it, on a block's end draws a row, and
+// Shift+drag over pieces selects them).
 
-import { CameraControls, Grid } from "@react-three/drei";
+import { BRAND } from "@nexus-tools/design-system/lib/palette";
+import { CameraControls, Edges, Grid } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -12,18 +14,19 @@ import { useStore } from "zustand";
 
 import { BLOCK, getDef, isBlock, type PieceDef } from "@/builder/catalog";
 import { blockEnds, curveExtensions, endNear, growOptions, place, sameBlock, stepBlock } from "@/builder/grid";
-import { builder, redo, undo, type Item } from "@/builder/store";
+import { builder, onlySelected, redo, undo, type Item } from "@/builder/store";
 import { checkWorld } from "@/builder/validate";
 
 import { BuildMarker } from "./build-marker";
-import { sceneApi, startDrag, startRowDrag } from "./interaction";
+import { sceneApi, startDrag, startRowDrag, startSelect } from "./interaction";
 import { PieceVisual } from "./piece-visual";
 
 import type { PieceColors } from "./meshes";
 import type { SceneColors } from "../world-scene";
 import type { CameraControlsImpl } from "@react-three/drei";
 
-const SELECTED = "#43b268";
+const SELECTED = BRAND.gold;
+const PIECE_BOX = "piece-box";
 const BAD = "#dc2626";
 const NUDGE = 0.01;
 /** A press this close to a block's end draws a row from it; nearer the middle it moves the block. */
@@ -61,9 +64,9 @@ function useBuilderKeys() {
       else if (k === "r") s.rotateSelected(e.shiftKey ? TURN : -TURN);
       else if (k === "f") sceneApi.frame?.();
       else if (e.key === "Escape") {
-        s.select(null);
+        s.select([]);
         s.setPlacing(null);
-      } else if (e.key.startsWith("Arrow") && s.selected) {
+      } else if (e.key.startsWith("Arrow") && s.selected.length) {
         const d = { ArrowUp: [0, NUDGE], ArrowDown: [0, -NUDGE], ArrowLeft: [-NUDGE, 0], ArrowRight: [NUDGE, 0] }[e.key];
         if (!d) return;
         s.nudgeSelected(d[0], d[1]);
@@ -75,13 +78,16 @@ function useBuilderKeys() {
   }, []);
 }
 
-// A flat patch under the piece: green when selected, red when the robot can't start there.
-function Footprint({ def, color }: { def: PieceDef; color: string }) {
-  const { cx, cy, hx, hy } = def.footprint;
+// A box around the piece: an easy target for fingers, even on a flat line piece. With a colour it shows:
+// gold when selected, red when the robot can't start there. The border keeps its width when zoomed out.
+function PieceBox({ def, color }: { def: PieceDef; color?: string }) {
+  const { cx, cy, hx, hy, h } = def.footprint;
+  const height = Math.max(h, 0.03) + 0.01;
   return (
-    <mesh position={[cx, 0.003, -cy]} rotation-x={-Math.PI / 2}>
-      <planeGeometry args={[hx * 2 + 0.02, hy * 2 + 0.02]} />
-      <meshBasicMaterial color={color} transparent opacity={0.35} depthWrite={false} />
+    <mesh name={PIECE_BOX} position={[cx, height / 2, -cy]}>
+      <boxGeometry args={[hx * 2 + 0.02, height, hy * 2 + 0.02]} />
+      <meshBasicMaterial key={color} color={color} transparent opacity={0.45} colorWrite={!!color} depthWrite={false} />
+      {color && <Edges color={color} lineWidth={3} />}
     </mesh>
   );
 }
@@ -89,14 +95,15 @@ function Footprint({ def, color }: { def: PieceDef; color: string }) {
 function PlacedItem({ item, colors, selected, bad }: { item: Item; colors: SceneColors; selected: boolean; bad: boolean }) {
   const def = getDef(item.def);
   if (!def) return null;
-  const { cx, cy, hx, hy, h } = def.footprint;
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button > 0) return; // right button pans
     e.stopPropagation();
-    builder.getState().select(item.id);
-    builder.getState().setPlacing(null);
+    const s = builder.getState();
+    if (!s.selected.includes(item.id)) s.select([item.id]);
+    s.setPlacing(null);
+    const several = s.selected.length > 1 && s.selected.includes(item.id);
     const p = sceneApi.floorAt?.(e.nativeEvent.clientX, e.nativeEvent.clientY);
-    const end = p && endNear(item, p, def.curved ? Math.min(END_REACH, def.arcSteps! * 0.006) : END_REACH);
+    const end = !several && p && endNear(item, p, def.curved ? Math.min(END_REACH, def.arcSteps! * 0.006) : END_REACH);
     if (end) {
       startRowDrag({ item, def: item.def, from: end, clientX: e.nativeEvent.clientX, clientY: e.nativeEvent.clientY, pointerId: e.pointerId });
       return;
@@ -112,14 +119,9 @@ function PlacedItem({ item, colors, selected, bad }: { item: Item; colors: Scene
     });
   };
   return (
-    <group position={[item.x, 0, -item.y]} rotation-y={item.rot} onPointerDown={onPointerDown} onClick={keepClick}>
+    <group name={item.id} position={[item.x, 0, -item.y]} rotation-y={item.rot} onPointerDown={onPointerDown} onClick={keepClick}>
       <PieceVisual def={def} colors={colors} />
-      {/* an easy target for fingers, even on a flat line piece */}
-      <mesh position={[cx, Math.max(h, 0.03) / 2, -cy]}>
-        <boxGeometry args={[hx * 2 + 0.02, Math.max(h, 0.03), hy * 2 + 0.02]} />
-        <meshBasicMaterial colorWrite={false} depthWrite={false} />
-      </mesh>
-      {(selected || bad) && <Footprint def={def} color={bad ? BAD : SELECTED} />}
+      <PieceBox def={def} color={bad ? BAD : selected ? SELECTED : undefined} />
     </group>
   );
 }
@@ -138,6 +140,7 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
   const row = useStore(builder, (s) => s.row);
   const check = useMemo(() => checkWorld(items), [items]);
   const controls = useRef<CameraControlsImpl>(null);
+  const pieces = useRef<THREE.Group>(null);
   const get = useThree((s) => s.get);
   const pieceColors = useMemo(() => ({ wall: colors.wall, tape: colors.tape }), [colors.wall, colors.tape]);
   useBuilderKeys();
@@ -152,6 +155,10 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
       ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
       raycaster.setFromCamera(ndc, camera);
       return raycaster.ray.intersectPlane(floorPlane, tmp) ? [tmp.x, -tmp.z] : null;
+    };
+    sceneApi.pieceAt = (clientX, clientY) => {
+      if (!sceneApi.floorAt?.(clientX, clientY) || !pieces.current) return null; // aims the raycaster
+      return raycaster.intersectObjects(pieces.current.getObjectsByProperty("name", PIECE_BOX), false)[0]?.object.parent?.name ?? null;
     };
     sceneApi.controls = controls.current;
     // Zooms on the floor under the pointer. CameraControls' own dollyToCursor aims at the depth of the
@@ -176,6 +183,14 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
     };
     const canvas = get().gl.domElement;
     canvas.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    // With Shift a press selects, whatever is under it: neither the camera nor a piece gets it.
+    const onPress = (e: PointerEvent) => {
+      if (!e.shiftKey || e.button > 0) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      startSelect(e);
+    };
+    canvas.addEventListener("pointerdown", onPress, { capture: true });
     const fit = (top: boolean) => {
       const c = controls.current;
       if (!c) return;
@@ -202,7 +217,9 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
     fit(false);
     return () => {
       canvas.removeEventListener("wheel", onWheel, { capture: true });
+      canvas.removeEventListener("pointerdown", onPress, { capture: true });
       sceneApi.floorAt = null;
+      sceneApi.pieceAt = null;
       sceneApi.controls = null;
       sceneApi.frame = null;
       sceneApi.top = null;
@@ -210,7 +227,13 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
   }, [get]);
 
   const dragDef = drag ? getDef(drag.def) : undefined;
-  const selectedItem = items.find((it) => it.id === selected);
+  const selectedItem = useStore(builder, onlySelected);
+  // While pieces are dragged they are drawn where they would land.
+  const lead = drag?.visible ? items.find((it) => it.id === drag.id) : undefined;
+  const shown = (it: Item) => {
+    if (!drag || !lead || !selected.includes(it.id)) return it;
+    return it === lead ? { ...it, x: drag.x, y: drag.y, rot: drag.rot } : { ...it, x: it.x + drag.x - lead.x, y: it.y + drag.y - lead.y };
+  };
   const rowDef = row ? getDef(row.def) : undefined;
   const badRobot = check.robot && check.problem ? check.robot.id : undefined;
 
@@ -232,7 +255,7 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
     if (!floorPressed.current) return; // the press was on a piece, a faint block or a handle
     if (e.delta > 6) return; // that was an orbit
     const s = builder.getState();
-    if (!s.placing) return s.select(null);
+    if (!s.placing) return s.select([]);
     s.add(s.placing, place(s.placing, { x: e.point.x, y: -e.point.z, rot: 0 }, false));
     s.setPlacing(null);
   };
@@ -254,15 +277,15 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
         fadeDistance={25}
         position-y={0.001}
       />
-      {items.map((it) =>
-        it.id === drag?.id && drag.visible ? null : (
-          <PlacedItem key={it.id} item={it} colors={colors} selected={it.id === selected} bad={it.id === badRobot} />
-        ),
-      )}
-      {drag?.visible && dragDef && (
+      <group ref={pieces}>
+        {items.map((it) => (
+          <PlacedItem key={it.id} item={shown(it)} colors={colors} selected={selected.includes(it.id)} bad={it.id === badRobot} />
+        ))}
+      </group>
+      {drag?.visible && !drag.id && dragDef && (
         <group position={[drag.x, 0, -drag.y]} rotation-y={drag.rot}>
-          <PieceVisual def={dragDef} colors={pieceColors} ghost={drag.id === null} />
-          <Footprint def={dragDef} color={SELECTED} />
+          <PieceVisual def={dragDef} colors={pieceColors} ghost />
+          <PieceBox def={dragDef} color={SELECTED} />
         </group>
       )}
       {/* the row being drawn: faint blocks, except where that block already stands */}
