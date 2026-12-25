@@ -6,7 +6,7 @@ import { Vector2 } from "three";
 
 import { BLOCK, getDef, isBlock } from "@/builder/catalog";
 import { snapTo } from "@/builder/geom";
-import { blockEnds, curveExtensions, OBJECT_GRID, place, rowAlong, rowTo, stepBlock } from "@/builder/grid";
+import { blockEnds, blocksToward, curveExtensions, endNear, isUpright, OBJECT_GRID, place, rowAlong, rowTo, stepBlock } from "@/builder/grid";
 import { builder, type Item } from "@/builder/store";
 
 import type { Pose } from "@/builder/geom";
@@ -71,28 +71,51 @@ function track(press: Press, onMove: (e: PointerEvent) => void, onEnd: (commit: 
   active = () => end(false);
 }
 
-/** Selects every piece the pointer passes over, on top of those already selected. A tap adds or removes one piece. */
+/**
+ * Selects every piece the pointer passes over, on top of those already selected. From a wall or line it
+ * also selects the straight row up to beside the pointer, like drawing a row. A tap adds or removes one piece.
+ */
 export function startSelect(press: Press) {
   active?.();
   setOrbit(false);
-  const toggle = (id: string | null | undefined, on?: boolean) => {
-    const { selected, select } = builder.getState();
-    if (!id) return;
-    if (!selected.includes(id)) select([...selected, id]);
-    else if (!on) select(selected.filter((other) => other !== id));
-  };
+  // The last straight block passed over in each direction: a row goes on from it, past the bends and branches.
+  const rowStarts = new Map<boolean, Item>();
   let last = new Vector2(press.clientX, press.clientY);
   const onMove = (e: PointerEvent) => {
+    const { items, selected, select } = builder.getState();
+    const found = new Set(selected);
     const next = new Vector2(e.clientX, e.clientY);
     // The pointer can jump over a thin wall between two events, so look along the way too.
     const steps = Math.ceil(last.distanceTo(next) / START_PX);
     for (let i = 0; i <= steps; i++) {
       const { x, y } = last.clone().lerp(next, i / Math.max(steps, 1));
-      toggle(sceneApi.pieceAt?.(x, y), true);
+      const id = sceneApi.pieceAt?.(x, y);
+      const piece = items.find((it) => it.id === id);
+      if (!piece) continue;
+      found.add(piece.id);
+      const def = getDef(piece.def);
+      if (!isBlock(def) || def?.curved) continue;
+      const upright = isUpright(piece.rot);
+      rowStarts.set(upright, piece);
+      // Cutting across a bend skips the blocks at its corner: add them, if they do join the two rows.
+      const other = rowStarts.get(!upright);
+      if (!other) continue;
+      const corner: [number, number] = upright ? [piece.x, other.y] : [other.x, piece.y];
+      const link = blocksToward(items, piece, corner);
+      if (link.length && endNear(link[link.length - 1], corner, 0.001)) for (const it of link) found.add(it.id);
     }
     last = next;
+    const p = sceneApi.floorAt?.(e.clientX, e.clientY);
+    if (p) for (const start of rowStarts.values()) for (const it of blocksToward(items, start, p)) found.add(it.id);
+    if (found.size > selected.length) select([...found]);
   };
-  track(press, onMove, (commit, moved) => commit && !moved && toggle(sceneApi.pieceAt?.(press.clientX, press.clientY)));
+  const finish = (commit: boolean, moved: boolean) => {
+    const id = sceneApi.pieceAt?.(press.clientX, press.clientY);
+    if (!commit || moved || !id) return;
+    const { selected, select } = builder.getState();
+    select(selected.includes(id) ? selected.filter((other) => other !== id) : [...selected, id]);
+  };
+  track(press, onMove, finish);
 }
 
 export function startDrag(start: DragStart) {
