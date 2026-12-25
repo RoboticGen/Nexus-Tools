@@ -6,6 +6,7 @@ const nextConfig = {
     "@nexus-tools/design-system",
     "@nexus-tools/esp32-uploader",
     "@nexus-tools/monaco-editor",
+    "@nexus-tools/projects",
     "@nexus-tools/skulpt-executor",
   ],
   images: {

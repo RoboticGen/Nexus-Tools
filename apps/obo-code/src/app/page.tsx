@@ -1,10 +1,13 @@
 "use client";
 
 import { CodeAndOutput } from "@nexus-tools/design-system/components/code-and-output";
-import { DeviceFileManager } from "@nexus-tools/design-system/components/device-file-manager";
+import { SaveAsProjectButton } from "@nexus-tools/design-system/components/projects-panel";
+import { useSnowfall } from "@nexus-tools/design-system/components/snowfall";
 import { WorkspaceLayout, WorkspaceColumn } from "@nexus-tools/design-system/components/ui/workspace-layout";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
+import { WorkspaceSidebar } from "@nexus-tools/design-system/components/workspace-sidebar";
 import { useDevice } from "@nexus-tools/design-system/hooks/use-device";
+import { useProjects } from "@nexus-tools/projects/use-projects";
 import { usePythonRunner } from "@nexus-tools/skulpt-executor";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -27,6 +30,22 @@ export default function Home() {
   const [code, setCode] = useState(DEFAULT_CODE);
   const [background, setBackground] = useState<string>("No-Background");
   const device = useDevice();
+  const snowfall = useSnowfall();
+  const { editorRef } = device;
+  const projects = useProjects({
+    app: "obo-code",
+    ready: true,
+    getFiles: () => (editorRef.current?.getFiles() ?? []).map((file) => ({ ...file, type: "python" })),
+    loadFiles: (files, show) => {
+      editorRef.current?.setFiles((files ?? []).map((file) => ({ ...file, content: String(file.content) })), show);
+      return editorRef.current !== null;
+    },
+    tabs: {
+      show: (key) => editorRef.current?.showFile(key),
+      rename: (key, name) => editorRef.current?.renameFile(key, name),
+      remove: (key) => editorRef.current?.removeFile(key),
+    },
+  });
 
   const { runCode, stopCode, isRunning, output, clearOutput } = usePythonRunner({
     onError: (error) => toast.error(error),
@@ -55,8 +74,8 @@ export default function Home() {
 
   return (
     <WorkspaceLayout
-      header={<WorkspaceNavbar title="Obo Code" logoSrc="/brand/obo-code-wordmark.webp" logoSrcDark="/brand/obo-code-wordmark-dark.webp" connectionState={device.connectionState} />}
-      sidebar={<DeviceFileManager {...device.filesProps} />}
+      header={<WorkspaceNavbar title="Obo Code" logoSrc="/brand/obo-code-wordmark.webp" logoSrcDark="/brand/obo-code-wordmark-dark.webp" actions={snowfall.button} connectionState={device.connectionState} onBeforeLogout={projects.save} />}
+      sidebar={<WorkspaceSidebar projects={projects} filesProps={device.filesProps} />}
     >
       {/*
         `grow` rather than `width="340px"`: a fixed-width column is pinned
@@ -67,6 +86,9 @@ export default function Home() {
       <WorkspaceColumn grow={3}>
         <CodeAndOutput
           device={device}
+          actions={<SaveAsProjectButton projects={projects} />}
+          keepClosedFiles={projects.openId !== null}
+          onFilesChange={projects.changed}
           defaultFileName="test.py"
           code={code}
           onChange={setCode}
@@ -90,6 +112,7 @@ export default function Home() {
       >
         <TurtleWorkspace background={background} onBackgroundChange={setBackground} />
       </WorkspaceColumn>
+      {snowfall.snow}
     </WorkspaceLayout>
   );
 }
