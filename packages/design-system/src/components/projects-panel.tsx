@@ -1,0 +1,261 @@
+"use client";
+
+import { ChevronRight, FileText, Folder, FolderOpen, Globe, Pencil, Plus, Puzzle, Save, Trash2, X } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from "react-arborist";
+import { toast } from "sonner";
+
+import { Button } from "@nexus-tools/design-system/components/ui/button";
+import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@nexus-tools/design-system/components/ui/context-menu";
+import { Input } from "@nexus-tools/design-system/components/ui/input";
+import { cn } from "@nexus-tools/design-system/lib/utils";
+
+import type { Project, useProjects } from "@nexus-tools/projects/use-projects";
+
+type File = Project["files"][number];
+/** A project's files of one type, together in a folder of their own. */
+type FileFolder = { id: string; name: string; inside: File[] };
+type Item = Project | File | FileFolder;
+
+const ICONS = { blocks: Puzzle, python: FileText, world: Globe };
+
+/** The folders inside a project, by type of file. The other files are directly in the project. */
+type Folders = Partial<Record<File["type"], string>>;
+
+function childrenOf(item: Item, folders: Folders): Item[] | null {
+  if ("inside" in item) return item.inside;
+  if (!("files" in item)) return null;
+  const inFolders = Object.entries(folders).map(([type, name]) => ({
+    id: `${item.id}/${name}`,
+    name,
+    inside: item.files.filter((file) => file.type === type),
+  }));
+  return [...item.files.filter((file) => !folders[file.type]), ...inFolders.filter((folder) => folder.inside.length)];
+}
+
+/** The project a row is in, or is. */
+function projectOf(node: NodeApi<Item>): Project {
+  while (node.level > 0 && node.parent) node = node.parent;
+  return node.data as Project;
+}
+
+/** What the rows need from the panel. A context, so the rows aren't rebuilt (losing a half-typed name) when it changes. */
+const RowActions = createContext<{
+  openId: string | null;
+  open: (project: Project) => void;
+  close: () => void;
+  rename: (node: NodeApi<Item>) => void;
+  askDelete: (item: Item) => void;
+} | null>(null);
+
+function ProjectRow({ node, style }: NodeRendererProps<Item>) {
+  const { openId, open, close, rename, askDelete } = useContext(RowActions)!;
+  const project = "files" in node.data ? node.data : null;
+  const isOpen = openId === projectOf(node).id;
+  // A name already used here is never saved: Enter leaves it to be corrected, leaving the field puts the old name back.
+  const submit = (input: HTMLInputElement, leaving: boolean) => {
+    const name = input.value.trim();
+    const used = node.parent?.children?.some((other) => other.id !== node.id && other.data.name.toLowerCase() === name.toLowerCase());
+    if (!used) return node.submit(name);
+    toast.warning(`“${name}” is already used. Choose another name.`);
+    if (leaving) node.reset();
+    else input.select();
+  };
+  const Icon = "type" in node.data ? ICONS[node.data.type] : node.isOpen ? FolderOpen : Folder;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild disabled={"inside" in node.data}>
+        <div
+          style={style}
+          onDoubleClick={() => rename(node)}
+          className={cn(
+            "group flex h-full cursor-pointer items-center gap-1.5 rounded-md pr-1 text-xs select-none",
+            "hover:bg-accent hover:text-accent-foreground",
+            isOpen && "font-medium",
+            isOpen && project && "bg-accent text-accent-foreground"
+          )}
+        >
+          <ChevronRight
+            aria-hidden="true"
+            className={cn("size-3.5 shrink-0 transition-transform", node.isOpen && "rotate-90", node.isLeaf && "invisible")}
+          />
+          <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", isOpen ? "text-brand-teal" : "text-muted-foreground")} />
+          {node.isEditing ? (
+            <Input
+              autoFocus
+              aria-label={`Rename ${node.data.name}`}
+              defaultValue={node.data.name}
+              maxLength={60}
+              className="h-6 px-1 text-xs md:text-xs"
+              onFocus={(e) => e.currentTarget.select()}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onBlur={(e) => submit(e.currentTarget, true)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") submit(e.currentTarget, false);
+                if (e.key === "Escape") node.reset();
+              }}
+            />
+          ) : (
+            <span className="min-w-0 flex-1 truncate" title={node.data.name}>
+              {node.data.name}
+            </span>
+          )}
+        </div>
+      </ContextMenuTrigger>
+      {/* Without these, closing the menu takes the focus back from the rename field, and a click in the menu also clicks the row. */}
+      <ContextMenuContent onCloseAutoFocus={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}>
+        {project && !isOpen && (
+          <ContextMenuItem onSelect={() => open(project)}>
+            <FolderOpen aria-hidden="true" />
+            Open
+          </ContextMenuItem>
+        )}
+        {project && isOpen && (
+          <ContextMenuItem onSelect={() => close()}>
+            <X aria-hidden="true" />
+            Close project
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem onSelect={() => rename(node)}>
+          <Pencil aria-hidden="true" />
+          Rename
+        </ContextMenuItem>
+        <ContextMenuItem variant="destructive" onSelect={() => askDelete(node.data)}>
+          <Trash2 aria-hidden="true" />
+          Delete
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+/** Saves the editor's work as a new project. While a project is open, which saves itself, it starts a new one instead. Hidden for guests. */
+export function SaveAsProjectButton({ projects: p }: { projects: ReturnType<typeof useProjects> }) {
+  const [saving, setSaving] = useState(false);
+  if (!p.signedIn) return null;
+  if (p.openId) {
+    return (
+      <Button size="sm" onClick={() => void p.close()} title="This project is saved. Start a new, empty one.">
+        <Plus aria-hidden="true" />
+        New project
+      </Button>
+    );
+  }
+  return (
+    <Button
+      size="sm"
+      disabled={saving || !p.ready || !p.projects}
+      onClick={() => {
+        setSaving(true);
+        void p.create().finally(() => setSaving(false));
+      }}
+    >
+      <Save aria-hidden="true" />
+      Save as project
+    </Button>
+  );
+}
+
+/** The student's projects as a folder tree. Pass the result of `useProjects`. */
+export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnType<typeof useProjects>; folders?: Folders }) {
+  const tree = useRef<TreeApi<Item>>(null);
+  const [opening, setOpening] = useState<{ project: Project; file?: string } | null>(null); // waits for a yes to replace unsaved work
+  const [deleting, setDeleting] = useState<Item | null>(null);
+  const click = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // A new project's name is typed in the tree, once it is drawn there; not if the panel is hidden.
+  useEffect(() => {
+    if (!p.createdId) return;
+    const frame = requestAnimationFrame(() => {
+      if (tree.current?.listEl.current?.offsetParent) void tree.current.edit(p.createdId!);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [p.createdId]);
+
+  if (!p.signedIn) return <p className="text-muted-foreground p-4 text-center text-sm">Sign in to save projects.</p>;
+
+  const open = (project: Project, file?: string) => {
+    if (p.hasUnsavedWork()) setOpening({ project, file });
+    else void p.open(project, file);
+  };
+
+  const rename = (node: NodeApi<Item>) => {
+    clearTimeout(click.current);
+    if (!("inside" in node.data)) void node.edit();
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* A grid, so the tree's 100% height also resolves on phones, where the panel has no height of its own. */}
+      <div className="grid min-h-64 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] p-2 [&_[role^=tree]]:outline-none">
+        {p.projects?.length === 0 ? (
+          <p className="text-muted-foreground py-6 text-center text-xs">No projects yet</p>
+        ) : (
+          <RowActions value={{ openId: p.openId, open, close: () => void p.close(), rename, askDelete: setDeleting }}>
+            <Tree<Item>
+              ref={tree}
+              aria-label="Projects"
+              data={p.projects ?? []}
+              childrenAccessor={(item) => childrenOf(item, folders)}
+              disableEdit={(item) => "inside" in item}
+              openByDefault={false}
+              disableDrag
+              disableDrop
+              disableMultiSelection
+              width="100%"
+              height="100%"
+              rowHeight={28}
+              indent={14}
+              className="scrollbar-thin"
+              rowClassName="min-w-0! w-full"
+              onActivate={(node) => {
+                if (!node.isLeaf) return node.toggle();
+                // Waits, so the first click of a double-click, which renames, doesn't open the project.
+                clearTimeout(click.current);
+                click.current = setTimeout(() => open(projectOf(node), node.id), 250);
+              }}
+              onRename={({ id, name, node }) => {
+                const next = name.trim();
+                if (!next || next === node.data.name) return;
+                void ("files" in node.data ? p.renameProject(id, next) : p.renameFile(id, next));
+              }}
+            >
+              {ProjectRow}
+            </Tree>
+          </RowActions>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={opening !== null}
+        onOpenChange={(isOpen) => !isOpen && setOpening(null)}
+        title={`Open ${opening?.project.name}?`}
+        description="Your current work isn't saved in a project. Opening this project replaces it."
+        confirmLabel="Open project"
+        onConfirm={() => {
+          if (opening) void p.open(opening.project, opening.file);
+          setOpening(null);
+        }}
+      />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(isOpen) => !isOpen && setDeleting(null)}
+        title={`Delete ${deleting?.name}?`}
+        description="This can't be undone."
+        confirmLabel="Delete"
+        tone="danger"
+        onConfirm={() => {
+          if (deleting) void ("files" in deleting ? p.remove(deleting.id) : p.removeFile(deleting.id));
+          setDeleting(null);
+        }}
+      />
+    </div>
+  );
+}
