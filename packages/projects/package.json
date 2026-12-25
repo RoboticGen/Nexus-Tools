@@ -1,0 +1,35 @@
+{
+  "name": "@nexus-tools/projects",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./route-handler": "./src/route-handler.ts",
+    "./use-projects": "./src/use-projects.ts"
+  },
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src",
+    "lint:fix": "eslint src --fix"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@nexus-tools/eslint-config": "workspace:*",
+    "@nexus-tools/typescript-config": "workspace:*",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.2.18",
+    "next": "^16.3.1",
+    "next-auth": "^4.24.15",
+    "react": "^19.2.8",
+    "sonner": "^2.0.8",
+    "typescript": "~6.0.2"
+  },
+  "peerDependencies": {
+    "next": "^16.0.0",
+    "next-auth": "^4.24.0",
+    "react": "^19.0.0",
+    "sonner": "^2.0.0"
+  }
+}

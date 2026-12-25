@@ -16,7 +16,8 @@
     "NEXT_PUBLIC_KEYCLOAK_CLIENT_ID",
     "NEXT_PUBLIC_KEYCLOAK_REALM",
     "NEXT_PUBLIC_KEYCLOAK_URL",
-    "REQUIRE_LOGIN"
+    "REQUIRE_LOGIN",
+    "DATABASE_URL"
   ],
   "tasks": {
     "build": {
