@@ -35,7 +35,7 @@ export type BuildMode = "build" | "play";
 export interface BuilderState {
   name: string;
   items: Item[];
-  selected: string | null;
+  selected: string[];
   drag: Drag | null;
   row: Row | null;
   /** A palette piece armed by a tap: the next tap on the floor places it. */
@@ -48,7 +48,7 @@ export interface BuilderState {
   addRow(def: string, poses: Pose[]): void;
   update(id: string, pose: Pose): void;
   remove(id: string): void;
-  select(id: string | null): void;
+  select(ids: string[]): void;
   setDrag(drag: Drag | null): void;
   setRow(row: Row | null): void;
   setPlacing(def: string | null): void;
@@ -56,9 +56,14 @@ export interface BuilderState {
   rename(name: string): void;
   rotateSelected(delta: number): void;
   nudgeSelected(dx: number, dy: number): void;
+  /** Moves the selected pieces together, or not at all if a block would land on one that stays. */
+  moveSelected(dx: number, dy: number): void;
   removeSelected(): void;
   clear(): void;
 }
+
+/** The selected piece, when it is the only one. */
+export const onlySelected = (s: BuilderState) => (s.selected.length === 1 ? s.items.find((it) => it.id === s.selected[0]) : undefined);
 
 let counter = 0;
 const newId = () => `i${++counter}-${Date.now().toString(36)}`;
@@ -68,7 +73,7 @@ export const builder = createStore<BuilderState>()(
     (set, get) => ({
       name: "My world",
       items: [],
-      selected: null,
+      selected: [],
       drag: null,
       row: null,
       placing: null,
@@ -81,18 +86,18 @@ export const builder = createStore<BuilderState>()(
           const robot = get().items.find((it) => getDef(it.def)?.kind === "robot");
           if (robot) {
             get().update(robot.id, pose);
-            set({ selected: robot.id });
+            set({ selected: [robot.id] });
             return robot.id;
           }
         }
         // A block where the same block already is would be invisible and doubled in the physics.
         const twin = isBlock(getDef(def)) ? get().items.find((it) => sameBlock(it, def, pose)) : undefined;
         if (twin) {
-          set({ selected: twin.id });
+          set({ selected: [twin.id] });
           return twin.id;
         }
         const id = newId();
-        set((s) => ({ items: [...s.items, { id, def, x: pose.x, y: pose.y, rot: pose.rot }], selected: id }));
+        set((s) => ({ items: [...s.items, { id, def, x: pose.x, y: pose.y, rot: pose.rot }], selected: [id] }));
         return id;
       },
       addRow(def, poses) {
@@ -100,7 +105,7 @@ export const builder = createStore<BuilderState>()(
         const fresh = poses.filter((p) => !items.some((it) => sameBlock(it, def, p)));
         if (!fresh.length) return;
         const added = fresh.map((p) => ({ id: newId(), def, x: p.x, y: p.y, rot: p.rot }));
-        set((s) => ({ items: [...s.items, ...added], selected: added[added.length - 1].id }));
+        set((s) => ({ items: [...s.items, ...added], selected: [added[added.length - 1].id] }));
       },
       update(id, pose) {
         const { items } = get();
@@ -111,10 +116,10 @@ export const builder = createStore<BuilderState>()(
         set({ items: items.map((it) => (it.id === id ? { ...it, x: pose.x, y: pose.y, rot: pose.rot } : it)) });
       },
       remove(id) {
-        set((s) => ({ items: s.items.filter((it) => it.id !== id), selected: s.selected === id ? null : s.selected }));
+        set((s) => ({ items: s.items.filter((it) => it.id !== id), selected: s.selected.filter((other) => other !== id) }));
       },
-      select(id) {
-        set({ selected: id });
+      select(selected) {
+        set({ selected });
       },
       setDrag(drag) {
         set({ drag });
@@ -132,26 +137,31 @@ export const builder = createStore<BuilderState>()(
         set({ name });
       },
       rotateSelected(delta) {
-        const it = get().items.find((i) => i.id === get().selected);
+        const it = onlySelected(get());
         if (!it) return;
         if (isBlock(getDef(it.def))) return get().update(it.id, turnBlock(it, delta));
         get().update(it.id, { ...it, rot: Math.atan2(Math.sin(it.rot + delta), Math.cos(it.rot + delta)) });
       },
       nudgeSelected(dx, dy) {
-        const it = get().items.find((i) => i.id === get().selected);
-        if (!it) return;
+        const { items, selected, moveSelected } = get();
         // Blocks move a whole grid step in the nudged direction.
-        if (isBlock(getDef(it.def))) {
-          return get().update(it.id, { ...it, x: it.x + Math.sign(dx) * BLOCK, y: it.y + Math.sign(dy) * BLOCK });
-        }
-        get().update(it.id, { ...it, x: it.x + dx, y: it.y + dy });
+        if (items.some((it) => selected.includes(it.id) && isBlock(getDef(it.def)))) moveSelected(Math.sign(dx) * BLOCK, Math.sign(dy) * BLOCK);
+        else moveSelected(dx, dy);
+      },
+      moveSelected(dx, dy) {
+        const { items, selected } = get();
+        const moved = items.filter((it) => selected.includes(it.id)).map((it) => ({ ...it, x: it.x + dx, y: it.y + dy }));
+        if (!moved.length || (!dx && !dy)) return;
+        const staying = items.filter((it) => !selected.includes(it.id));
+        if (moved.some((m) => isBlock(getDef(m.def)) && staying.some((it) => sameBlock(it, m.def, m)))) return;
+        set({ items: items.map((it) => moved.find((m) => m.id === it.id) ?? it) });
       },
       removeSelected() {
-        const id = get().selected;
-        if (id) get().remove(id);
+        const { items, selected } = get();
+        if (selected.length) set({ items: items.filter((it) => !selected.includes(it.id)), selected: [] });
       },
       clear() {
-        set({ items: [], selected: null, drag: null, row: null, placing: null });
+        set({ items: [], selected: [], drag: null, row: null, placing: null });
       },
     }),
     {

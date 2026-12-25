@@ -5,17 +5,18 @@ import { CircleHelp, Redo2, RotateCcw, RotateCw, Trash2, Undo2 } from "lucide-re
 import { useStore } from "zustand";
 
 import { getDef } from "@/builder/catalog";
-import { builder, redo, undo } from "@/builder/store";
+import { builder, onlySelected, redo, undo } from "@/builder/store";
 
 const TURN = Math.PI / 4;
 
 /** Editing controls for the 3D builder. */
 export function BuilderToolbar({ onHelp }: { onHelp: () => void }) {
-  const selected = useStore(builder, (s) => s.items.find((it) => it.id === s.selected));
+  const selected = useStore(builder, onlySelected);
+  const count = useStore(builder, (s) => s.selected.length);
   const canUndo = useStore(builder.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(builder.temporal, (s) => s.futureStates.length > 0);
   const s = builder.getState();
-  const name = selected ? getDef(selected.def)?.name : null;
+  const name = selected ? getDef(selected.def)?.name : count > 1 ? `${count} selected` : null;
   return (
     <div
       role="toolbar"
@@ -42,8 +43,8 @@ export function BuilderToolbar({ onHelp }: { onHelp: () => void }) {
       <Button size="icon" variant="ghost" aria-label="Turn right (R)" title="Turn right (R)" disabled={!selected} onClick={() => s.rotateSelected(-TURN)}>
         <RotateCw aria-hidden="true" />
       </Button>
-      <Button size="icon" variant="ghost" aria-label="Delete (Del)" title="Delete (Del)" disabled={!selected} onClick={() => s.removeSelected()}>
-        <Trash2 aria-hidden="true" className={selected ? "text-tone-danger" : undefined} />
+      <Button size="icon" variant="ghost" aria-label="Delete (Del)" title="Delete (Del)" disabled={!count} onClick={() => s.removeSelected()}>
+        <Trash2 aria-hidden="true" className={count ? "text-tone-danger" : undefined} />
       </Button>
       <span className="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
       <Button size="icon" variant="ghost" aria-label="How to build" title="How to build" onClick={onHelp}>

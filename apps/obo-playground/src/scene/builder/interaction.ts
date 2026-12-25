@@ -2,8 +2,11 @@
 // blocks from a block's end. Listeners sit on the window, so a drag that starts on a palette tile
 // keeps working over the 3D view, with mouse or touch.
 
-import { getDef } from "@/builder/catalog";
-import { blockEnds, curveExtensions, place, rowAlong, rowTo, stepBlock } from "@/builder/grid";
+import { Vector2 } from "three";
+
+import { BLOCK, getDef, isBlock } from "@/builder/catalog";
+import { snapTo } from "@/builder/geom";
+import { blockEnds, curveExtensions, OBJECT_GRID, place, rowAlong, rowTo, stepBlock } from "@/builder/grid";
 import { builder, type Item } from "@/builder/store";
 
 import type { Pose } from "@/builder/geom";
@@ -12,10 +15,12 @@ import type { CameraControlsImpl } from "@react-three/drei";
 /** Filled in by the builder scene while it is mounted. */
 export const sceneApi: {
   floorAt: ((clientX: number, clientY: number) => [number, number] | null) | null;
+  /** The id of the piece at a point of the screen. */
+  pieceAt: ((clientX: number, clientY: number) => string | null) | null;
   controls: CameraControlsImpl | null;
   frame: (() => void) | null;
   top: (() => void) | null;
-} = { floorAt: null, controls: null, frame: null, top: null };
+} = { floorAt: null, pieceAt: null, controls: null, frame: null, top: null };
 
 const START_PX = 6; // a press that moves less than this is a tap, not a drag
 
@@ -66,12 +71,40 @@ function track(press: Press, onMove: (e: PointerEvent) => void, onEnd: (commit: 
   active = () => end(false);
 }
 
+/** Selects every piece the pointer passes over, on top of those already selected. A tap adds or removes one piece. */
+export function startSelect(press: Press) {
+  active?.();
+  setOrbit(false);
+  const toggle = (id: string | null | undefined, on?: boolean) => {
+    const { selected, select } = builder.getState();
+    if (!id) return;
+    if (!selected.includes(id)) select([...selected, id]);
+    else if (!on) select(selected.filter((other) => other !== id));
+  };
+  let last = new Vector2(press.clientX, press.clientY);
+  const onMove = (e: PointerEvent) => {
+    const next = new Vector2(e.clientX, e.clientY);
+    // The pointer can jump over a thin wall between two events, so look along the way too.
+    const steps = Math.ceil(last.distanceTo(next) / START_PX);
+    for (let i = 0; i <= steps; i++) {
+      const { x, y } = last.clone().lerp(next, i / Math.max(steps, 1));
+      toggle(sceneApi.pieceAt?.(x, y), true);
+    }
+    last = next;
+  };
+  track(press, onMove, (commit, moved) => commit && !moved && toggle(sceneApi.pieceAt?.(press.clientX, press.clientY)));
+}
+
 export function startDrag(start: DragStart) {
   active?.();
   if (!getDef(start.def)) return;
   const fromPalette = start.id === null;
   // pressing a piece in the world must never orbit the camera, even before it moves
   if (!fromPalette) setOrbit(false);
+  // A piece that is part of a selection takes the others along, in whole grid steps if any is a block.
+  const { items, selected } = builder.getState();
+  const lead = selected.length > 1 ? items.find((it) => it.id === start.id) : undefined;
+  const step = items.some((it) => selected.includes(it.id) && isBlock(getDef(it.def))) ? BLOCK : OBJECT_GRID;
 
   const onMove = (e: PointerEvent) => {
     setOrbit(false);
@@ -82,7 +115,10 @@ export function startDrag(start: DragStart) {
       s.setDrag({ id: start.id, def: start.def, x: 0, y: 0, rot, visible: false });
       return;
     }
-    const at = place(start.def, { x: p[0] + start.offset[0], y: p[1] + start.offset[1], rot: start.rot }, !fromPalette);
+    const [x, y] = [p[0] + start.offset[0], p[1] + start.offset[1]];
+    const at = lead
+      ? { x: lead.x + snapTo(x - lead.x, step), y: lead.y + snapTo(y - lead.y, step), rot }
+      : place(start.def, { x, y, rot: start.rot }, !fromPalette);
     s.setDrag({ id: start.id, def: start.def, ...at, visible: true });
   };
 
@@ -91,12 +127,15 @@ export function startDrag(start: DragStart) {
     const d = s.drag;
     s.setDrag(null);
     if (commit && moved && d?.visible) {
-      if (start.id) s.update(start.id, d);
+      if (lead) s.moveSelected(d.x - lead.x, d.y - lead.y);
+      else if (start.id) s.update(start.id, d);
       else s.add(start.def, d);
       s.setPlacing(null);
     } else if (commit && !moved && fromPalette) {
       // a tap on a tile: the next tap on the floor puts the piece there
       s.setPlacing(s.placing === start.def ? null : start.def);
+    } else if (commit && !moved && lead) {
+      s.select([lead.id]); // a tap on one of several selects just that one
     }
   };
   track(start, onMove, finish);
