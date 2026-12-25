@@ -1,7 +1,8 @@
 "use client";
 
+import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { Input } from "@nexus-tools/design-system/components/ui/input";
-import { Globe, Hammer, Play } from "lucide-react";
+import { Globe, Hammer, Play, Plus, Save } from "lucide-react";
 import { useMemo } from "react";
 import { useStore } from "zustand";
 
@@ -30,6 +31,10 @@ export function TrackBuilderTab({
   onSourceChange,
   onPlay,
   onBuild,
+  worlds,
+  onPickSaved,
+  saving,
+  onNameBlur,
 }: {
   source: WorldSource;
   trackKey: string;
@@ -40,6 +45,13 @@ export function TrackBuilderTab({
   /** Builds the student's world into the sim and drives it. */
   onPlay: () => void;
   onBuild: () => void;
+  /** The open project's own worlds. */
+  worlds: { id: string; name: string }[];
+  onPickSaved: (id: string) => void;
+  /** Saving the world in the open project; null for guests. */
+  saving: { saved: boolean; projectOpen: boolean; onSave: () => void; onNew: () => void } | null;
+  /** The student finished typing the world's name. */
+  onNameBlur: () => void;
 }) {
   const buildMode = useStore(builder, (s) => s.mode);
   const items = useStore(builder, (s) => s.items);
@@ -69,6 +81,7 @@ export function TrackBuilderTab({
               value={worldName}
               maxLength={32}
               onChange={(e) => builder.getState().rename(e.target.value)}
+              onBlur={onNameBlur}
               className="h-7 min-w-0 flex-1 text-sm"
             />
             <ModeSwitch
@@ -81,6 +94,24 @@ export function TrackBuilderTab({
               ]}
             />
           </div>
+          {saving &&
+            (saving.saved ? (
+              <Button size="sm" variant="outline" className="shrink-0" onClick={saving.onNew} title="This world is saved. Start a new, empty one.">
+                <Plus aria-hidden="true" />
+                New world
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                className="shrink-0"
+                disabled={!saving.projectOpen || !items.length}
+                onClick={saving.onSave}
+                title={!saving.projectOpen ? "Open a project, or save your work as one, first" : items.length ? "Save this world in your project" : "Add a piece first"}
+              >
+                <Save aria-hidden="true" />
+                Save world
+              </Button>
+            ))}
           {building ? (
             <Palette colors={colors} />
           ) : (
@@ -88,7 +119,7 @@ export function TrackBuilderTab({
           )}
         </>
       ) : (
-        <WorldList trackKey={trackKey} onPick={onPickWorld} />
+        <WorldList trackKey={trackKey} onPick={onPickWorld} worlds={worlds} onPickSaved={onPickSaved} />
       )}
     </div>
   );

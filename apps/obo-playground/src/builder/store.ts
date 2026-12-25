@@ -1,6 +1,6 @@
 // The world a student builds, kept outside React so dragging one piece doesn't re-render the page.
 // Only `items` goes into the undo history; selection, the piece being dragged and the mode don't.
-// It lives in memory: a reload starts an empty world (saving comes in a later version).
+// It lives in memory: a reload starts an empty world. Worlds saved in a project come back with it.
 
 import { temporal } from "zundo";
 import { createStore } from "zustand/vanilla";
@@ -60,6 +60,8 @@ export interface BuilderState {
   moveSelected(dx: number, dy: number): void;
   removeSelected(): void;
   clear(): void;
+  /** Replaces the world with another one. Undo can't go back to the one before. */
+  load(name: string, items: Item[]): void;
 }
 
 /** The selected piece, when it is the only one. */
@@ -162,6 +164,10 @@ export const builder = createStore<BuilderState>()(
       },
       clear() {
         set({ items: [], selected: [], drag: null, row: null, placing: null });
+      },
+      load(name, items) {
+        set({ name, items, selected: [], drag: null, row: null, placing: null });
+        builder.temporal.getState().clear();
       },
     }),
     {

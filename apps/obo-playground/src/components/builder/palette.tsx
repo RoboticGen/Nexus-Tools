@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { useStore } from "zustand";
 
 import { CATEGORIES, STATIC_PIECES, uploadDefs, type Category, type PieceDef } from "@/builder/catalog";
-import { addUpload, removeUpload, restoreUploads } from "@/builder/glb-upload";
+import { addUpload, removeUpload } from "@/builder/glb-upload";
 import { builder } from "@/builder/store";
 import { startDrag } from "@/scene/builder/interaction";
 import { type PieceColors } from "@/scene/builder/meshes";
@@ -75,21 +75,17 @@ function Tile({ def, colors, onRemove }: { def: PieceDef; colors: PieceColors; o
 /** The pieces a student builds with. Only 3D objects: every tile is a piece of the world. */
 export function Palette({ colors }: { colors: PieceColors }) {
   const [category, setCategory] = useState<Category>("blocks");
-  const [uploads, setUploads] = useState<PieceDef[]>(uploadDefs);
+  const [, redraw] = useState(0); // the uploads aren't React state
+  const uploads = uploadDefs();
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const items = useStore(builder, (s) => s.items);
-
-  useEffect(() => {
-    void restoreUploads().then(() => setUploads(uploadDefs()));
-  }, []);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     setBusy(true);
     try {
       const def = await addUpload(file);
-      setUploads(uploadDefs());
       toast.success(`Added “${def.name}”. Drag it into your world!`);
     } catch (err) {
       toast.error((err as Error).message);
@@ -99,13 +95,13 @@ export function Palette({ colors }: { colors: PieceColors }) {
     }
   };
 
-  const onRemove = async (def: PieceDef) => {
+  const onRemove = (def: PieceDef) => {
     if (items.some((it) => it.def === def.id)) {
       toast.info(`Take “${def.name}” out of your world first.`);
       return;
     }
-    await removeUpload(def);
-    setUploads(uploadDefs());
+    removeUpload(def);
+    redraw((n) => n + 1);
   };
 
   const defs = category === "uploads" ? uploads : STATIC_PIECES.filter((d) => d.category === category);
@@ -144,11 +140,11 @@ export function Palette({ colors }: { colors: PieceColors }) {
         )}
         {defs.map((def) => (
           <div role="listitem" key={def.id}>
-            <Tile def={def} colors={colors} onRemove={def.model ? () => void onRemove(def) : undefined} />
+            <Tile def={def} colors={colors} onRemove={def.model ? () => onRemove(def) : undefined} />
           </div>
         ))}
         {category === "uploads" && !uploads.length && (
-          <p className="text-muted-foreground col-span-full text-xs">Your models stay in this browser.</p>
+          <p className="text-muted-foreground col-span-full text-xs">Models stay until you leave the page. A saved world keeps the ones it uses.</p>
         )}
       </div>
     </div>
