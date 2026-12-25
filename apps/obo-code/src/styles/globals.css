@@ -10,4 +10,3 @@
   here and not in the package's own theme.css.
 */
 @source '../../../../packages/design-system/src/**/*.{ts,tsx}';
-@source '../../../../packages/ui/src/**/*.{js,ts,jsx,tsx}';
