@@ -9,7 +9,8 @@
     ".": {
       "import": "./src/index.ts",
       "require": "./src/index.ts"
-    }
+    },
+    "./styles.css": "./src/styles.css"
   },
   "scripts": {
     "type-check": "tsc --noEmit"

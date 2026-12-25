@@ -1,66 +1,47 @@
-/**
- * @license
- * Copyright 2023 Google LLC
- * SPDX-License-Identifier: Apache-2.0
- */
-
+import { downloadFile } from '@nexus-tools/design-system/lib/code-files';
 import * as Blockly from 'blockly/core';
 
-const storageKey = 'blockly-workspace';
+import { replaceProgram } from './trash';
 
-/** Returns the active main workspace. Uses Blockly.getMainWorkspace() to avoid stale refs from React re-renders. */
-export function getActiveWorkspace(): Blockly.WorkspaceSvg {
-  return Blockly.getMainWorkspace() as Blockly.WorkspaceSvg;
+/** Keeps the program in this browser. */
+export function saveBlocks(workspace: Blockly.Workspace, key: string) {
+  try {
+    localStorage.setItem(key, JSON.stringify(Blockly.serialization.workspaces.save(workspace)));
+  } catch {
+    // Storage can throw (blocked site data, sandboxed iframes): not saved this time; nothing else depends on it.
+  }
 }
 
-/** Saves the state of the workspace to browser's local storage. @param workspace Blockly workspace to save. */
-export const save = function(workspace: Blockly.Workspace) {
-  const data = Blockly.serialization.workspaces.save(workspace);
-  window.localStorage?.setItem(storageKey, JSON.stringify(data));
-};
-
-/** Loads saved state from local storage into the given workspace. @param workspace Blockly workspace to load into. */
-export const load = function(workspace: Blockly.Workspace) {
-  const data = window.localStorage?.getItem(storageKey);
-  if (!data) return;
-
-  Blockly.Events.disable();
-  Blockly.serialization.workspaces.load(JSON.parse(data), workspace, { recordUndo: false });
-  Blockly.Events.enable();
-};
-
-/** Exports the current workspace state as a JSON-serializable object. */
-export const exportJson = function(): any {
-  const workspace = getActiveWorkspace();
-  return Blockly.serialization.workspaces.save(workspace);
-};
-
-/** Imports a previously exported JSON state into the workspace. */
-export const importJson = function(json: any): boolean {
+/** Loads the program saveBlocks kept. False if there is none to load. */
+export function restoreBlocks(workspace: Blockly.Workspace, key: string): boolean {
   try {
-    const workspace = getActiveWorkspace() as any;
-
-    Blockly.svgResize(workspace);
-
-    workspace.clear();
-    Blockly.serialization.workspaces.load(json, workspace, { recordUndo: false });
-
-    //   re-applies the canvas translate — same work triggered by a window resize.
-    workspace.resize();
-
-    // recompute the inverse screen CTM (screen ↔ workspace coordinate matrix). Blockly normally only does this on the first mouse event, which is exactly why clicking once "fixed" the import before this change.
-    workspace.updateInverseScreenCTM();
-
-    requestAnimationFrame(() => {
-      const blocks = workspace.getAllBlocks(false);
-      if (blocks.length > 0) {
-        workspace.centerOnBlock(blocks[0].id);
-      }
-    });
-
-    return true;
-  } catch (err) {
-    console.error('Error importing workspace:', err);
+    const saved = localStorage.getItem(key);
+    if (saved) Blockly.serialization.workspaces.load(JSON.parse(saved), workspace);
+    return !!saved;
+  } catch {
     return false;
   }
-};
+}
+
+/** Swaps the program for one from a file. False if it couldn't be loaded; the old program is then put back. */
+export function importBlocks(workspace: Blockly.WorkspaceSvg, blocks: object): boolean {
+  const { load, save } = Blockly.serialization.workspaces;
+  const before = save(workspace);
+  let loaded = true;
+  replaceProgram(workspace, () => {
+    try {
+      load(blocks, workspace);
+    } catch {
+      loaded = false;
+      load(before, workspace);
+    }
+  });
+  const [first] = workspace.getTopBlocks(true);
+  if (loaded && first) workspace.centerOnBlock(first.id);
+  return loaded;
+}
+
+/** Saves a JSON file of blocks to the user's computer. */
+export function downloadBlocks(filename: string, blocks: object) {
+  downloadFile(filename, JSON.stringify(blocks, null, 2), 'application/json');
+}
