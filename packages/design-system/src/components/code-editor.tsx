@@ -1,8 +1,9 @@
 "use client";
 
-import { Copy, Download, Eraser, Pencil, Play, Save, Zap } from "lucide-react";
+import { Copy, Download, Eraser, Play, Save, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState, forwardRef, useImperativeHandle } from "react";
+import { useCallback, useEffect, useRef, useState, forwardRef, useImperativeHandle } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { CodeEditorPanel } from "@nexus-tools/design-system/components/ui/code-editor-panel";
@@ -32,14 +33,22 @@ interface CodeTab {
    * the wrong contents. Only device-opened tabs are candidates for reuse.
    */
   fromDevice?: boolean;
+  /** A project's file whose tab was closed: it stays in the project. */
+  closed?: boolean;
+  /** Still as the editor started it. */
+  untouched?: boolean;
 }
+
+/** What the editor shows when there is no file. */
+const blankTab = (code = ""): CodeTab => ({ id: `tab-${Date.now()}`, name: "main.py", code, untouched: true });
+
+const MAX_NAME = 60;
 
 interface CodeEditorProps {
   code: string;
   onChange: (code: string) => void;
-  /** Omit for an always-editable buffer; pass a boolean for a generated one, which adds the Edit toggle and follows `code` until the user takes over. */
+  /** Omit for an always-editable buffer; pass a boolean for a generated one, which follows `code` until the user takes over. */
   isEditing?: boolean;
-  onEditToggle?: (editing: boolean) => void;
   /** Fires when the active file changes, so a device sidebar can highlight it. */
   onActiveTabChange?: (filename: string) => void;
   onRun?: () => void;
@@ -52,6 +61,14 @@ interface CodeEditorProps {
   /** Name of the tab the editor opens with. */
   defaultFileName?: string;
   title?: React.ReactNode;
+  /** Buttons before the editor's own. */
+  actions?: React.ReactNode;
+  /** Closing a tab keeps its file, for a project that holds it. Device files always just close. */
+  keepClosedFiles?: boolean;
+  /** The code of the main.py shown when there is no file. Default: none. */
+  blankCode?: string;
+  /** Fires when a file is added, edited, renamed or closed. */
+  onFilesChange?: () => void;
   /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
   groupActions?: boolean;
   /** One buffer and no file tabs, for an app that only ever runs one program. */
@@ -67,6 +84,15 @@ export interface CodeEditorHandle {
   focusTab: (filename: string) => boolean;
   /** Replaces the active tab's code in place, keeping every other tab. */
   setActiveTabCode: (code: string) => void;
+  /** Every file but the device's, closed ones included. */
+  getFiles: () => { key: string; name: string; content: string; untouched?: boolean }[];
+  /** Replaces every file but the device's, with a tab for only one: `show`, or the first. None: a blank main.py. */
+  setFiles: (files: { id: string; name: string; content: string }[], show?: string) => void;
+  /** Adds a file and shows it. A name that is used gets a number. */
+  addFile: (name: string, code: string) => void;
+  showFile: (key: string) => void;
+  renameFile: (key: string, name: string) => void;
+  removeFile: (key: string) => void;
 }
 
 /** The Python editor panel shared by obo-code and obo-blocks; they differ only in the read-only buffer, which is the `isEditing` prop. */
@@ -76,7 +102,6 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       code,
       onChange,
       isEditing,
-      onEditToggle,
       onActiveTabChange,
       onRun,
       onRunInESP32,
@@ -87,6 +112,10 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       isConnected = false,
       defaultFileName = "main.py",
       title = "Python Code",
+      actions,
+      keepClosedFiles = false,
+      blankCode,
+      onFilesChange,
       singleFile = false,
       groupActions,
       footer,
@@ -98,13 +127,20 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     const editable = isEditing ?? true;
 
     const [tabs, setTabs] = useState<CodeTab[]>([
-      { id: "main", name: defaultFileName, code: code || "" },
+      { id: "main", name: defaultFileName, code: code || "", untouched: true },
     ]);
     const [activeTabId, setActiveTabId] = useState("main");
     // Monaco ships its own themes and cannot read our CSS tokens, so it must be told which to use.
     const { resolvedTheme } = useTheme();
 
-    const activeTab = tabs.find((tab) => tab.id === activeTabId) || tabs[0];
+    const openTabs = tabs.filter((tab) => !tab.closed);
+    const activeTab = openTabs.find((tab) => tab.id === activeTabId) || openTabs[0];
+
+    const filesChanged = useRef(onFilesChange);
+    useEffect(() => {
+      filesChanged.current = onFilesChange;
+    });
+    useEffect(() => filesChanged.current?.(), [tabs]);
 
     // A generated buffer follows `code`, but only while not editing — otherwise the next block change overwrites what the user typed.
     useEffect(() => {
@@ -129,7 +165,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         if (!editable) return;
 
         setTabs((prevTabs) =>
-          prevTabs.map((tab) => (tab.id === activeTabId ? { ...tab, code: value } : tab))
+          prevTabs.map((tab) => (tab.id === activeTabId ? { ...tab, code: value, untouched: false } : tab))
         );
         onChange(value);
       },
@@ -138,11 +174,13 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
 
     const handleAddTab = useCallback(() => {
       const newTabId = `tab-${Date.now()}`;
-      const newTabName = `untitled-${tabs.length}.py`;
+      let number = tabs.length;
+      while (tabs.some((tab) => tab.name === `untitled-${number}.py`)) number++;
+      const newTabName = `untitled-${number}.py`;
       setTabs((prevTabs) => [...prevTabs, { id: newTabId, name: newTabName, code: "" }]);
       setActiveTabId(newTabId);
       onActiveTabChange?.(newTabName);
-    }, [tabs.length, onActiveTabChange]);
+    }, [tabs, onActiveTabChange]);
 
     const focusTab = useCallback(
       (filename: string) => {
@@ -193,23 +231,66 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       [activeTabId, onChange]
     );
 
-    useImperativeHandle(ref, () => ({ openFileInTab, focusTab, setActiveTabCode }), [openFileInTab, focusTab, setActiveTabCode]);
+    /** Sets the tabs and the one that is shown. */
+    const showTabs = (next: CodeTab[], show: CodeTab) => {
+      setTabs(next.map((tab) => (tab === show ? { ...tab, closed: false } : tab)));
+      setActiveTabId(show.id);
+      onActiveTabChange?.(show.name);
+      onChange(show.code);
+    };
+
+    useImperativeHandle(ref, () => ({
+      openFileInTab,
+      focusTab,
+      setActiveTabCode,
+      getFiles: () =>
+        tabs.filter((tab) => !tab.fromDevice).map((tab) => ({ key: tab.id, name: tab.name, content: tab.code, untouched: tab.untouched })),
+      setFiles: (files, show) => {
+        const loaded = files.length
+          ? files.map(({ id, name, content }): CodeTab => ({ id, name, code: content, closed: true }))
+          : [blankTab(blankCode)];
+        showTabs([...loaded, ...tabs.filter((tab) => tab.fromDevice)], loaded.find((tab) => tab.id === show) ?? loaded[0]);
+      },
+      addFile: (name, code) => {
+        const stem = name.replace(/\.py$/, "");
+        let free = name;
+        for (let number = 2; tabs.some((tab) => !tab.fromDevice && tab.name.toLowerCase() === free.toLowerCase()); number++) free = `${stem}_${number}.py`;
+        const file: CodeTab = { id: `tab-${Date.now()}`, name: free, code };
+        showTabs([...tabs, file], file);
+      },
+      showFile: (key) => {
+        const file = tabs.find((tab) => tab.id === key);
+        if (file) showTabs(tabs, file);
+      },
+      renameFile: (key, name) => setTabs((prevTabs) => prevTabs.map((tab) => (tab.id === key ? { ...tab, name } : tab))),
+      removeFile: (key) => {
+        const rest = tabs.filter((tab) => tab.id !== key);
+        if (!rest.some((tab) => !tab.fromDevice)) rest.unshift(blankTab(blankCode));
+        const active = rest.find((tab) => tab.id === activeTabId);
+        if (active) setTabs(rest);
+        else showTabs(rest, rest.find((tab) => !tab.closed) ?? rest[0]);
+      },
+    }));
 
     const handleCloseTab = useCallback(
       (tabId: string) => {
-        if (tabs.length === 1) return;
+        const others = tabs.filter((tab) => !tab.closed && tab.id !== tabId);
+        if (!others.length) return;
 
-        const newTabs = tabs.filter((tab) => tab.id !== tabId);
-        setTabs(newTabs);
+        setTabs(
+          keepClosedFiles && !tabs.find((tab) => tab.id === tabId)?.fromDevice
+            ? tabs.map((tab) => (tab.id === tabId ? { ...tab, closed: true } : tab))
+            : tabs.filter((tab) => tab.id !== tabId)
+        );
 
         if (activeTabId === tabId) {
-          const nextTab = newTabs[0];
+          const nextTab = others[0];
           setActiveTabId(nextTab.id);
           onActiveTabChange?.(nextTab.name);
           onChange(nextTab.code);
         }
       },
-      [tabs, activeTabId, onChange, onActiveTabChange]
+      [tabs, keepClosedFiles, activeTabId, onChange, onActiveTabChange]
     );
 
     const handleSwitchTab = useCallback(
@@ -225,10 +306,17 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     );
 
     const handleRenameTab = useCallback((tabId: string, label: string) => {
+      const name = label.slice(0, MAX_NAME);
+      // A device's file may share its name with one here, e.g. main.py.
+      const isDeviceFile = tabs.find((tab) => tab.id === tabId)?.fromDevice;
+      if (!isDeviceFile && tabs.some((tab) => tab.id !== tabId && !tab.fromDevice && tab.name.toLowerCase() === name.toLowerCase())) {
+        toast.warning(`“${name}” is already used. Choose another name.`);
+        return;
+      }
       setTabs((prevTabs) =>
-        prevTabs.map((tab) => (tab.id === tabId ? { ...tab, name: label } : tab))
+        prevTabs.map((tab) => (tab.id === tabId ? { ...tab, name, untouched: tab.untouched && tab.name === name } : tab))
       );
-    }, []);
+    }, [tabs]);
 
     const handleSaveToDevice = useCallback(() => {
       if (!activeTab.code.trim()) return;
@@ -242,27 +330,15 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         toolbarLabel="Editor actions"
         className={className}
         readOnly={!editable}
-        tabs={singleFile ? undefined : tabs.map((tab) => ({ id: tab.id, label: tab.name }))}
-        activeTab={activeTabId}
+        tabs={singleFile ? undefined : openTabs.map((tab) => ({ id: tab.id, label: tab.name }))}
+        activeTab={activeTab.id}
         onTabChange={handleSwitchTab}
         onTabClose={handleCloseTab}
         onTabRename={handleRenameTab}
         onTabAdd={handleAddTab}
         actions={
           <>
-            {isGenerated && (
-              // A toggle, not two buttons: `aria-pressed` announces the state rather than leaving it inferred from the label.
-              <Button
-                size="sm"
-                variant={editable ? "default" : "outline"}
-                aria-pressed={editable}
-                onClick={() => onEditToggle?.(!editable)}
-                title={editable ? "Stop editing the generated code" : "Edit the generated code by hand"}
-              >
-                <Pencil aria-hidden="true" />
-                {editable ? "Editing" : "Edit"}
-              </Button>
-            )}
+            {actions}
             {onRun && (
               <Button size="sm" variant="default" onClick={onRun} title="Run Python Code">
                 <Play aria-hidden="true" />
@@ -311,6 +387,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           </>
         }
       >
+        {!editable && <p className="text-muted-foreground px-3 py-1 text-xs">Read only editor</p>}
         <div className="min-h-0 flex-1">
           <MonacoCodeEditorComponent
             code={activeTab.code}

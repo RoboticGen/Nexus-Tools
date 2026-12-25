@@ -5,7 +5,7 @@ import { copyCode, exportCode } from "@nexus-tools/design-system/lib/code-files"
 
 import type { useDevice } from "@nexus-tools/design-system/hooks/use-device";
 
-type CodeAndOutputProps = Pick<React.ComponentProps<typeof CodeEditor>, "code" | "onChange" | "isEditing" | "onEditToggle" | "defaultFileName"> & {
+type CodeAndOutputProps = Pick<React.ComponentProps<typeof CodeEditor>, "code" | "onChange" | "isEditing" | "defaultFileName" | "singleFile" | "actions" | "keepClosedFiles" | "onFilesChange"> & {
   device: ReturnType<typeof useDevice>;
   /** The program run in the browser. */
   output: string;
