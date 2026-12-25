@@ -16,6 +16,7 @@
     "@nexus-tools/blockly-python-generator": "workspace:*",
     "@nexus-tools/esp32-uploader": "workspace:*",
     "@nexus-tools/micropython-esp32": "workspace:*",
+    "@nexus-tools/projects": "workspace:*",
     "@nexus-tools/pyodide-executor": "workspace:*",
     "blockly": "^13.5.1",
     "lucide-react": "^1.32.0",

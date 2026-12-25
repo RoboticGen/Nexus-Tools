@@ -11,3 +11,8 @@
   here and not in the package's own theme.css.
 */
 @source '../../../../packages/design-system/src/**/*.{ts,tsx}';
+
+/* Blockly's "Copied. Press Control + V to paste." message. */
+.blocklyToast[data-toast-id="copiedHint"] {
+  display: none;
+}
