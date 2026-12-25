@@ -6,18 +6,20 @@ import type { Point } from "@/sim/track";
 
 // Pixel dimensions. A thin dark outline separates the controls from both floor themes.
 function arrowShape(length: number, head: number, shaft: number) {
+  const tail = -length - 10;
   const shape = new THREE.Shape();
-  shape.moveTo(-length, -shaft);
+  shape.moveTo(tail, -shaft);
   shape.lineTo(-1, -shaft);
   shape.lineTo(-1, -head);
   shape.lineTo(length, 0);
   shape.lineTo(-1, head);
   shape.lineTo(-1, shaft);
-  shape.lineTo(-length, shaft);
+  shape.lineTo(tail, shaft);
   shape.closePath();
   return shape;
 }
 
+export const MARKER = "build-marker";
 const outline = arrowShape(11, 10, 4);
 const arrow = arrowShape(9, 7, 2.5);
 const overlay = { transparent: true, depthTest: false, depthWrite: false, toneMapped: false };
@@ -53,7 +55,7 @@ export function BuildMarker({ from, to, height, isArrow = false, onPointerDown }
   });
 
   return (
-    <group ref={ref} onPointerDown={onPointerDown}>
+    <group name={MARKER} ref={ref} onPointerDown={onPointerDown}>
       <mesh renderOrder={10}>
         {isArrow ? <shapeGeometry args={[outline]} /> : <circleGeometry args={[7, 32]} />}
         <meshBasicMaterial {...overlay} color="#132e38" />
@@ -64,7 +66,7 @@ export function BuildMarker({ from, to, height, isArrow = false, onPointerDown }
       </mesh>
       {/* The touch target stays larger than the icon. */}
       <mesh visible={false}>
-        <circleGeometry args={[15, 16]} />
+        <circleGeometry args={[isArrow ? 20 : 15, 16]} />
       </mesh>
     </group>
   );

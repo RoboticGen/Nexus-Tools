@@ -6,22 +6,25 @@
 // Shift+drag over pieces selects them).
 
 import { BRAND } from "@nexus-tools/design-system/lib/palette";
-import { CameraControls, Edges, Grid } from "@react-three/drei";
+import { Edges } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useStore } from "zustand";
 
-import { BLOCK, getDef, isBlock, type PieceDef } from "@/builder/catalog";
+import { BLOCK, getDef, isBlock, TAPE_W, type PieceDef } from "@/builder/catalog";
 import { blockEnds, curveExtensions, endNear, growOptions, place, sameBlock, stepBlock } from "@/builder/grid";
 import { builder, onlySelected, redo, undo, type Item } from "@/builder/store";
 import { checkWorld } from "@/builder/validate";
+import { WALL_T } from "@/sim/mujoco-world";
 
-import { BuildMarker } from "./build-marker";
+import { BuildMarker, MARKER } from "./build-marker";
 import { sceneApi, startDrag, startRowDrag, startSelect } from "./interaction";
+import { bandShape, type PieceColors } from "./meshes";
 import { PieceVisual } from "./piece-visual";
+import { Floor } from "../floor";
+import { FloorCamera } from "../floor-camera";
 
-import type { PieceColors } from "./meshes";
 import type { SceneColors } from "../world-scene";
 import type { CameraControlsImpl } from "@react-three/drei";
 
@@ -33,6 +36,7 @@ const NUDGE = 0.01;
 const END_REACH = 0.05;
 const ROW_OPACITY = 0.35;
 const GROW_OPACITY = 0.25;
+const CURVE_ARROW = 0.07;
 const TURN = Math.PI / 4;
 
 /** How far the built world reaches from the origin, for the camera and the shadows. */
@@ -80,12 +84,15 @@ function useBuilderKeys() {
 
 // A box around the piece: an easy target for fingers, even on a flat line piece. With a colour it shows:
 // gold when selected, red when the robot can't start there. The border keeps its width when zoomed out.
+// Around a curve it bends too: a straight box would cover the floor inside the bend, and the arrows.
 function PieceBox({ def, color }: { def: PieceDef; color?: string }) {
   const { cx, cy, hx, hy, h } = def.footprint;
   const height = Math.max(h, 0.03) + 0.01;
+  const band = useMemo(() => (def.curved ? bandShape(def.paths[0], (def.kind === "wall" ? WALL_T : TAPE_W / 2) + 0.01) : null), [def]);
+  const extrude = useMemo(() => ({ depth: height, bevelEnabled: false }), [height]);
   return (
-    <mesh name={PIECE_BOX} position={[cx, height / 2, -cy]}>
-      <boxGeometry args={[hx * 2 + 0.02, height, hy * 2 + 0.02]} />
+    <mesh name={PIECE_BOX} position={band ? [0, 0, 0] : [cx, height / 2, -cy]} rotation-x={band ? -Math.PI / 2 : 0}>
+      {band ? <extrudeGeometry args={[band, extrude]} /> : <boxGeometry args={[hx * 2 + 0.02, height, hy * 2 + 0.02]} />}
       <meshBasicMaterial key={color} color={color} transparent opacity={0.45} colorWrite={!!color} depthWrite={false} />
       {color && <Edges color={color} lineWidth={3} />}
     </mesh>
@@ -97,6 +104,7 @@ function PlacedItem({ item, colors, selected, bad }: { item: Item; colors: Scene
   if (!def) return null;
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button > 0) return; // right button pans
+    if (e.intersections.some((hit) => hit.eventObject.name === MARKER)) return; // a dot or arrow is drawn over the piece
     e.stopPropagation();
     const s = builder.getState();
     if (!s.selected.includes(item.id)) s.select([item.id]);
@@ -177,9 +185,10 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
       e.stopImmediatePropagation();
       // The same step per notch as CameraControls.
       const next = THREE.MathUtils.clamp(distance * 0.95 ** (-e.deltaY / (e.deltaMode === 1 ? 3 : 30)), c.minDistance, c.maxDistance);
-      pos.sub(floor).multiplyScalar(next / distance).add(floor);
       target.sub(floor).multiplyScalar(next / distance).add(floor);
-      void c.setLookAt(...pos.toArray(), ...target.toArray(), true);
+      // Only moves and zooms: setLookAt would also set the angle, and turn back a view turned past 180°.
+      void c.moveTo(...target.toArray(), true);
+      void c.dollyTo(next, true);
     };
     const canvas = get().gl.domElement;
     canvas.addEventListener("wheel", onWheel, { capture: true, passive: false });
@@ -211,6 +220,7 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
       const d = r / Math.tan((25 * Math.PI) / 180);
       if (top) void c.setLookAt(cx, d, -cy + 0.001, cx, 0, -cy, true);
       else void c.setLookAt(cx, d * 0.7, -cy + d * 0.75, cx, 0, -cy, true);
+      c.normalizeRotations(); // turn the short way round
     };
     sceneApi.frame = () => fit(false);
     sceneApi.top = () => fit(true);
@@ -262,21 +272,8 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
 
   return (
     <>
-      <CameraControls ref={controls} makeDefault minDistance={0.15} maxDistance={30} maxPolarAngle={Math.PI / 2 - 0.05} smoothTime={0.2} />
-      <mesh rotation-x={-Math.PI / 2} receiveShadow onPointerDown={onFloorDown} onClick={onFloorClick}>
-        <planeGeometry args={[200, 200]} />
-        <meshStandardMaterial color={colors.floor} roughness={1} />
-      </mesh>
-      <Grid
-        infiniteGrid
-        cellSize={BLOCK}
-        sectionSize={BLOCK * 5}
-        cellColor={colors.grid}
-        sectionColor={colors.wall}
-        sectionThickness={0.8}
-        fadeDistance={25}
-        position-y={0.001}
-      />
+      <FloorCamera ref={controls} maxDistance={30} />
+      <Floor cell={BLOCK} colors={colors} onPointerDown={onFloorDown} onClick={onFloorClick} />
       <group ref={pieces}>
         {items.map((it) => (
           <PlacedItem key={it.id} item={shown(it)} colors={colors} selected={selected.includes(it.id)} bad={it.id === badRobot} />
@@ -341,6 +338,8 @@ function GrowGhosts({ item, items, colors }: { item: Item; items: Item[]; colors
     const arc = def.curved ? curveExtensions(item, from)[0] : null;
     const pose = arc?.pose ?? stepBlock(from, dir);
     const preview = arc ? getDef(arc.def)! : def;
+    // A curve grows in short steps: its arrow points further out, clear of the end's own handle.
+    const reach = def.curved ? CURVE_ARROW / Math.hypot(...dir) : BLOCK;
     const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
       if (e.button > 0) return;
       e.stopPropagation();
@@ -359,7 +358,7 @@ function GrowGhosts({ item, items, colors }: { item: Item; items: Item[]; colors
         </group>
         <BuildMarker
           from={from}
-          to={[from[0] + dir[0] * BLOCK, from[1] + dir[1] * BLOCK]}
+          to={[from[0] + dir[0] * reach, from[1] + dir[1] * reach]}
           height={def.footprint.h}
           isArrow
           onPointerDown={onPointerDown}
