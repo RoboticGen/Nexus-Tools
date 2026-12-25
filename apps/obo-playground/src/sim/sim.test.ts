@@ -436,7 +436,7 @@ describe("living room", () => {
     expect(notes.some((m) => m.startsWith("Time's up!"))).toBe(true);
   });
 
-  // Its turns are random, so try a few seeds: each run took 68 to 128 s over 30 seeds.
+  // Its turns are random, so try a few seeds: each run took 69 to 122 s over 30 seeds.
   it.each([1, 2, 3])("the robot vacuum example cleans the target share in time (seed %i)", async (seed) => {
     vi.spyOn(Math, "random").mockImplementation(mulberry32(seed));
     const { sim, notes } = await runBlocks(roomba());

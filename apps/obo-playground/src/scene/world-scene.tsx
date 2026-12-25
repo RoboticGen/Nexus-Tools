@@ -204,8 +204,6 @@ function CrossingMeshes({ simulation, crossing, extent }: { simulation: Simulati
   );
 }
 
-const FURNITURE = ["#b5654a", "#8a6a4f", "#219cbc", "#fdb713"];
-
 // Dust over the floor that still needs cleaning, repainted only when the coverage changes.
 function Dirt({ simulation, grid, color }: { simulation: SimulationClient; grid: CleanGrid; color: string }) {
   const { cols, rows, cell, x0, y0 } = grid;
@@ -280,16 +278,13 @@ function TrackMeshes({ simulation, track, colors }: { simulation: SimulationClie
         </mesh>
       ))}
       {track.furniture?.map((f, i) => {
-        const look = f.look && getDef(f.look.def);
-        return look ? (
-          <group key={i} position={[f.look!.x, 0, -f.look!.y]} rotation-y={f.look!.rot}>
-            <PieceVisual def={look} colors={pieceColors} />
-          </group>
-        ) : (
-        <mesh key={i} position={[f.x, f.h / 2, -f.y]} rotation-y={f.rot ?? 0} castShadow receiveShadow>
-          <boxGeometry args={[f.hx * 2, f.h, f.hy * 2]} />
-          <meshStandardMaterial color={FURNITURE[i % FURNITURE.length]} roughness={0.8} />
-        </mesh>
+        const def = getDef(f.look.def);
+        return (
+          def && (
+            <group key={i} position={[f.look.x, 0, -f.look.y]} rotation-y={f.look.rot}>
+              <PieceVisual def={def} colors={pieceColors} />
+            </group>
+          )
         );
       })}
       {track.clean && <Dirt simulation={simulation} grid={track.clean} color={colors.dirt} />}

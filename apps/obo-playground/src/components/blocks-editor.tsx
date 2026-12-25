@@ -1,6 +1,6 @@
 "use client";
 
-import { FixedScaleFlyout, OboCategory } from "@nexus-tools/blockly-python-generator";
+import { downloadBlocks, importBlocks, registerToolbox, replaceProgram, restoreBlocks, saveBlocks } from "@nexus-tools/blockly-python-generator";
 import { BlocklyPanel } from "@nexus-tools/design-system/components/ui/blockly-panel";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import {
@@ -10,12 +10,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@nexus-tools/design-system/components/ui/dropdown-menu";
-import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
-import { DARK_CLASS } from "@nexus-tools/design-system/lib/theme";
+import { useBlockly } from "@nexus-tools/design-system/hooks/use-blockly";
+import { pickFile } from "@nexus-tools/design-system/lib/code-files";
 import * as Blockly from "blockly";
-import "blockly/blocks";
 import { ChevronDown, Download, Eraser, FolderOpen, Upload } from "lucide-react";
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 
 import { EXAMPLE_XML } from "@/blocks/examples";
@@ -26,32 +25,18 @@ import { workspaceToPython } from "@/blocks/robot-python";
 import type { Track } from "@/sim/track";
 
 const STORAGE_KEY = "obo-playground.blocks";
+registerToolbox();
 
 function loadExample(workspace: Blockly.Workspace, xml = EXAMPLE_XML) {
-  workspace.clear();
-  Blockly.Xml.domToWorkspace(Blockly.utils.xml.textToDom(xml), workspace);
+  replaceProgram(workspace, () => {
+    workspace.clear();
+    Blockly.Xml.domToWorkspace(Blockly.utils.xml.textToDom(xml), workspace);
+  });
 }
 
-// Storage can throw (blocked site data, sandboxed iframes); the workspace must still work.
+/** The program from last time, or the first example. */
 function restore(workspace: Blockly.Workspace) {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      Blockly.serialization.workspaces.load(JSON.parse(saved), workspace);
-      return;
-    }
-  } catch {
-    // fall through to the example
-  }
-  loadExample(workspace);
-}
-
-function save(workspace: Blockly.Workspace) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(Blockly.serialization.workspaces.save(workspace)));
-  } catch {
-    // not saved this time; nothing else depends on it
-  }
+  if (!restoreBlocks(workspace, STORAGE_KEY)) loadExample(workspace);
 }
 
 /**
@@ -92,107 +77,44 @@ export function BlocksEditor({
   /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
   groupActions?: boolean;
 }) {
-  const divRef = useRef<HTMLDivElement>(null);
-  const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [workspace, setWorkspace] = useState<Blockly.WorkspaceSvg | null>(null);
-  const blocklyTheme = useTheme().resolvedTheme === "dark" ? darkTheme : theme;
-
-  // setTheme, not re-inject: re-injecting would drop the blocks.
+  // Until the visible workspace is drawn: Run compiles the saved program, and an example is saved,
+  // so the workspace opens with it.
   useEffect(() => {
-    if (workspace && workspace.getTheme() !== blocklyTheme) workspace.setTheme(blocklyTheme);
-  }, [workspace, blocklyTheme]);
-
-  useEffect(() => {
-    const div = divRef.current;
-    if (!div) return;
-    Blockly.registry.register(
-      Blockly.registry.Type.TOOLBOX_ITEM,
-      Blockly.ToolboxCategory.registrationName,
-      OboCategory,
-      true,
-    );
-
-    Blockly.registry.register(
-      Blockly.registry.Type.FLYOUTS_VERTICAL_TOOLBOX,
-      Blockly.registry.DEFAULT,
-      FixedScaleFlyout,
-      true,
-    );
-
-    // Until the visible workspace is injected: Run compiles the saved program, and an example is
-    // saved, so the workspace opens with it.
     getCodeRef.current = () => withSaved(compileWorkspace);
     loadBlocksRef.current = (xml) =>
       withSaved((workspace) => {
         loadExample(workspace, xml);
-        save(workspace);
+        saveBlocks(workspace, STORAGE_KEY);
       });
-
-    // Inject only once the container has a real size: Next's dynamic import and flex
-    // percentages can take several layout passes. Later sizes come from splitter drags,
-    // which never fire window.resize, so Blockly has to be told.
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry || entry.contentRect.width <= 0 || entry.contentRect.height <= 0) return;
-      if (workspaceRef.current) {
-        Blockly.svgResize(workspaceRef.current);
-        return;
-      }
-      const workspace = Blockly.inject(div, {
-        toolbox,
-        // Read off <html> so the first paint is already right; the effect above handles later toggles.
-        theme: document.documentElement.classList.contains(DARK_CLASS) ? darkTheme : theme,
-        renderer: "zelos",
-        // Served from public/media (copied from the blockly package): the page's cross-origin
-        // isolation headers (next.config.js) block Blockly's default, static.blockly.com.
-        media: "/media/",
-        trashcan: true,
-        grid: { spacing: 20, length: 1, colour: "#888", snap: false },
-        zoom: { controls: true, wheel: true, pinch: true, startScale: window.innerWidth <= 768 ? 0.7 : 0.85, maxScale: 1.5, minScale: 0.5, scaleSpeed: 1.2 },
-        // wheel off so a two-finger swipe zooms, as in the 3D view; dragging the background pans.
-        move: { scrollbars: { horizontal: true, vertical: true }, drag: true, wheel: false },
-      });
-      restore(workspace);
-      workspace.addChangeListener((e: Blockly.Events.Abstract) => {
-        if (e.isUiEvent || e.type === Blockly.Events.FINISHED_LOADING || workspace.isDragging()) return;
-        save(workspace);
-      });
-      workspaceRef.current = workspace;
-      setWorkspace(workspace);
-      getCodeRef.current = () => compileWorkspace(workspace);
-      if (getPythonRef) getPythonRef.current = () => workspaceToPython(workspace);
-      loadBlocksRef.current = (xml) => loadExample(workspace, xml);
-    });
-    observer.observe(div);
-
     return () => {
-      observer.disconnect();
       getCodeRef.current = null;
       if (getPythonRef) getPythonRef.current = null;
       loadBlocksRef.current = null;
-      workspaceRef.current?.dispose();
-      workspaceRef.current = null;
-      setWorkspace(null);
     };
   }, [getCodeRef, getPythonRef, loadBlocksRef]);
 
+  const { ref, workspace } = useBlockly({
+    toolbox,
+    theme,
+    darkTheme,
+    onReady: (workspace) => {
+      restore(workspace);
+      getCodeRef.current = () => compileWorkspace(workspace);
+      if (getPythonRef) getPythonRef.current = () => workspaceToPython(workspace);
+      loadBlocksRef.current = (xml) => loadExample(workspace, xml);
+    },
+    onChange: (workspace) => saveBlocks(workspace, STORAGE_KEY),
+  });
+
   const onExport = () => {
-    const workspace = workspaceRef.current;
     if (!workspace) return;
     const file = projectFile(Blockly.serialization.workspaces.save(workspace), world.key, world.track);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `obo-playground-${world.track.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadBlocks(`obo-playground-${world.track.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`, file);
   };
 
-  const onImport = async (event: ChangeEvent<HTMLInputElement>) => {
-    const workspace = workspaceRef.current;
-    const file = event.target.files?.[0];
-    event.target.value = ""; // lets the same file be picked again
-    if (!workspace || !file) return;
+  const onImport = async () => {
+    if (!workspace) return;
+    const file = await pickFile(".json,application/json");
     let project;
     try {
       project = readProjectFile(await file.text());
@@ -200,12 +122,7 @@ export function BlocksEditor({
       toast.error((err as Error).message);
       return;
     }
-    // load() clears the workspace first, so a file that fails halfway must not cost the student their blocks.
-    const before = Blockly.serialization.workspaces.save(workspace);
-    try {
-      Blockly.serialization.workspaces.load(project.blocks as Blockly.serialization.blocks.State, workspace);
-    } catch {
-      Blockly.serialization.workspaces.load(before, workspace);
+    if (!importBlocks(workspace, project.blocks as object)) {
       toast.error("Those blocks couldn't be loaded. Your blocks are unchanged.");
       return;
     }
@@ -214,7 +131,6 @@ export function BlocksEditor({
   };
 
   const onClear = () => {
-    const workspace = workspaceRef.current;
     if (!workspace) return;
     Blockly.dialog.confirm("Remove all blocks?", (ok) => {
       if (ok) workspace.clear();
@@ -239,7 +155,7 @@ export function BlocksEditor({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-48">
-              <DropdownMenuItem onSelect={() => fileRef.current?.click()}>
+              <DropdownMenuItem onSelect={() => void onImport()}>
                 <Upload aria-hidden="true" />
                 Import from file…
               </DropdownMenuItem>
@@ -254,13 +170,11 @@ export function BlocksEditor({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {/* Outside the menu, so closing it doesn't unmount the input while the file picker is open. */}
-          <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={onImport} />
         </>
       }
     >
       {/* Blockly measures this element; min-h-0 lets the flex parent shrink it below its content. */}
-      <div ref={divRef} className="h-full min-h-0 w-full overflow-hidden" />
+      <div ref={ref} className="h-full min-h-0 w-full overflow-hidden" />
     </BlocklyPanel>
   );
 }

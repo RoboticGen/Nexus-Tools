@@ -7,6 +7,8 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { Component, Suspense, useLayoutEffect, useMemo, type ReactNode } from "react";
 
+import { RIDE_H } from "@/sim/mujoco-world";
+
 import type { SimulationClient } from "@/sim/simulation-client";
 import type * as THREE from "three";
 
@@ -85,10 +87,12 @@ function ParkedModel() {
 
 export function ParkedOboCar() {
   return (
-    <ModelBoundary>
-      <Suspense fallback={null}>
-        <ParkedModel />
-      </Suspense>
-    </ModelBoundary>
+    <group position-y={RIDE_H}>
+      <ModelBoundary>
+        <Suspense fallback={null}>
+          <ParkedModel />
+        </Suspense>
+      </ModelBoundary>
+    </group>
   );
 }

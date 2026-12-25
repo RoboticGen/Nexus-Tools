@@ -11,7 +11,7 @@ import { Car, Grid3x3, Joystick, Maximize2, Play, Puzzle, RotateCcw, Square } fr
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 
-import { BLOCK, getDef, isBlock } from "@/builder/catalog";
+import { ARC_STEP, BLOCK, getDef, isBlock } from "@/builder/catalog";
 import { builder } from "@/builder/store";
 import { checkWorld } from "@/builder/validate";
 import { BuildIntro } from "@/components/builder/build-intro";
@@ -62,6 +62,7 @@ export function WorldPanel({
   const items = useStore(builder, (s) => s.items);
   const check = useMemo(() => checkWorld(items), [items]);
 
+  const buildView = useStore(builder, (s) => s.cameraView);
   const engine = snap.engine;
   const badge = ENGINE_BADGE[engine];
 
@@ -87,15 +88,23 @@ export function WorldPanel({
   }
   useEffect(() => {
     if (!buildIntro) return;
-    const timer = setTimeout(() => setBuildIntro(0), 1500);
-    return () => clearTimeout(timer);
+    const dismiss = () => setBuildIntro(0);
+    const timer = setTimeout(dismiss, 1500);
+    const events = ["pointerdown", "keydown", "wheel"] as const;
+    for (const event of events) window.addEventListener(event, dismiss, { capture: true, passive: true });
+    return () => {
+      clearTimeout(timer);
+      for (const event of events) window.removeEventListener(event, dismiss, true);
+    };
   }, [buildIntro]);
   const selectedName = useStore(builder, (s) => {
     const it = s.items.find((i) => i.id === s.selected);
     return it ? (getDef(it.def)?.name ?? null) : null;
   });
   const selectedIsBlock = useStore(builder, (s) => isBlock(getDef(s.items.find((i) => i.id === s.selected)?.def ?? "")));
-  const rowLength = useStore(builder, (s) => s.row?.poses.length ?? null);
+  const row = useStore(builder, (s) => s.row);
+  const rowLength = row?.poses.length ?? null;
+  const pieceLength = row && getDef(row.def)?.curved ? BLOCK * getDef(row.def)!.arcSteps! * ARC_STEP : BLOCK;
 
   return (
     <Panel
@@ -161,16 +170,16 @@ export function WorldPanel({
               aria-label="Camera"
               className="bg-card/85 absolute top-2 right-2 flex flex-col gap-0.5 rounded-xl border p-1 shadow-sm backdrop-blur"
             >
-              <Button size="icon-lg" variant="ghost" aria-label="Show everything (F)" title="Show everything (F)" onClick={() => sceneApi.frame?.()}>
-                <Maximize2 aria-hidden="true" className="text-brand-teal" />
+              <Button size="icon-sm" variant={buildView === "frame" ? "default" : "ghost"} aria-pressed={buildView === "frame"} aria-label="Show everything (F)" title="Show everything (F)" onClick={() => sceneApi.frame?.()}>
+                <Maximize2 aria-hidden="true" className={buildView === "frame" ? undefined : "text-brand-teal"} />
               </Button>
-              <Button size="icon-lg" variant="ghost" aria-label="Look from the top" title="Look from the top" onClick={() => sceneApi.top?.()}>
-                <Grid3x3 aria-hidden="true" className="text-brand-teal" />
+              <Button size="icon-sm" variant={buildView === "top" ? "default" : "ghost"} aria-pressed={buildView === "top"} aria-label="Look from the top" title="Look from the top" onClick={() => sceneApi.top?.()}>
+                <Grid3x3 aria-hidden="true" className={buildView === "top" ? undefined : "text-brand-teal"} />
               </Button>
             </div>
             {rowLength !== null ? (
               <Badge variant="secondary" className="pointer-events-none absolute right-2 bottom-2 font-mono tabular-nums">
-                {rowLength} {rowLength === 1 ? "block" : "blocks"} · {Math.round(rowLength * BLOCK * 100)} cm
+                {rowLength} {rowLength === 1 ? "block" : "blocks"} · {Math.round(rowLength * pieceLength * 100)} cm
               </Badge>
             ) : (
               selectedName && (

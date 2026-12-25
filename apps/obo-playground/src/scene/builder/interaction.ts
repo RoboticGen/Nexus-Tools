@@ -3,9 +3,10 @@
 // keeps working over the 3D view, with mouse or touch.
 
 import { getDef } from "@/builder/catalog";
-import { place, rowAlong, rowTo, stepBlock } from "@/builder/grid";
-import { builder } from "@/builder/store";
+import { blockEnds, curveExtensions, place, rowAlong, rowTo, stepBlock } from "@/builder/grid";
+import { builder, type Item } from "@/builder/store";
 
+import type { Pose } from "@/builder/geom";
 import type { CameraControlsImpl } from "@react-three/drei";
 
 /** Filled in by the builder scene while it is mounted. */
@@ -18,16 +19,20 @@ export const sceneApi: {
 
 const START_PX = 6; // a press that moves less than this is a tap, not a drag
 
-export interface DragStart {
+/** The press a drag starts from. */
+interface Press {
+  clientX: number;
+  clientY: number;
+  pointerId: number;
+}
+
+export interface DragStart extends Press {
   def: string;
   /** The item being moved, or null for a new piece from the palette. */
   id: string | null;
   rot: number;
   /** From the pointer's floor point to the piece's origin, so it doesn't jump under the finger. */
   offset: [number, number];
-  clientX: number;
-  clientY: number;
-  pointerId: number;
 }
 
 let active: (() => void) | null = null;
@@ -40,18 +45,35 @@ function setOrbit(enabled: boolean) {
   (c as unknown as { _domElement?: HTMLElement })._domElement?.style.setProperty("touch-action", "none");
 }
 
+/** Follows the pointer from a press until it lets go. A press that barely moves is a tap: `onEnd` gets moved = false. */
+function track(press: Press, onMove: (e: PointerEvent) => void, onEnd: (commit: boolean, moved: boolean) => void) {
+  const listeners = new AbortController();
+  let moved = false;
+  const end = (commit: boolean) => {
+    listeners.abort();
+    active = null;
+    setOrbit(true);
+    onEnd(commit, moved);
+  };
+  const on = (type: "pointermove" | "pointerup" | "pointercancel", listener: (e: PointerEvent) => void) =>
+    window.addEventListener(type, (e) => e.pointerId === press.pointerId && listener(e), { signal: listeners.signal });
+  on("pointermove", (e) => {
+    moved ||= Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) >= START_PX;
+    if (moved) onMove(e);
+  });
+  on("pointerup", () => end(true));
+  on("pointercancel", () => end(false));
+  active = () => end(false);
+}
+
 export function startDrag(start: DragStart) {
   active?.();
   if (!getDef(start.def)) return;
   const fromPalette = start.id === null;
-  let moved = false;
   // pressing a piece in the world must never orbit the camera, even before it moves
   if (!fromPalette) setOrbit(false);
 
   const onMove = (e: PointerEvent) => {
-    if (e.pointerId !== start.pointerId) return;
-    if (!moved && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < START_PX) return;
-    moved = true;
     setOrbit(false);
     const s = builder.getState();
     const p = sceneApi.floorAt?.(e.clientX, e.clientY) ?? null;
@@ -64,12 +86,7 @@ export function startDrag(start: DragStart) {
     s.setDrag({ id: start.id, def: start.def, ...at, visible: true });
   };
 
-  const finish = (commit: boolean) => {
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", onUp);
-    window.removeEventListener("pointercancel", onCancel);
-    active = null;
-    setOrbit(true);
+  const finish = (commit: boolean, moved: boolean) => {
     const s = builder.getState();
     const d = s.drag;
     s.setDrag(null);
@@ -82,25 +99,17 @@ export function startDrag(start: DragStart) {
       s.setPlacing(s.placing === start.def ? null : start.def);
     }
   };
-  const onUp = (e: PointerEvent) => e.pointerId === start.pointerId && finish(true);
-  const onCancel = (e: PointerEvent) => e.pointerId === start.pointerId && finish(false);
-
-  window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", onUp);
-  window.addEventListener("pointercancel", onCancel);
-  active = () => finish(false);
+  track(start, onMove, finish);
 }
 
-export interface RowStart {
+export interface RowStart extends Press {
+  item: Item;
   /** The block kind to draw: the block whose end was pressed. */
   def: string;
   /** That end: a grid point. */
   from: [number, number];
   /** Set when a faint block was grabbed: the row only grows that way, and a tap adds that block. */
   dir?: [number, number];
-  clientX: number;
-  clientY: number;
-  pointerId: number;
 }
 
 /**
@@ -111,35 +120,39 @@ export interface RowStart {
 export function startRowDrag(start: RowStart) {
   active?.();
   setOrbit(false); // the press is on a block: never orbit
-  let moved = false;
   const { dir } = start;
-  if (dir) builder.getState().setRow({ def: start.def, from: start.from, poses: [stepBlock(start.from, dir)] });
+  const def = getDef(start.def);
+  const curves = def?.curved ? curveExtensions(start.item, start.from) : null;
+  if (curves) {
+    const ends = builder.getState().items
+      .filter((it) => it.id !== start.item.id && getDef(it.def)?.kind === def?.kind)
+      .flatMap(blockEnds);
+    const join = curves.findIndex(({ end }) => ends.some(([x, y]) => Math.hypot(x - end[0], y - end[1]) < 0.0001));
+    if (join >= 0) curves.length = join + 1;
+  }
+  if (dir) builder.getState().setRow({ def: curves?.[0].def ?? start.def, from: start.from, poses: [curves?.[0].pose ?? stepBlock(start.from, dir)] });
 
   const onMove = (e: PointerEvent) => {
-    if (e.pointerId !== start.pointerId) return;
-    if (!moved && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < START_PX) return;
-    moved = true;
     const p = sceneApi.floorAt?.(e.clientX, e.clientY);
     // off the floor: keep the row as it was rather than dropping it
-    if (p) builder.getState().setRow({ def: start.def, from: start.from, poses: dir ? rowAlong(start.from, dir, p) : rowTo(start.from, p) });
+    if (!p) return;
+    let poses: Pose[];
+    if (curves) {
+      const distances = curves.map(({ end: [x, y] }) => Math.hypot(p[0] - x, p[1] - y));
+      const arc = curves[distances.indexOf(Math.min(...distances))];
+      builder.getState().setRow({ def: arc.def, from: start.from, poses: [arc.pose] });
+      return;
+    } else {
+      poses = dir ? rowAlong(start.from, dir, p) : rowTo(start.from, p);
+    }
+    builder.getState().setRow({ def: start.def, from: start.from, poses });
   };
 
-  const finish = (commit: boolean) => {
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", onUp);
-    window.removeEventListener("pointercancel", onCancel);
-    active = null;
-    setOrbit(true);
+  const finish = (commit: boolean, moved: boolean) => {
     const s = builder.getState();
     const row = s.row;
     s.setRow(null);
     if (commit && (moved || dir) && row?.poses.length) s.addRow(row.def, row.poses);
   };
-  const onUp = (e: PointerEvent) => e.pointerId === start.pointerId && finish(true);
-  const onCancel = (e: PointerEvent) => e.pointerId === start.pointerId && finish(false);
-
-  window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", onUp);
-  window.addEventListener("pointercancel", onCancel);
-  active = () => finish(false);
+  track(start, onMove, finish);
 }
