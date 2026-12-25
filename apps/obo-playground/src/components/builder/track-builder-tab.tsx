@@ -1,20 +1,21 @@
 "use client";
 
 import { Input } from "@nexus-tools/design-system/components/ui/input";
-import { Label } from "@nexus-tools/design-system/components/ui/label";
-import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
-import { Hammer, Play } from "lucide-react";
+import { Globe, Hammer, Play } from "lucide-react";
 import { useMemo } from "react";
 import { useStore } from "zustand";
 
 import { builder } from "@/builder/store";
 import { checkWorld } from "@/builder/validate";
+import { ModeSwitch } from "@/components/mode-switch";
 import { WorldList, type Example } from "@/components/world-menu";
 
 import { Palette } from "./palette";
-import { WorldSourceSwitch, type WorldSource } from "./world-source-switch";
 
 import type { PieceColors } from "@/scene/builder/meshes";
+
+/** Preset worlds or the student's own. */
+export type WorldSource = "preset" | "custom";
 
 /**
  * The Track builder tab in the right panel: everything about the student's own world in one place.
@@ -48,50 +49,38 @@ export function TrackBuilderTab({
 
   return (
     <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
-      <WorldSourceSwitch value={source} onChange={onSourceChange} className="w-full shrink-0 [&>*]:flex-1" />
+      <ModeSwitch
+        label="Which world"
+        large
+        value={source}
+        onChange={onSourceChange}
+        options={[
+          { value: "preset", label: "Preset world", title: "Pick one of the ready-made worlds", icon: Globe, iconClass: "text-brand-teal" },
+          { value: "custom", label: "My world", title: "Build your own world from pieces", icon: Hammer, iconClass: "text-brand-green" },
+        ]}
+      />
       {custom ? (
         <>
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="world-name" className="text-muted-foreground text-xs font-normal">
-                World name
-              </Label>
-              <Input
-                id="world-name"
-                value={worldName}
-                maxLength={32}
-                onChange={(e) => builder.getState().rename(e.target.value)}
-                className="h-8 text-sm"
-              />
-            </div>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
+          <div className="mb-1.5 flex items-center gap-3">
+            <Input
+              aria-label="World name"
+              title="World name"
+              placeholder="World name"
+              value={worldName}
+              maxLength={32}
+              onChange={(e) => builder.getState().rename(e.target.value)}
+              className="h-7 min-w-0 flex-1 text-sm"
+            />
+            <ModeSwitch
+              label="Build or play your world"
               value={buildMode}
-              onValueChange={(v) => {
-                if (v === "play") onPlay();
-                else if (v === "build") onBuild();
-              }}
-              aria-label="Build or play your world"
-              className="w-full [&>*]:flex-1"
-            >
-              <ToggleGroupItem value="build" title="Build: add and move pieces">
-                <Hammer aria-hidden="true" className="text-brand-green" />
-                Build
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="play"
-                disabled={!check.ok}
-                title={check.ok ? "Play: drive in your world" : (check.problem ?? undefined)}
-              >
-                <Play aria-hidden="true" className="text-brand-teal" />
-                Play
-              </ToggleGroupItem>
-            </ToggleGroup>
-            {check.robot && check.problem && <p className="text-muted-foreground text-xs">{check.problem}</p>}
+              onChange={(mode) => (mode === "play" ? onPlay() : onBuild())}
+              options={[
+                { value: "build", label: "Build", title: "Build: add and move pieces", icon: Hammer, iconClass: "text-brand-green" },
+                { value: "play", label: "Play", title: check.problem ?? "Play: drive in your world", icon: Play, iconClass: "text-brand-teal", disabled: !check.ok },
+              ]}
+            />
           </div>
-          <div className="border-border border-t" />
           {building ? (
             <Palette colors={colors} />
           ) : (

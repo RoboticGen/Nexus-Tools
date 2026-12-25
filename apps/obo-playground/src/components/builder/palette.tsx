@@ -78,7 +78,6 @@ export function Palette({ colors }: { colors: PieceColors }) {
   const [uploads, setUploads] = useState<PieceDef[]>(uploadDefs);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const placing = useStore(builder, (s) => s.placing);
   const items = useStore(builder, (s) => s.items);
 
   useEffect(() => {
@@ -110,33 +109,23 @@ export function Palette({ colors }: { colors: PieceColors }) {
   };
 
   const defs = category === "uploads" ? uploads : STATIC_PIECES.filter((d) => d.category === category);
-  const armed = placing ? [...STATIC_PIECES, ...uploads].find((d) => d.id === placing) : undefined;
 
   return (
     <div className="flex flex-col gap-2">
-      {/* a grid, not a segmented control: six names don't fit one row of a narrow column */}
-      <div role="radiogroup" aria-label="Piece type" className="grid grid-cols-3 gap-1">
+      <div role="group" aria-label="Piece type" className="grid grid-cols-3 gap-1.5">
         {CATEGORIES.map((c) => (
           <Button
             key={c.id}
-            role="radio"
-            aria-checked={category === c.id}
             size="sm"
-            variant={category === c.id ? "default" : "outline"}
-            className="px-1"
+            variant="outline"
+            aria-pressed={category === c.id}
+            className="aria-pressed:border-brand-teal! aria-pressed:bg-brand-teal/15! px-1"
             onClick={() => setCategory(c.id)}
           >
             {c.name}
           </Button>
         ))}
       </div>
-      {(armed || category !== "blocks") && (
-        <p aria-live="polite" className="text-muted-foreground text-xs">
-          {armed
-            ? `Tap the floor to put down the ${armed.name.toLowerCase()}. Esc cancels.`
-            : "Drag a piece into the world, or tap it, then tap the floor."}
-        </p>
-      )}
       <div role="list" aria-label="Pieces" className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-1">
         {category === "uploads" && (
           <div role="listitem">
