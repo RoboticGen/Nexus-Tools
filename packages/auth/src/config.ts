@@ -69,7 +69,6 @@ export function getAuthConfig(): NextAuthOptions {
   const clientSecret = process.env.KEYCLOAK_CLIENT_SECRET;
   const isPublicClient = !clientSecret;
   return {
-    debug: process.env.NODE_ENV === "development",
     providers: [
       KeycloakProvider({
         clientId,

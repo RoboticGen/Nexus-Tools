@@ -10,7 +10,8 @@ interface SessionProviderProps {
 
 export function SessionProvider({ children }: SessionProviderProps) {
   return (
-    <NextAuthSessionProvider basePath="/api/auth">
+    // Refreshes a signed-in session while the page stays open; it ends an hour after the last refresh.
+    <NextAuthSessionProvider basePath="/api/auth" refetchInterval={600}>
       {children}
     </NextAuthSessionProvider>
   );
