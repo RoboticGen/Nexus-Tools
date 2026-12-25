@@ -113,6 +113,13 @@ export function sameBlock(a: Item, def: string, pose: Pose): boolean {
   );
 }
 
+/** The blocks in line with `block`, from it to beside a floor point, up to the first gap. */
+export function blocksToward(items: Item[], block: Item, point: Point): Item[] {
+  const row = rowTo(blockEnds(block)[0], point).map((pose) => items.find((it) => sameBlock(it, block.def, pose)));
+  const gap = row.findIndex((it) => !it || isUpright(it.rot) !== isUpright(block.rot));
+  return (gap < 0 ? row : row.slice(0, gap)) as Item[];
+}
+
 /** Continue around the same circle from either end, up to the original piece. */
 export function curveExtensions(item: Item, from: Point) {
   const first = blockEnds(item)[0];
