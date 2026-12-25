@@ -6,7 +6,7 @@ import type {Part} from './circuit/parts';
 import type {Wire} from './circuit/solve';
 import {actions, toast, useStore} from './store';
 
-type Project = {projectName: string; parts: Part[]; wires: Wire[]; boards?: Breadboard[]; code: string};
+type Project = {projectName: string; parts: Part[]; wires: Wire[]; boards?: Breadboard[]; battery?: unknown; code: string};
 
 const toB64 = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -16,8 +16,8 @@ async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionS
 }
 
 export async function shareLink() {
-  const {projectName, parts, wires, boards, code} = useStore.getState();
-  const json = new TextEncoder().encode(JSON.stringify({projectName, parts, wires, boards, code}));
+  const {projectName, parts, wires, boards, battery, code} = useStore.getState();
+  const json = new TextEncoder().encode(JSON.stringify({projectName, parts, wires, boards, battery, code}));
   const packed = toB64(await pipe(json, new CompressionStream('deflate-raw')));
   const url = `${location.origin}${location.pathname}#p=${packed}`;
   try {
