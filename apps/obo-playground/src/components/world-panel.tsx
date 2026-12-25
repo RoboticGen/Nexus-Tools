@@ -5,22 +5,21 @@ import { Badge } from "@nexus-tools/design-system/components/ui/badge";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { Panel } from "@nexus-tools/design-system/components/ui/panel";
 import { Spinner } from "@nexus-tools/design-system/components/ui/spinner";
-import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolbar";
 import { Car, Grid3x3, Joystick, Maximize2, Play, Puzzle, RotateCcw, Square } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 
-import { ARC_STEP, BLOCK, getDef, isBlock } from "@/builder/catalog";
-import { builder, onlySelected } from "@/builder/store";
+import { builder } from "@/builder/store";
 import { checkWorld } from "@/builder/validate";
-import { BuildIntro, Key } from "@/components/builder/build-intro";
+import { BuildIntro } from "@/components/builder/build-intro";
+import { BuildMessages } from "@/components/builder/build-messages";
 import { BuilderToolbar } from "@/components/builder/builder-toolbar";
+import { ModeSwitch } from "@/components/mode-switch";
 import { sceneApi } from "@/scene/builder/interaction";
 import { WorldScene, type CameraView, type SceneColors } from "@/scene/world-scene";
 import { useSimulationSnapshot } from "@/sim/use-simulation";
 
-import type { Mode } from "@/sim/playground-sim";
 import type { SimulationClient } from "@/sim/simulation-client";
 import type { Track } from "@/sim/track";
 
@@ -97,15 +96,6 @@ export function WorldPanel({
       for (const event of events) window.removeEventListener(event, dismiss, true);
     };
   }, [buildIntro]);
-  const selectedName = useStore(builder, (s) => {
-    const it = onlySelected(s);
-    return it ? (getDef(it.def)?.name ?? null) : null;
-  });
-  const selectedIsBlock = useStore(builder, (s) => isBlock(getDef(onlySelected(s)?.def ?? "")));
-  const row = useStore(builder, (s) => s.row);
-  const rowLength = row?.poses.length ?? null;
-  const pieceLength = row && getDef(row.def)?.curved ? BLOCK * getDef(row.def)!.arcSteps! * ARC_STEP : BLOCK;
-
   return (
     <Panel
       title={
@@ -133,27 +123,19 @@ export function WorldPanel({
           {/* The divider sits in the gap and clips outside the row when the switch wraps. */}
           <div className="relative flex shrink-0">
             <ToolbarSeparator className="absolute top-1/2 -left-2 mx-0 -translate-y-1/2" />
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
+            <ModeSwitch
+              label="Driving mode"
               value={snap.mode}
-              onValueChange={(v) => v && simulation.setMode(v as Mode)}
+              onChange={(mode) => simulation.setMode(mode)}
               disabled={building}
               // Let go of focus once a mode is picked: left on the switch, the arrow keys move between its
               // two buttons (roving focus) instead of only driving the car.
               onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
-              aria-label="Driving mode"
-            >
-              <ToggleGroupItem value="program" title="Drive with your blocks">
-                <Puzzle aria-hidden="true" className="text-brand-teal" />
-                Program
-              </ToggleGroupItem>
-              <ToggleGroupItem value="manual" title="Drive with the arrow keys">
-                <Joystick aria-hidden="true" className="text-brand-green" />
-                Manual
-              </ToggleGroupItem>
-            </ToggleGroup>
+              options={[
+                { value: "program", label: "Program", title: "Drive with your blocks", icon: Puzzle, iconClass: "text-brand-teal" },
+                { value: "manual", label: "Manual", title: "Drive with the arrow keys", icon: Joystick, iconClass: "text-brand-green" },
+              ]}
+            />
           </div>
         </div>
       }
@@ -177,26 +159,8 @@ export function WorldPanel({
                 <Grid3x3 aria-hidden="true" className={buildView === "top" ? undefined : "text-brand-teal"} />
               </Button>
             </div>
-            {rowLength !== null ? (
-              <Badge variant="secondary" className="pointer-events-none absolute right-2 bottom-12 font-mono tabular-nums">
-                {rowLength} {rowLength === 1 ? "block" : "blocks"} · {Math.round(rowLength * pieceLength * 100)} cm
-              </Badge>
-            ) : (
-              selectedName && (
-                <Badge variant="secondary" className="pointer-events-none absolute right-2 bottom-12 h-auto max-w-[48%] whitespace-normal">
-                  {selectedIsBlock ? `Tap or drag a faint ${selectedName.toLowerCase()} to build` : `Drag to move · R to turn`}
-                </Badge>
-              )
-            )}
-            <p className="bg-card/85 pointer-events-none absolute inset-x-0 bottom-2 mx-auto flex w-fit items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs shadow-sm backdrop-blur">
-              <Key>Shift</Key>+<Key>Drag</Key> over pieces to select many
-            </p>
+            <BuildMessages problem={check.robot && check.problem} />
             <BuildIntro show={!!buildIntro} />
-            {check.robot && check.problem && (
-              <Badge tone="danger" className="pointer-events-none absolute bottom-12 left-2 h-auto max-w-[48%] whitespace-normal">
-                {check.problem}
-              </Badge>
-            )}
           </>
         ) : (
         <>

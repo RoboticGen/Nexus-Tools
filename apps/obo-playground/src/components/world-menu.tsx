@@ -12,16 +12,17 @@ export type Example = (typeof EXAMPLES)[number];
 export function WorldList({ trackKey, onPick }: { trackKey: string; onPick: (example: Example) => void }) {
   return (
     <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
-      <ul aria-label="Preset worlds" className="space-y-0.5">
+      {/* The rows share the height left over, so it doesn't all end up under the last one. */}
+      <ul aria-label="Preset worlds" className="flex min-h-full flex-col">
         {EXAMPLES.map((example) => {
           const selected = example.track === trackKey;
           return (
-            <li key={example.id}>
+            <li key={example.id} className="flex max-h-10 min-h-7 flex-1">
               <Button
                 variant="ghost"
                 aria-current={selected ? "true" : undefined}
                 title={`Example: ${example.title}`}
-                className="flex h-auto min-h-8 w-full justify-between px-3 py-1.5 text-left whitespace-normal aria-current:bg-muted focus-visible:ring-inset"
+                className="flex h-auto w-full justify-between px-3 py-1 text-left whitespace-normal aria-current:bg-muted focus-visible:ring-inset"
                 onClick={() => onPick(example)}
               >
                 {TRACK_PRESETS[example.track].name}
@@ -31,7 +32,7 @@ export function WorldList({ trackKey, onPick }: { trackKey: string; onPick: (exa
           );
         })}
         {trackKey === "custom" && (
-          <li className="bg-muted flex min-h-8 items-center justify-between rounded-lg px-3 py-1.5 text-sm font-medium" aria-current="true">
+          <li className="bg-muted flex max-h-10 min-h-7 flex-1 items-center justify-between rounded-lg px-3 py-1 text-sm font-medium" aria-current="true">
             Custom track <Check aria-hidden="true" className="text-brand-teal size-4" strokeWidth={3} />
           </li>
         )}

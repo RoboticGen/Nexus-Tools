@@ -39,7 +39,6 @@ export function BuildIntro({ show }: { show: boolean }) {
             <span>{text}</span>
           </li>
         ))}
-        <li className="text-muted-foreground text-xs">Drag the floor to look around, right-drag to move across it. Pinch or scroll to zoom.</li>
       </ul>
     </div>
   );

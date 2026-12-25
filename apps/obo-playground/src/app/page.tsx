@@ -9,7 +9,6 @@ import { Checkbox } from "@nexus-tools/design-system/components/ui/checkbox";
 import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
 import { Label } from "@nexus-tools/design-system/components/ui/label";
 import { TabbedPanel } from "@nexus-tools/design-system/components/ui/tabbed-panel";
-import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { useDevice } from "@nexus-tools/design-system/hooks/use-device";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
@@ -27,6 +26,7 @@ import { checkWorld } from "@/builder/validate";
 import { TrackBuilderTab } from "@/components/builder/track-builder-tab";
 import { Dashboard } from "@/components/dashboard";
 import { InstallSdkButton } from "@/components/install-sdk-button";
+import { ModeSwitch } from "@/components/mode-switch";
 import { PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
 import { ScreenSizeNotice } from "@/components/screen-size-notice";
 import { useSnowfall } from "@/components/snowfall";
@@ -35,7 +35,7 @@ import { SCENE_COLORS, type CameraView } from "@/scene/world-scene";
 import { SimulationClient } from "@/sim/simulation-client";
 import { TRACK_PRESETS, trackFromPreset, type Track } from "@/sim/track";
 
-import type { WorldSource } from "@/components/builder/world-source-switch";
+import type { WorldSource } from "@/components/builder/track-builder-tab";
 import type { Example } from "@/components/world-menu";
 
 const BlocksEditor = dynamic(() => import("@/components/blocks-editor").then((m) => m.BlocksEditor), {
@@ -290,23 +290,15 @@ export default function Home() {
   };
 
   const modeSwitch = (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
+    <ModeSwitch
+      label="Program with"
       value={editor}
-      onValueChange={(v) => v && setEditor(v as typeof editor)}
-      aria-label="Program with"
-    >
-      <ToggleGroupItem value="blocks" title="Program with blocks">
-        <Puzzle aria-hidden="true" className="text-brand-teal" />
-        Blocks
-      </ToggleGroupItem>
-      <ToggleGroupItem value="python" title="Program in Python, with the OBO car SDK">
-        <Code aria-hidden="true" className="text-brand-sky" />
-        Python
-      </ToggleGroupItem>
-    </ToggleGroup>
+      onChange={setEditor}
+      options={[
+        { value: "blocks", label: "Blocks", title: "Program with blocks", icon: Puzzle, iconClass: "text-brand-teal" },
+        { value: "python", label: "Python", title: "Program in Python, with the OBO car SDK", icon: Code, iconClass: "text-brand-sky" },
+      ]}
+    />
   );
 
   return (
