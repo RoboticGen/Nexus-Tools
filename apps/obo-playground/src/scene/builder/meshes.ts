@@ -6,6 +6,8 @@ import * as THREE from "three";
 import { TAPE_W, type PieceDef } from "@/builder/catalog";
 import { WALL_H, WALL_T } from "@/sim/mujoco-world";
 
+import type { Point } from "@/sim/track";
+
 export interface PieceColors {
   wall: string;
   tape: string;
@@ -33,6 +35,19 @@ function strips(def: PieceDef, color: string, width: number, height: number, lif
     }
   }
   return group;
+}
+
+/** The floor shape of a band along a curve, `half` wide to each side and past each end. */
+export function bandShape(path: Point[], half: number): THREE.Shape {
+  const sides = path.map(([x, y], i) => {
+    const [x1, y1] = path[Math.max(i - 1, 0)];
+    const [x2, y2] = path[Math.min(i + 1, path.length - 1)];
+    const along = new THREE.Vector2(x2 - x1, y2 - y1).setLength(half);
+    const at = new THREE.Vector2(x, y).addScaledVector(along, i === 0 ? -1 : i === path.length - 1 ? 1 : 0);
+    const across = new THREE.Vector2(-along.y, along.x);
+    return { left: at.clone().add(across), right: at.clone().sub(across) };
+  });
+  return new THREE.Shape([...sides.map((s) => s.left), ...sides.reverse().map((s) => s.right)]);
 }
 
 /** A new object for a wall, line or object piece; the robot and uploads are drawn elsewhere. */

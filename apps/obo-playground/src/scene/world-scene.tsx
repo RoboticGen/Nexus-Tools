@@ -1,6 +1,6 @@
 "use client";
 
-import { CameraControls, Environment, Grid, Lightformer } from "@react-three/drei";
+import { Environment, Lightformer } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -14,11 +14,14 @@ import { offsetLoop, type Point, type Track, type Wall } from "@/sim/track";
 
 import { BuilderScene, builtExtent } from "./builder/builder-scene";
 import { PieceVisual } from "./builder/piece-visual";
+import { Floor } from "./floor";
+import { FloorCamera } from "./floor-camera";
 import { OboCar } from "./obo-car";
 
 import type { CleanGrid } from "@/sim/room";
 import type { SimulationClient } from "@/sim/simulation-client";
 import type { CoverageFrame } from "@/sim/worker-protocol";
+import type { CameraControlsImpl } from "@react-three/drei";
 
 // Physics is x forward, y left, z up; three.js is y up. Every position below maps
 // physics (x, y, z) to three (x, z, -y): a rotation, so left stays left on screen.
@@ -244,21 +247,12 @@ function Dirt({ simulation, grid, color }: { simulation: SimulationClient; grid:
 
 function TrackMeshes({ simulation, track, colors }: { simulation: SimulationClient; track: Track; colors: SceneColors }) {
   const wh = track.wallHeight ?? WALL_H;
-  // a built world has no edge: the floor and grid run on, as in build mode
-  const size = track.freeDrive ? 200 : track.extent * 2 + 1.5;
   const line = track.startLine;
   const pieceColors = useMemo(() => ({ wall: colors.wall, tape: colors.tape }), [colors.wall, colors.tape]);
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[size, size]} />
-        <meshStandardMaterial color={colors.floor} roughness={1} />
-      </mesh>
-      {track.freeDrive ? (
-        <Grid infiniteGrid cellSize={0.1} sectionSize={0.5} cellColor={colors.grid} sectionColor={colors.wall} sectionThickness={0.8} fadeDistance={25} position-y={0.001} />
-      ) : (
-        <gridHelper key={colors.grid} args={[size, Math.round(size * 10), colors.grid, colors.grid]} position-y={0.001} />
-      )}
+      {/* a built world has no edge: the floor and grid run on, as in build mode */}
+      <Floor size={track.freeDrive ? undefined : track.extent * 2 + 1.5} cell={0.1} colors={colors} />
       {track.walls.map((w, i) => (
         <mesh
           key={i}
@@ -365,7 +359,7 @@ const tmpTarget = new THREE.Vector3();
 
 // Chase follows the car (orbit freely, the car stays framed); top shows the whole track.
 function CameraRig({ simulation, track, view }: { simulation: SimulationClient; track: Track; view: { name: CameraView; nonce: number } }) {
-  const ref = useRef<CameraControls>(null);
+  const ref = useRef<CameraControlsImpl>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const get = useThree((s) => s.get);
 
@@ -405,16 +399,7 @@ function CameraRig({ simulation, track, view }: { simulation: SimulationClient; 
     c.setLookAt(tmpPos.x + dx, tmpPos.y, tmpPos.z + dz, tmpTarget.x + dx, tmpTarget.y, tmpTarget.z + dz, false);
   });
 
-  return (
-    <CameraControls
-      ref={ref}
-      makeDefault
-      minDistance={0.15}
-      maxDistance={track.extent * 8}
-      maxPolarAngle={Math.PI / 2 - 0.04}
-      smoothTime={0.2}
-    />
-  );
+  return <FloorCamera ref={ref} maxDistance={track.extent * 8} />;
 }
 
 // Memoised: the panel around it re-renders with every status update, and the scene needs none of them.
