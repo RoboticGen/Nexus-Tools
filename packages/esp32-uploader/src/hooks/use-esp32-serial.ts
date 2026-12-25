@@ -5,14 +5,12 @@ import { useCallback } from "react";
 import { ESP32_USB_FILTERS, DEFAULT_SERIAL_OPTIONS } from "../constants/esp32";
 import { serialStreamManager } from "../utils/serial-stream-manager";
 
-interface UseESP32SerialOptions {
-  baudRate: number;
-}
+const BAUD_RATE = 115200;
 
 // Type alias for Serial Port (Web Serial API isn't in standard TS lib)
 type SerialPortType = any;
 
-export function useESP32Serial({ baudRate }: UseESP32SerialOptions) {
+export function useESP32Serial() {
   /** Check if Web Serial API is supported in this browser Note: window.isSecureContext already returns true for localhost, 127.0.0.1, and HTTPS in all modern browsers. No need for extra checks. */
   const checkSerialSupport = useCallback((): boolean => {
     if (typeof window === "undefined") return false;
@@ -34,11 +32,11 @@ export function useESP32Serial({ baudRate }: UseESP32SerialOptions) {
       console.log("[useESP32Serial] Port selected:", port);
 
       await port.open({
-        baudRate,
+        baudRate: BAUD_RATE,
         ...DEFAULT_SERIAL_OPTIONS,
       });
 
-      console.log("[useESP32Serial] Port opened with baudRate:", baudRate);
+      console.log("[useESP32Serial] Port opened with baudRate:", BAUD_RATE);
 
       // Hand the port to the stream manager immediately. From this point on, ALL reads/writes go through the manager.
       await serialStreamManager.initialize(port);
@@ -60,7 +58,7 @@ export function useESP32Serial({ baudRate }: UseESP32SerialOptions) {
           console.log("[useESP32Serial] Port selected (no filter):", port);
           
           await port.open({
-            baudRate,
+            baudRate: BAUD_RATE,
             ...DEFAULT_SERIAL_OPTIONS,
           });
           
@@ -80,11 +78,11 @@ export function useESP32Serial({ baudRate }: UseESP32SerialOptions) {
       }
       throw new Error(`Connection failed: ${error.message || "Unknown error occurred"}`);
     }
-  }, [baudRate]);
+  }, []);
 
   /** Write a file to ESP32 using Raw REPL mode (via stream manager). This is safe to call even when REPL is active — the operation queue ensures exclusive access. */
   const writeFileToESP32 = useCallback(
-    async (_port: SerialPortType, filename: string, content: string): Promise<void> => {
+    async (filename: string, content: string): Promise<void> => {
       try {
         await serialStreamManager.writeFile(filename, content);
       } catch (err) {
@@ -94,18 +92,6 @@ export function useESP32Serial({ baudRate }: UseESP32SerialOptions) {
     },
     [],
   );
-
-  /** Stop any running code on ESP32 (Ctrl-C × 2) */
-  const stopRunningCode = useCallback(async (_port: SerialPortType): Promise<void> => {
-    await serialStreamManager.sendData("\x03\x03");
-    // Small delay for the interrupt to take effect
-    await new Promise((r) => setTimeout(r, 200));
-  }, []);
-
-  /** Soft reset ESP32 to run main.py (Ctrl-D) */
-  const softResetESP32 = useCallback(async (_port: SerialPortType): Promise<void> => {
-    await serialStreamManager.sendData("\x04");
-  }, []);
 
   /** Close serial port safely. Only tears down the stream manager if the port being closed is the one managed by the singleton. */
   const closePort = useCallback(async (port: SerialPortType | null): Promise<void> => {
@@ -127,8 +113,6 @@ export function useESP32Serial({ baudRate }: UseESP32SerialOptions) {
     checkSerialSupport,
     connectToESP32,
     writeFileToESP32,
-    stopRunningCode,
-    softResetESP32,
     closePort,
   };
 }

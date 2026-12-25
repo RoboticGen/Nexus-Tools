@@ -24,7 +24,6 @@ import type {
 interface UseESP32FlasherOptions {
   onStatusUpdate?: (status: string) => void;
   onError?: (error: string) => void;
-  onProgressUpdate?: (progress: number) => void;
 }
 
 function getChipFeatures(chipFamily: string): string[] {
@@ -201,16 +200,6 @@ export function useESP32Flasher(serialPort: any, options?: UseESP32FlasherOption
     [state.chipInfo, addLog]
   );
 
-  const clearLocalFirmware = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      customFirmwareBinary: null,
-      customFirmwareName: null,
-      selectedFirmware: null,
-    }));
-    addLog("Cleared local firmware selection");
-  }, [addLog]);
-
   const downloadSelectedFirmware = useCallback(async (): Promise<ArrayBuffer | null> => {
     if (!state.selectedFirmware) {
       reportError("No firmware selected");
@@ -231,7 +220,6 @@ export function useESP32Flasher(serialPort: any, options?: UseESP32FlasherOption
       const binary = await downloadFirmware(state.selectedFirmware.url, (loaded, total) => {
         const percent = total > 0 ? (loaded / total) * 100 : 0;
         setState((prev) => ({ ...prev, progress: percent }));
-        options?.onProgressUpdate?.(percent);
       });
 
       if (state.selectedFirmware.checksumSha256) {
@@ -261,7 +249,6 @@ export function useESP32Flasher(serialPort: any, options?: UseESP32FlasherOption
     state.customFirmwareName,
     updateStatus,
     reportError,
-    options,
     addLog,
   ]);
 
@@ -331,7 +318,6 @@ export function useESP32Flasher(serialPort: any, options?: UseESP32FlasherOption
               progress: Math.round(progress),
               estimatedTimeRemaining: Math.ceil(remainingSeconds),
             }));
-            options?.onProgressUpdate?.(Math.round(progress));
             updateStatus(
               `${phase === "erasing" ? "Erasing" : "Writing"} firmware... ${Math.round(progress)}% (${loaded}/${total} bytes)`,
               "flashing",
@@ -352,7 +338,6 @@ export function useESP32Flasher(serialPort: any, options?: UseESP32FlasherOption
           progress: 100,
           estimatedTimeRemaining: 0,
         }));
-        options?.onProgressUpdate?.(100);
 
         // Brief wait for the reset to complete before re-opening the port for REPL
         updateStatus("Re-establishing serial connection...", "flashing", true);
@@ -378,22 +363,8 @@ export function useESP32Flasher(serialPort: any, options?: UseESP32FlasherOption
         return false;
       }
     },
-    [serialPort, state.chipInfo, reportError, updateStatus, options, addLog]
+    [serialPort, state.chipInfo, reportError, updateStatus, addLog]
   );
-
-  const resetDevice = useCallback(async (): Promise<void> => {
-    if (!serialPort || !serialStreamManager.isReady()) return;
-
-    try {
-      updateStatus("Resetting device...", "idle");
-      await serialStreamManager.hardReset();
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      updateStatus("Device reset complete", "idle");
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      addLog(`Reset warning: ${message}`);
-    }
-  }, [serialPort, updateStatus, addLog]);
 
   const startFlashing = useCallback(
     async (): Promise<void> => {
@@ -443,17 +414,6 @@ export function useESP32Flasher(serialPort: any, options?: UseESP32FlasherOption
     ]
   );
 
-  const cancelFlashing = useCallback(async (): Promise<void> => {
-    setState((prev) => ({
-      ...prev,
-      isFlashing: false,
-      phase: "idle",
-      progress: 0,
-    }));
-    updateStatus("Flash cancelled by user", "idle");
-    addLog("Operation cancelled");
-  }, [updateStatus, addLog]);
-
   return {
     state,
     detectChip,
@@ -461,9 +421,6 @@ export function useESP32Flasher(serialPort: any, options?: UseESP32FlasherOption
     getCompatibleFirmwares,
     selectFirmware,
     setLocalFirmware,
-    clearLocalFirmware,
     startFlashing,
-    cancelFlashing,
-    resetDevice,
   };
 }

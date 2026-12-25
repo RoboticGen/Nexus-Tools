@@ -17,8 +17,7 @@ Headless ESP32 support: hooks, serial transport, firmware catalog and types for 
 ```tsx
 import { useESP32Uploader } from "@nexus-tools/esp32-uploader";
 
-const { uploadCode, connectToDevice, isConnected } = useESP32Uploader({
-  code: myPythonCode,
+const { connectToDevice, saveFileToDevice, isConnected } = useESP32Uploader({
   onStatusUpdate: (status) => setStatus(status),
   onError: (error) => setError(error),
 });
@@ -33,17 +32,6 @@ const { uploadCode, connectToDevice, isConnected } = useESP32Uploader({
 - HTTPS connection or localhost development environment
 - ESP32 device with MicroPython firmware
 
-## File Upload Process
-
-1. Code is converted to MicroPython format (currently pass-through)
-2. Connection established to ESP32 via Web Serial API  
-3. File written as `main.py` to ESP32 internal filesystem
-4. ESP32 soft-reset to automatically run the uploaded code
-
 ## Supported ESP32 Devices
 
-- ESP32 Dev Module (115200 baud)
-- ESP32-S2 (115200 baud)  
-- ESP32-S3 (115200 baud)
-- ESP32-C3 (115200 baud)
-- ESP32-C6 (115200 baud)
+ESP32 Dev Module, ESP32-S2, ESP32-S3, ESP32-C3 and ESP32-C6, all at 115200 baud.
