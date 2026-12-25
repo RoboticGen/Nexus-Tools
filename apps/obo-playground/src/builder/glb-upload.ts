@@ -1,7 +1,6 @@
 // Students' own .glb models: checked, scaled to the car's world, given a box collider and kept in
-// this browser (IndexedDB), so they are still in the palette after a reload.
+// memory while the page is open. A saved world keeps its models in the project's database.
 
-import { del, get, set } from "idb-keyval";
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -12,7 +11,6 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_SIDE = 0.6; // metres: bigger than this, or tinier than MIN_SIDE, is rescaled
 const MIN_SIDE = 0.02;
 const FIT_SIDE = 0.2;
-const LIST_KEY = "obo-playground.uploads";
 
 interface UploadMeta {
   key: string;
@@ -23,7 +21,7 @@ interface UploadMeta {
 }
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const scenes = new Map<string, Promise<THREE.Group>>();
+const uploads = new Map<string, { meta: UploadMeta; bytes: ArrayBuffer; scene: THREE.Group }>();
 
 function defFor(meta: UploadMeta): PieceDef {
   const [sx, sy, h] = meta.size;
@@ -43,32 +41,11 @@ function parse(bytes: ArrayBuffer): Promise<THREE.Group> {
   return loader.parseAsync(bytes.slice(0), "").then((gltf) => gltf.scene);
 }
 
-/** The model's scene, loaded once; draw clones of it. */
-export function uploadScene(key: string): Promise<THREE.Group> {
-  let p = scenes.get(key);
-  if (!p) {
-    p = get<ArrayBuffer>(`upload:${key}`).then((bytes) => {
-      if (!bytes) throw new Error("model not found");
-      return parse(bytes);
-    });
-    scenes.set(key, p);
-  }
-  return p;
-}
-
-async function readList(): Promise<UploadMeta[]> {
-  try {
-    return (await get<UploadMeta[]>(LIST_KEY)) ?? [];
-  } catch {
-    return [];
-  }
-}
-
-/** Puts the models uploaded earlier in this browser back into the palette. */
-export async function restoreUploads(): Promise<PieceDef[]> {
-  const defs = (await readList()).map(defFor);
-  defs.forEach(registerUpload);
-  return defs;
+/** The model's scene; draw clones of it. */
+export async function uploadScene(key: string): Promise<THREE.Group> {
+  const upload = uploads.get(key);
+  if (!upload) throw new Error("model not found");
+  return upload.scene;
 }
 
 /** Checks, scales and stores one file. Throws a message a child can act on. */
@@ -101,26 +78,43 @@ export async function addUpload(file: File): Promise<PieceDef> {
     offset: [-centre.x * scale, -box.min.y * scale, -centre.z * scale],
     size: [size.x * scale, size.z * scale, size.y * scale],
   };
-  scenes.set(meta.key, Promise.resolve(scene));
-  try {
-    await set(`upload:${meta.key}`, bytes);
-    await set(LIST_KEY, [...(await readList()), meta]);
-  } catch {
-    // storage blocked (private browsing): the model still works until the page is closed
-  }
+  return keep(meta, bytes, scene);
+}
+
+function keep(meta: UploadMeta, bytes: ArrayBuffer, scene: THREE.Group): PieceDef {
+  uploads.set(meta.key, { meta, bytes, scene });
   const def = defFor(meta);
   registerUpload(def);
   return def;
 }
 
-export async function removeUpload(def: PieceDef) {
+/** A model as saved in a project. */
+interface SavedModel {
+  meta: UploadMeta;
+  data: string; // the .glb, base64
+}
+
+/** A model to save in a project. Null if it isn't loaded. */
+export async function exportUpload(key: string): Promise<SavedModel | null> {
+  const upload = uploads.get(key);
+  if (!upload) return null;
+  const url = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(new Blob([upload.bytes]));
+  });
+  return { meta: upload.meta, data: url.slice(url.indexOf(",") + 1) };
+}
+
+/** Loads a model saved in a project, as if it was uploaded here. */
+export async function importUpload({ meta, data }: SavedModel) {
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer;
+  keep(meta, bytes, await parse(bytes));
+}
+
+export function removeUpload(def: PieceDef) {
   if (!def.model) return;
   unregisterUpload(def.id);
-  scenes.delete(def.model.key);
-  try {
-    await del(`upload:${def.model.key}`);
-    await set(LIST_KEY, (await readList()).filter((m) => m.key !== def.model!.key));
-  } catch {
-    // nothing stored to remove
-  }
+  uploads.delete(def.model.key);
 }

@@ -10,6 +10,7 @@ const nextConfig = {
     "@nexus-tools/design-system",
     "@nexus-tools/esp32-uploader",
     "@nexus-tools/monaco-editor",
+    "@nexus-tools/projects",
     "@nexus-tools/pyodide-executor",
   ],
   // Python's time.sleep() and sensor reads wait on memory shared between workers
