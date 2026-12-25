@@ -91,6 +91,9 @@ export default function App() {
   useEffect(() => {
     openSharedLink();
     watchForKit();
+    // a link pasted into an open tab only changes the hash, without reloading the page
+    window.addEventListener('hashchange', openSharedLink);
+    return () => window.removeEventListener('hashchange', openSharedLink);
   }, []);
   const [codeOpen, setCodeOpen] = useState(() => window.innerWidth > 900);
   const diagram = useStore((s) => s.diagram);

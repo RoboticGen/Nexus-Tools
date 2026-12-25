@@ -4,6 +4,7 @@
 import type {Breadboard} from './circuit/boards';
 import type {Part} from './circuit/parts';
 import type {Wire} from './circuit/solve';
+import {stop} from './sim/engine';
 import {actions, toast, useStore} from './store';
 
 type Project = {projectName: string; parts: Part[]; wires: Wire[]; boards?: Breadboard[]; battery?: unknown; code: string};
@@ -35,6 +36,7 @@ export async function openSharedLink() {
     const json = new TextDecoder().decode(await pipe(fromB64(m[1]), new DecompressionStream('deflate-raw')));
     const p = JSON.parse(json) as Project;
     if (!Array.isArray(p.parts) || !Array.isArray(p.wires) || typeof p.code !== 'string') throw new Error('bad link');
+    stop(true);
     actions.loadProject(p);
     toast(`Opened “${p.projectName}” from a link`);
   } catch {

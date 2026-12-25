@@ -1,6 +1,9 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {openSharedLink, shareLink} from './share';
+import {stop} from './sim/engine';
 import {useStore} from './store';
+
+vi.mock('./sim/engine', () => ({stop: vi.fn()}));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -22,4 +25,5 @@ it('a share link carries the whole project, battery included', async () => {
   location.hash = new URL(url).hash;
   await openSharedLink();
   expect(useStore.getState()).toMatchObject(project);
+  expect(stop).toHaveBeenCalled();
 });
