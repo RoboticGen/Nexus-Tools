@@ -268,7 +268,7 @@ export function nearestOnLoop(loop: Point[], x: number, y: number): { f: number;
   return { f: bestF, d: Math.sqrt(bestD) };
 }
 
-export function distToSegment(w: Wall, x: number, y: number): number {
+function distToSegment(w: Wall, x: number, y: number): number {
   const ex = w.x2 - w.x1;
   const ey = w.y2 - w.y1;
   const t = Math.max(0, Math.min(1, ((x - w.x1) * ex + (y - w.y1) * ey) / (ex * ex + ey * ey || 1e-9)));
