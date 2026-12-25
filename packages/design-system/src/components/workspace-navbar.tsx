@@ -1,7 +1,7 @@
 "use client";
 
 import { getPublicKeycloakConfig, type PublicKeycloakConfig } from "@nexus-tools/auth";
-import { LogIn, LogOut } from "lucide-react";
+import { LogIn, LogOut, User } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -35,6 +35,8 @@ interface WorkspaceNavbarProps {
   connectionLabel?: string;
   /** App-specific controls, shown before the theme switch. */
   actions?: React.ReactNode;
+  /** Awaited before logging out, e.g. to save the open project. */
+  onBeforeLogout?: () => Promise<unknown>;
 }
 
 export function WorkspaceNavbar({
@@ -44,6 +46,7 @@ export function WorkspaceNavbar({
   connectionState = "disconnected",
   connectionLabel = "ESP32 connected",
   actions,
+  onBeforeLogout,
 }: WorkspaceNavbarProps) {
   const { data: session, status } = useSession();
   // A session whose refresh failed still reads as "authenticated".
@@ -65,6 +68,7 @@ export function WorkspaceNavbar({
   };
 
   const handleLogout = async () => {
+    await onBeforeLogout?.();
     if (!keycloak) {
       await signOut({ callbackUrl: "/" });
       return;
@@ -110,10 +114,20 @@ export function WorkspaceNavbar({
           <ThemeToggle />
           {/* Nothing while loading, so Sign in doesn't flash for signed-in users. */}
           {status === "loading" ? null : isSignedIn ? (
-            <Button variant="ghost" size="sm" onClick={handleLogout} aria-label="Log out">
-              <LogOut aria-hidden="true" />
-              <span className="hidden sm:inline">Log out</span>
-            </Button>
+            <>
+              <span
+                role="img"
+                aria-label={`Signed in as ${session.user?.name}`}
+                title={`Signed in as ${session.user?.name}`}
+                className="border-brand-teal text-brand-teal flex size-7 shrink-0 items-center justify-center rounded-full border-2"
+              >
+                <User aria-hidden="true" className="size-4" />
+              </span>
+              <Button variant="ghost" size="sm" onClick={handleLogout} aria-label="Log out">
+                <LogOut aria-hidden="true" />
+                <span className="hidden sm:inline">Log out</span>
+              </Button>
+            </>
           ) : (
             <Button variant="ghost" size="sm" onClick={handleSignIn} aria-label="Sign in">
               <LogIn aria-hidden="true" />

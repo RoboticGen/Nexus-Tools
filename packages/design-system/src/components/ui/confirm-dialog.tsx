@@ -8,7 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@nexus-tools/design-system/components/ui/alert-dialog"
-import { buttonVariants } from "@nexus-tools/design-system/components/ui/button"
+import { Button, buttonVariants } from "@nexus-tools/design-system/components/ui/button"
 import { Spinner } from "@nexus-tools/design-system/components/ui/spinner"
 import { cn } from "@nexus-tools/design-system/lib/utils"
 
@@ -25,6 +25,8 @@ type ConfirmDialogProps = {
   onConfirm: () => void | Promise<void>
   pending?: boolean
   footerStart?: React.ReactNode
+  /** A second way to go on, between Cancel and Confirm. */
+  otherAction?: { label: string; onClick: () => void }
 }
 
 /** Blocking confirmation for an action that cannot be undone. */
@@ -39,6 +41,7 @@ function ConfirmDialog({
   onConfirm,
   pending = false,
   footerStart,
+  otherAction,
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -54,6 +57,11 @@ function ConfirmDialog({
             <div className="order-last flex items-center sm:order-none sm:basis-full">{footerStart}</div>
           )}
           <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
+          {otherAction && (
+            <Button variant="outline" disabled={pending} onClick={otherAction.onClick}>
+              {otherAction.label}
+            </Button>
+          )}
           <AlertDialogAction
             disabled={pending}
             // Not onOpenChange(false): the caller closes once the work settles, so the dialog cannot vanish while the action is still in flight.
