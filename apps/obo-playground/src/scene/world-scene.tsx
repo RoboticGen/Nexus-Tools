@@ -420,7 +420,7 @@ export const WorldScene = memo(function WorldScene({
   const items = useStore(builder, (s) => s.items);
   const extent = building ? builtExtent(items) : track.extent;
   return (
-    <Canvas shadows dpr={[1, 2]} camera={{ fov: FOV, near: 0.005, far: 50, position: [0, 2.5, 2.5] }} resize={{ debounce: 0 }}>
+    <Canvas shadows="percentage" dpr={[1, 2]} camera={{ fov: FOV, near: 0.005, far: 50, position: [0, 2.5, 2.5] }} resize={{ debounce: 0 }}>
       <color key={colors.background} attach="background" args={[colors.background]} />
       {/* only in chase: the top view sits farther out than the far side of the track */}
       {view.name === "chase" && !building && (
