@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { BLOCK, STATIC_PIECES } from "./catalog";
 import { compileWorld } from "./compile";
-import { blockEnds, curveExtensions, endNear, growOptions, isUpright, place, rowAlong, rowTo, snapBlock } from "./grid";
+import { blockEnds, blocksToward, curveExtensions, endNear, growOptions, isUpright, place, rowAlong, rowTo, snapBlock } from "./grid";
 import { builder, redo, undo, type Item } from "./store";
-import { checkWorld, enclosure, wallSegments } from "./validate";
+import { checkWorld } from "./validate";
 import { MujocoWorld } from "../sim/mujoco-world";
 import { PlaygroundSim } from "../sim/playground-sim";
 import { trackFromPreset } from "../sim/track";
@@ -92,6 +92,15 @@ describe("grid", () => {
     expect(rowTo([0, 0], [0.09, 0])).toEqual([]);
   });
 
+  it("finds the row of blocks up to beside the pointer, without its bends or what is past a gap", () => {
+    const items = [...rows("wall-block", [[0, 0], [1, 0], [1, 0.6]]), item("wall-block", 1.3, 0), item("tape-block", 0.5, 0)];
+    const xs = (from: Item, point: Point) => blocksToward(items, from, point).map((it) => it.x);
+    expect(xs(items[1], [0.75, 0.2])).toEqual([0.3, 0.5, 0.7]);
+    expect(xs(items[1], [0.05, -0.1])).toEqual([0.1]);
+    expect(xs(items[1], [2, 0.3])).toEqual([0.3, 0.5, 0.7, 0.9]);
+    expect(xs(items[1], [0.3, 0.9])).toEqual([]);
+  });
+
   it("offers a faint block on every free side of a block's ends", () => {
     const a = item("wall-block", 0.1, 0);
     // alone: three ways on from each end (not back along itself)
@@ -127,26 +136,14 @@ describe("grid", () => {
 });
 
 describe("checks", () => {
-  it("finds the area a ring of walls closes", () => {
-    const walls = wallSegments(room());
-    const area = enclosure(walls);
-    expect(area.any).toBe(true);
-    expect(area.inside(0.5, 0.3)).toBe(true);
-    expect(area.inside(0.5, 2.3)).toBe(false);
-  });
-
-  it("asks for the robot, then blocks a robot in a wall, outside the walls or in an object", () => {
+  it("asks for the robot, then blocks a robot in a wall or in an object, but not outside the walls", () => {
     const walls = room();
     expect(checkWorld(walls).problem).toMatch(/Drag the OBO Car/);
     const [cx, cy] = [0.5, 0.3];
     expect(checkWorld([...walls, item("obo-car", cx, cy)]).ok).toBe(true);
     expect(checkWorld([...walls, item("obo-car", 0.5, 0)]).problem).toMatch(/touching a wall/);
-    expect(checkWorld([...walls, item("obo-car", cx, cy + 2)]).problem).toMatch(/outside your walls/);
+    expect(checkWorld([...walls, item("obo-car", cx, cy + 2)]).ok).toBe(true);
     expect(checkWorld([...walls, item("obo-car", cx, cy), item("box", cx + 0.03, cy)]).problem).toMatch(/inside an object/);
-  });
-
-  it("lets the robot go anywhere when no walls close an area", () => {
-    expect(checkWorld([...rows("wall-block", [[0, 0], [1, 0]]), item("obo-car", 0, 1)]).ok).toBe(true);
   });
 });
 
