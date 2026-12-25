@@ -12,29 +12,6 @@ export interface SerialPort {
   [key: string]: any;
 }
 
-export interface ESP32Device {
-  name: string;
-  chipFamily: string;
-  baudRate: number;
-}
-
-export interface ESP32UploaderProps {
-  code: string;
-  onStatusUpdate?: (status: string) => void;
-  onError?: (error: string) => void;
-}
-
-export interface ESP32UploaderState {
-  selectedDevice: ESP32Device;
-  showUploader: boolean;
-  isMounted: boolean;
-  isConnected: boolean;
-  isFlashing: boolean;
-  flashProgress: number;
-  espWebToolsSupported: boolean | null;
-  connectionError: string | null;
-}
-
 export interface SerialPortOptions {
   baudRate: number;
   dataBits: number;
@@ -66,14 +43,6 @@ export interface FirmwareImage {
   chipFamily: string;
 }
 
-export interface FlashOperation {
-  startTime: number;
-  estimatedDurationMs: number;
-  bytesTotal: number;
-  bytesWritten: number;
-  percentComplete: number;
-}
-
 export type FlasherPhase = "idle" | "detecting" | "erasing" | "flashing" | "verifying" | "rollback" | "completed" | "error";
 
 export interface FlasherState {
@@ -89,11 +58,4 @@ export interface FlasherState {
   customFirmwareBinary: ArrayBuffer | null;
   customFirmwareName: string | null;
   operationLog: string[];
-}
-
-export interface ESP32FlasherProps {
-  serialPort: any;
-  isConnected?: boolean;
-  onStatusUpdate?: (status: string) => void;
-  onError?: (error: string) => void;
 }

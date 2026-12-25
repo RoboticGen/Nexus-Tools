@@ -1,7 +1,7 @@
 /** Pyodide Executor Package WebWorker-based Python execution using Pyodide Usage: 1. Copy worker.ts content to your app's public/worker.js 2. */
 
 // Core loader and worker management
-export { PyodideLoader, createTerminalLoader, type PyodideLoaderOptions } from './loader';
+export { PyodideLoader, type PyodideLoaderOptions } from './loader';
 
 // React hook
 export { usePyodideRunner } from './use-pyodide-runner';

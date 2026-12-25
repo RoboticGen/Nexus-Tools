@@ -2,7 +2,7 @@
 
 import { FIRMWARE_CATALOG } from "../data/firmware-catalog";
 
-import type { FirmwareImage, ChipInfo } from "../types/esp32";
+import type { FirmwareImage } from "../types/esp32";
 
 /** Get list of available MicroPython releases for ESP32. Loads from comprehensive firmware catalog based on Thonny IDE data. */
 export function getAvailableFirmwares(): FirmwareImage[] {
@@ -61,21 +61,6 @@ export function filterFirmwaresByChip(
     const vCompare = versionB.localeCompare(versionA);
     return vCompare !== 0 ? vCompare : a.name.localeCompare(b.name);
   });
-}
-
-/** Get all available board models for a given chip family. */
-export function getBoardsByChipFamily(chipFamily: string) {
-  const normalized = chipFamily.toLowerCase();
-  return FIRMWARE_CATALOG.filter(
-    (board) => board.family.toLowerCase() === normalized
-  );
-}
-
-/** Get firmware URLs for a specific board model. */
-export function getFirmwaresByBoard(vendor: string, model: string) {
-  return FIRMWARE_CATALOG.find(
-    (board) => board.vendor === vendor && board.model === model
-  );
 }
 
 /** Attempt to fetch firmware from a URL with optional CORS proxy fallback. Private helper function. */
@@ -292,40 +277,6 @@ export function translateFlasherError(error: unknown): string {
   return "An unknown error occurred during flashing.";
 }
 
-/** Create a backup of current firmware. In production, would read flash memory via esptool commands. */
-export function createBackupMetadata(chipInfo: ChipInfo, firmware: string): object {
-  return {
-    timestamp: Date.now(),
-    date: new Date().toISOString(),
-    chipId: chipInfo.chipId,
-    chipFamily: chipInfo.chipFamily,
-    firmwareVersion: firmware,
-  };
-}
-
-/** Format firmware size as human-readable string. */
-export function formatFileSize(bytes: number): string {
-  if (bytes === 0) return "0 B";
-
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-}
-
-/** Format time duration in seconds to human-readable format. */
-export function formatDuration(seconds: number): string {
-  if (seconds < 60) {
-    return `${Math.round(seconds)}s`;
-  }
-
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = Math.round(seconds % 60);
-
-  return `${minutes}m ${remainingSeconds}s`;
-}
-
 /** Calculate estimated flash time based on binary size. Rough estimate: ESP32 flashes at ~500 KB/s */
 export function estimateFlashTime(binarySize: number): number {
   const FLASH_SPEED_KBS = 500; // KB/s
@@ -334,13 +285,4 @@ export function estimateFlashTime(binarySize: number): number {
 
   // Add buffer for overhead (connection, verification)
   return estimatedSeconds + 5;
-}
-
-/** Calculate flash progress based on time elapsed vs estimated time. Linear progress estimate (can be improved with real progress from flasher). */
-export function calculateProgress(
-  elapsedMs: number,
-  estimatedDurationMs: number
-): number {
-  const progress = (elapsedMs / estimatedDurationMs) * 100;
-  return Math.min(Math.max(progress, 0), 100);
 }

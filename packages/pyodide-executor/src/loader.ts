@@ -76,11 +76,6 @@ export class PyodideLoader {
     this.sendMessage({ command: 'run', code });
   }
 
-  /** Send input to Python stdin */
-  public sendInput(input: string): void {
-    this.sendMessage({ command: 'input', code: input });
-  }
-
   /** Terminate the worker */
   public terminate(): void {
     if (this.worker) {
@@ -94,35 +89,4 @@ export class PyodideLoader {
     this.terminate();
     this.initializeWorker(workerUrl);
   }
-
-  /** Get the current worker instance */
-  public getWorker(): Worker | null {
-    return this.worker;
-  }
-}
-
-/** Create a simple loader instance with default terminal-based output */
-export function createTerminalLoader(terminalId: string = 'terminal-output'): PyodideLoader {
-  const getTerminal = (): HTMLTextAreaElement | null => {
-    if (typeof window !== 'undefined') {
-      return document.getElementById(terminalId) as HTMLTextAreaElement;
-    }
-    return null;
-  };
-
-  const appendToTerminal = (text: string) => {
-    const terminal = getTerminal();
-    if (terminal) {
-      terminal.value += text + '\n';
-      terminal.scrollTop = terminal.scrollHeight;
-    }
-  };
-
-  return new PyodideLoader({
-    onOutput: appendToTerminal,
-    onError: (error) => appendToTerminal("Error: " + error),
-    onInputRequest: async () => {
-      return prompt('Enter the input');
-    },
-  });
 }

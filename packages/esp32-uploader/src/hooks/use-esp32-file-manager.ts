@@ -4,7 +4,7 @@ import { useState, useCallback } from "react";
 
 import { serialStreamManager } from "../utils/serial-stream-manager";
 
-interface FileInfo {
+export interface FileInfo {
   name: string;
   size?: number;
   isDirectory: boolean;
@@ -13,6 +13,46 @@ interface FileInfo {
 interface UseESP32FileManagerOptions {
   serialPort: any;
 }
+
+const MAX_TRIES = 3;
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** Runs `work` again (after 0.5 s, then 1 s) when the board does not answer in time. Any other failure is thrown at once. */
+async function retryTimeouts<T>(action: string, work: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await work();
+    } catch (err) {
+      if (!messageOf(err).toLowerCase().includes("timeout")) throw new Error(`Failed to ${action}: ${messageOf(err)}`);
+      if (attempt === MAX_TRIES) throw new Error(`Failed to ${action} (tried ${MAX_TRIES} times). Device timeout. Try reconnecting, resetting the ESP32, or checking the USB connection.`);
+      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)));
+    }
+  }
+}
+
+/** Escape a path for safe use inside a Python string literal. */
+const escapePath = (path: string) => path.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+
+/** MicroPython that prints one `name|size|1 for a folder` line per entry. */
+const listScript = (path: string) =>
+  [
+    `import os`,
+    `p='${escapePath(path)}'`,
+    `for f in sorted(os.listdir(p)):`,
+    `  fp=p+('/'+f if p!='/' else '/'+f)`,
+    `  s=os.stat(fp)`,
+    `  d=1 if s[0]&0x4000 else 0`,
+    `  print(f+'|'+str(s[6])+'|'+str(d))`,
+  ].join("\n");
+
+/** Reads what listScript printed: folders first, then by name. */
+const parseList = (output: string): FileInfo[] =>
+  output
+    .split("\n")
+    .map((line) => line.trim().split("|"))
+    .filter((parts) => parts.length >= 3)
+    .map(([name, size, folder]) => ({ name, size: folder === "1" ? undefined : parseInt(size, 10) || 0, isDirectory: folder === "1" }))
+    .sort((a, b) => Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name));
 
 export function useESP32FileManager({ serialPort }: UseESP32FileManagerOptions) {
   const [files, setFiles] = useState<FileInfo[]>([]);
@@ -29,247 +69,93 @@ export function useESP32FileManager({ serialPort }: UseESP32FileManagerOptions) 
     }
   }, [serialPort]);
 
-  /** Escape a path for safe use inside a Python string literal. */
-  const escapePath = (p: string): string =>
-    p.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-
+  /** Lists a folder into `files`, and returns it; null (with `error` set) if it could not be read. */
   const fetchFiles = useCallback(
-    async (path: string = "/"): Promise<void> => {
+    async (path: string = "/"): Promise<FileInfo[] | null> => {
       setIsLoading(true);
       setError(null);
-
-      const maxRetries = 3;
-
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        try {
+      try {
+        const list = await retryTimeouts("fetch files", async () => {
           await ensureReady();
-
-          const safePath = escapePath(path);
-
-          // MicroPython script that prints one line per entry: name|size|0 (file) name|0|1 (directory)
-          const pythonCode = [
-            `import os`,
-            `p='${safePath}'`,
-            `for f in sorted(os.listdir(p)):`,
-            `  fp=p+('/'+f if p!='/' else '/'+f)`,
-            `  s=os.stat(fp)`,
-            `  d=1 if s[0]&0x4000 else 0`,
-            `  print(f+'|'+str(s[6])+'|'+str(d))`,
-          ].join("\n");
-
-          // Increased timeout for file listing (15 seconds to account for large directories or slow USB connections)
-          const result = await serialStreamManager.executeRawREPL(pythonCode, 15000);
-
-          if (result.error) {
-            throw new Error(result.error);
-          }
-
-          // Parse clean output — each line is "name|size|isDir"
-          const fileList: FileInfo[] = [];
-          for (const line of result.output.split("\n")) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-
-            const parts = trimmed.split("|");
-            if (parts.length < 3) continue;
-
-            const name = parts[0];
-            const size = parseInt(parts[1], 10) || 0;
-            const isDirectory = parts[2] === "1";
-
-            fileList.push({
-              name,
-              size: isDirectory ? undefined : size,
-              isDirectory,
-            });
-          }
-
-          // Directories first, then alphabetical
-          fileList.sort((a, b) => {
-            if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
-            return a.name.localeCompare(b.name);
-          });
-
-          setFiles(fileList);
-          setIsLoading(false);
-          return; // Success - exit retry loop
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          const isTimeout = msg.toLowerCase().includes("timeout");
-
-          // Only retry on timeout errors
-          if (!isTimeout) {
-            setError(`Failed to fetch files: ${msg}`);
-            setFiles([]);
-            setIsLoading(false);
-            return;
-          }
-
-          // If this is the last attempt, show error and exit
-          if (attempt === maxRetries) {
-            setError(`Timeout fetching files (tried ${maxRetries} times). Try reconnecting, resetting ESP32, or checking USB connection.`);
-            setFiles([]);
-            setIsLoading(false);
-            return;
-          }
-
-          const delayMs = 500 * Math.pow(2, attempt - 1);
-          await new Promise(resolve => setTimeout(resolve, delayMs));
-          // Continue to next iteration
-        }
+          // 15 s: large folders and slow USB connections take a while.
+          const { output, error } = await serialStreamManager.executeRawREPL(listScript(path), 15000);
+          if (error) throw new Error(error);
+          return parseList(output);
+        });
+        setFiles(list);
+        return list;
+      } catch (err) {
+        setError(messageOf(err));
+        setFiles([]);
+        return null;
+      } finally {
+        setIsLoading(false);
       }
     },
+    [ensureReady],
+  );
+
+  const readFile = useCallback(
+    (action: string, filename: string) =>
+      retryTimeouts(action, async () => {
+        await ensureReady();
+        return serialStreamManager.readFile(filename);
+      }),
     [ensureReady],
   );
 
   const downloadFile = useCallback(
     async (filename: string): Promise<void> => {
-      const maxRetries = 3;
+      try {
+        const bytes = await readFile("download file", filename);
+        const suggestedName = filename.split("/").pop() || filename;
+        setError(null);
 
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        // Try File System Access API first (modern browsers)
         try {
-          await ensureReady();
-
-          const bytes = await serialStreamManager.readFile(filename);
-
-          // Try File System Access API first (modern browsers)
-          try {
-            if ("showSaveFilePicker" in window) {
-              const handle = await (window as any).showSaveFilePicker({
-                suggestedName: filename.split("/").pop() || filename,
-                types: [{ description: "All Files", accept: { "*/*": [] } }],
-              });
-              const writable = await handle.createWritable();
-              await writable.write(bytes);
-              await writable.close();
-              setError(null);
-              return;
-            }
-          } catch {
-            // User cancelled or API unavailable — fall through
-          }
-
-          // Fallback: standard download via link
-          const blob = new Blob([bytes], { type: "application/octet-stream" });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = filename.split("/").pop() || filename;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-
-          setError(null);
-          return; // Success
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          const isTimeout = msg.toLowerCase().includes("timeout");
-
-          // Don't retry non-timeout errors
-          if (!isTimeout) {
-            setError(`Failed to download file: ${msg}`);
+          if ("showSaveFilePicker" in window) {
+            const handle = await (window as any).showSaveFilePicker({
+              suggestedName,
+              types: [{ description: "All Files", accept: { "*/*": [] } }],
+            });
+            const writable = await handle.createWritable();
+            await writable.write(bytes);
+            await writable.close();
             return;
           }
-
-          // If last attempt, give up
-          if (attempt === maxRetries) {
-            setError(`Failed to download file (tried ${maxRetries} times). Device timeout. Try reconnecting or resetting.`);
-            return;
-          }
-
-          // Exponential backoff: 500ms, 1s, 2s
-          const delayMs = 500 * Math.pow(2, attempt - 1);
-          await new Promise(resolve => setTimeout(resolve, delayMs));
+        } catch {
+          // User cancelled or API unavailable — fall through
         }
+
+        // Fallback: standard download via link
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = suggestedName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        setError(messageOf(err));
       }
     },
-    [ensureReady],
+    [readFile],
   );
 
   const viewFile = useCallback(
-    async (filename: string): Promise<string> => {
-      const maxRetries = 3;
-
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        try {
-          await ensureReady();
-
-          try {
-            return new TextDecoder().decode(await serialStreamManager.readFile(filename));
-          } catch (err) {
-            if (err instanceof Error && err.message.toLowerCase().includes("timeout")) throw err;
-            throw new Error(`Failed to view file: ${err instanceof Error ? err.message : String(err)}`);
-          }
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          const isTimeout = msg.toLowerCase().includes("timeout");
-
-          // Don't retry non-timeout errors
-          if (!isTimeout) {
-            throw err;
-          }
-
-          // If last attempt, give up
-          if (attempt === maxRetries) {
-            throw new Error(`Failed to view file (tried ${maxRetries} times). Device timeout. Try reconnecting or resetting.`);
-          }
-
-          // Exponential backoff: 500ms, 1s, 2s
-          const delayMs = 500 * Math.pow(2, attempt - 1);
-          await new Promise(resolve => setTimeout(resolve, delayMs));
-        }
-      }
-
-      throw new Error("Failed to view file after retries");
-    },
-    [ensureReady],
+    async (filename: string): Promise<string> => new TextDecoder().decode(await readFile("view file", filename)),
+    [readFile],
   );
 
   const deleteFile = useCallback(
     async (filename: string): Promise<void> => {
-      const maxRetries = 3;
-
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        try {
-          await ensureReady();
-
-          const safeName = escapePath(filename);
-
-          const pythonCode = [
-            `import os`,
-            `os.remove('${safeName}')`,
-            `print('OK')`,
-          ].join("\n");
-
-          const result = await serialStreamManager.executeRawREPL(pythonCode, 8000);
-
-          if (result.error) {
-            throw new Error(`Failed to delete file: ${result.error}`);
-          }
-
-          // Refresh file list after successful deletion
-          await fetchFiles("/");
-          return; // Success
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          const isTimeout = msg.toLowerCase().includes("timeout");
-
-          // Don't retry non-timeout errors
-          if (!isTimeout) {
-            throw err;
-          }
-
-          // If last attempt, give up
-          if (attempt === maxRetries) {
-            throw new Error(`Failed to delete file (tried ${maxRetries} times). Device timeout. Try reconnecting or resetting.`);
-          }
-
-          // Exponential backoff: 500ms, 1s, 2s
-          const delayMs = 500 * Math.pow(2, attempt - 1);
-          await new Promise(resolve => setTimeout(resolve, delayMs));
-        }
-      }
+      await retryTimeouts("delete file", async () => {
+        await ensureReady();
+        const { error } = await serialStreamManager.executeRawREPL(`import os\nos.remove('${escapePath(filename)}')\nprint('OK')`, 8000);
+        if (error) throw new Error(error);
+      });
+      await fetchFiles("/");
     },
     [ensureReady, fetchFiles],
   );
