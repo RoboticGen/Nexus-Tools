@@ -119,6 +119,16 @@ function sampleFigureEight(A: number, B: number, n: number): Point[] {
   return pts;
 }
 
+/**
+ * A builder piece standing in a preset room: `def` is its id in builder/catalog.ts, drawn at this
+ * pose (rot in radians, CCW; a seat faces +y before it is turned). The collider is the piece's
+ * footprint, as the builder places it. It is written out because the catalog can't be imported
+ * here (it imports the simulation, which imports this file); builder.test.ts checks the two agree.
+ */
+function piece(def: string, x: number, y: number, rot: number, { cy = 0, hx, hy, h }: { cy?: number; hx: number; hy: number; h: number }): Furniture {
+  return { x: x - Math.sin(rot) * cy, y: y + Math.cos(rot) * cy, hx, hy, h, rot, look: { def, x, y, rot } };
+}
+
 type Preset =
   | { name: string; width: number; centerline: Point[] }
   | { name: string; line: Point[]; lineWidth: number; crossing?: Crossing }
@@ -141,17 +151,19 @@ export const TRACK_PRESETS: Record<string, Preset> = {
     lineWidth: 0.019,
     crossing: { x: -0.35, roads: [{ y: -0.55 }, { y: 0.55 }] },
   },
-  // Sofa on the back wall, a bookshelf, an armchair in a corner and a footstool in the middle.
+  // A sofa against the back wall, a bookshelf and a plant by the right wall, an armchair in the near
+  // corner and a footstool in the middle.
   room: {
     name: "Living Room",
     room: {
       w: 1.5,
       h: 1.2,
       furniture: [
-        { x: -0.15, y: 0.48, hx: 0.3, hy: 0.12, h: 0.12 },
-        { x: 0.66, y: 0.05, hx: 0.09, hy: 0.22, h: 0.22 },
-        { x: -0.6, y: -0.45, hx: 0.15, hy: 0.15, h: 0.11 },
-        { x: 0.15, y: -0.1, hx: 0.11, hy: 0.11, h: 0.07 },
+        piece("sofa", -0.15, 0.48, Math.PI, { hx: 0.3, hy: 0.11, h: 0.13 }),
+        piece("bookshelf", 0.68, 0.05, Math.PI / 2, { cy: 0.0025, hx: 0.2, hy: 0.0625, h: 0.3 }),
+        piece("armchair", -0.62, -0.455, -Math.PI / 2, { hx: 0.135, hy: 0.12, h: 0.12 }),
+        piece("footstool", 0.15, -0.07, 0, { hx: 0.1, hy: 0.1, h: 0.07 }), // in front of the car at the start
+        piece("plant", 0.67, 0.52, 0, { hx: 0.07, hy: 0.07, h: 0.2 }),
       ],
       start: { x: -0.4, y: 0, heading: 0 },
     },

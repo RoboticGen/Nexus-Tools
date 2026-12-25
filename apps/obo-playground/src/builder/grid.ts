@@ -2,7 +2,7 @@
 // covers one grid edge, lies along x or y, and a row is drawn from a block's end one block at a time,
 // so walls always meet at grid points with no gaps or overlaps. Objects and the robot go anywhere.
 
-import { BLOCK, getDef, isBlock } from "./catalog";
+import { ARC_STEP, BLOCK, curveId, getDef, isBlock } from "./catalog";
 import { snapTo, toWorld, wrap, type Pose } from "./geom";
 
 import type { Item } from "./store";
@@ -40,6 +40,11 @@ export function snapBlock(x: number, y: number, upright?: boolean): Pose {
 /** Where a piece lands when dropped at `pose`: blocks on the grid, everything else on a 1 cm grid. */
 export function place(defId: string, pose: Pose, moving: boolean): Pose {
   const def = getDef(defId);
+  if (def?.curved) {
+    if (moving) return { x: snapTo(pose.x, OBJECT_GRID), y: snapTo(pose.y, OBJECT_GRID), rot: pose.rot };
+    const [sx, sy] = def.paths[0][0];
+    return { x: snapTo(pose.x + sx, BLOCK) - sx, y: snapTo(pose.y + sy, BLOCK) - sy, rot: 0 };
+  }
   if (isBlock(def)) {
     if (!moving) return snapBlock(pose.x, pose.y);
     const at = snapBlock(pose.x, pose.y, isUpright(pose.rot));
@@ -50,17 +55,21 @@ export function place(defId: string, pose: Pose, moving: boolean): Pose {
 }
 
 /** A block's two ends: the grid points it joins. */
-export function blockEnds(it: Pose): [Point, Point] {
-  const [a, b] = [toWorld(it, [-BLOCK / 2, 0]), toWorld(it, [BLOCK / 2, 0])];
+export function blockEnds(it: Pose & { def?: string }): [Point, Point] {
+  const path = it.def && getDef(it.def)?.paths[0];
+  const a = toWorld(it, path ? path[0] : [-BLOCK / 2, 0]);
+  const b = toWorld(it, path ? path[path.length - 1] : [BLOCK / 2, 0]);
   const r = ([x, y]: Point): Point => [round(snapTo(x, BLOCK)), round(snapTo(y, BLOCK))];
+  if (it.def && getDef(it.def)?.curved) return [[round(a[0]), round(a[1])], [round(b[0]), round(b[1])]];
   return [r(a), r(b)];
 }
 
 /** Turn about the first endpoint. Snapping the centre instead breaks ties differently on each turn. */
-export function turnBlock(it: Pose, delta: number): Pose {
+export function turnBlock(it: Item, delta: number): Pose {
   const [[x, y]] = blockEnds(it);
-  const rot = wrap(it.rot + Math.sign(delta) * Math.PI / 2);
-  return { x: round(x + Math.cos(rot) * BLOCK / 2), y: round(y + Math.sin(rot) * BLOCK / 2), rot };
+  const rot = wrap(it.rot + Math.sign(delta) * (getDef(it.def)?.curved ? ARC_STEP : ALONG_Y));
+  const [dx, dy] = toWorld({ x: 0, y: 0, rot }, getDef(it.def)!.paths[0][0]);
+  return { x: round(x - dx), y: round(y - dy), rot };
 }
 
 /** The end of a block within `reach` of a floor point, if any: where a row can be drawn from. */
@@ -100,8 +109,28 @@ export function sameBlock(a: Item, def: string, pose: Pose): boolean {
     a.def === def &&
     Math.abs(a.x - pose.x) < 1e-4 &&
     Math.abs(a.y - pose.y) < 1e-4 &&
-    isUpright(a.rot) === isUpright(pose.rot)
+    (getDef(def)?.curved ? Math.cos(a.rot - pose.rot) > 0.9999 : isUpright(a.rot) === isUpright(pose.rot))
   );
+}
+
+/** Continue around the same circle from either end, up to the original piece. */
+export function curveExtensions(item: Item, from: Point) {
+  const first = blockEnds(item)[0];
+  const sign = first[0] === from[0] && first[1] === from[1] ? -1 : 1;
+  const source = getDef(item.def)!;
+  const [sx, sy] = source.paths[0][0];
+  const [cx, cy] = toWorld(item, [sx, sy + BLOCK]);
+  const span = source.arcSteps!;
+  return Array.from({ length: 48 - span }, (_, i) => {
+    const steps = i + 1;
+    const rot = wrap(item.rot + (sign > 0 ? span : -steps) * ARC_STEP);
+    const def = curveId(source.kind, steps);
+    const [ax, ay] = getDef(def)!.paths[0][0];
+    const [x, y] = toWorld({ x: cx, y: cy, rot }, [-ax, -ay - BLOCK]);
+    const pose = { x, y, rot };
+    const end = blockEnds({ ...pose, def })[sign > 0 ? 1 : 0];
+    return { pose, def, end };
+  });
 }
 
 /** The four ways a row can leave a grid point. */
@@ -119,10 +148,15 @@ export const stepBlock = (from: Point, dir: Point, i = 0): Pose =>
 export function growOptions(items: Item[], it: Item): { from: Point; dir: Point }[] {
   if (!isBlock(getDef(it.def))) return [];
   const joined = (p: Point) =>
-    items.some((o) => o.id !== it.id && o.def === it.def && blockEnds(o).some((e) => Math.abs(e[0] - p[0]) < 1e-4 && Math.abs(e[1] - p[1]) < 1e-4));
+    items.some((o) => o.id !== it.id && getDef(o.def)?.kind === getDef(it.def)?.kind && blockEnds(o).some((e) => Math.abs(e[0] - p[0]) < 1e-4 && Math.abs(e[1] - p[1]) < 1e-4));
   const out: { from: Point; dir: Point }[] = [];
   for (const from of blockEnds(it)) {
     if (joined(from)) continue;
+    if (getDef(it.def)?.curved) {
+      const { end } = curveExtensions(it, from)[0];
+      out.push({ from, dir: [(end[0] - from[0]) / BLOCK, (end[1] - from[1]) / BLOCK] });
+      continue;
+    }
     for (const dir of DIRECTIONS) {
       const next = stepBlock(from, dir);
       if (!items.some((other) => sameBlock(other, it.def, next))) out.push({ from, dir });

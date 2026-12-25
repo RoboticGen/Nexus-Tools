@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { useStore } from "zustand";
 
 import { BLOCK, getDef, isBlock, type PieceDef } from "@/builder/catalog";
-import { blockEnds, endNear, growOptions, place, sameBlock, stepBlock } from "@/builder/grid";
+import { blockEnds, curveExtensions, endNear, growOptions, place, sameBlock, stepBlock } from "@/builder/grid";
 import { builder, redo, undo, type Item } from "@/builder/store";
 import { checkWorld } from "@/builder/validate";
 
@@ -96,9 +96,9 @@ function PlacedItem({ item, colors, selected, bad }: { item: Item; colors: Scene
     builder.getState().select(item.id);
     builder.getState().setPlacing(null);
     const p = sceneApi.floorAt?.(e.nativeEvent.clientX, e.nativeEvent.clientY);
-    const end = p && endNear(item, p, END_REACH);
+    const end = p && endNear(item, p, def.curved ? Math.min(END_REACH, def.arcSteps! * 0.006) : END_REACH);
     if (end) {
-      startRowDrag({ def: item.def, from: end, clientX: e.nativeEvent.clientX, clientY: e.nativeEvent.clientY, pointerId: e.pointerId });
+      startRowDrag({ item, def: item.def, from: end, clientX: e.nativeEvent.clientX, clientY: e.nativeEvent.clientY, pointerId: e.pointerId });
       return;
     }
     startDrag({
@@ -154,9 +154,32 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
       return raycaster.ray.intersectPlane(floorPlane, tmp) ? [tmp.x, -tmp.z] : null;
     };
     sceneApi.controls = controls.current;
+    // Zooms on the floor under the pointer. CameraControls' own dollyToCursor aims at the depth of the
+    // view's centre instead, which in a tilted view takes the camera through the floor.
+    const onWheel = (e: WheelEvent) => {
+      const c = controls.current;
+      const at = sceneApi.floorAt?.(e.clientX, e.clientY);
+      if (!c?.enabled || !at) return;
+      const floor = new THREE.Vector3(at[0], 0, -at[1]);
+      const pos = c.getPosition(new THREE.Vector3());
+      const target = c.getTarget(new THREE.Vector3());
+      const distance = pos.distanceTo(target);
+      // Near the horizon one notch would jump metres: leave that, and the sky, to CameraControls.
+      if (pos.distanceTo(floor) > distance * 4) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      // The same step per notch as CameraControls.
+      const next = THREE.MathUtils.clamp(distance * 0.95 ** (-e.deltaY / (e.deltaMode === 1 ? 3 : 30)), c.minDistance, c.maxDistance);
+      pos.sub(floor).multiplyScalar(next / distance).add(floor);
+      target.sub(floor).multiplyScalar(next / distance).add(floor);
+      void c.setLookAt(...pos.toArray(), ...target.toArray(), true);
+    };
+    const canvas = get().gl.domElement;
+    canvas.addEventListener("wheel", onWheel, { capture: true, passive: false });
     const fit = (top: boolean) => {
       const c = controls.current;
       if (!c) return;
+      builder.setState({ cameraView: top ? "top" : "frame" });
       const its = builder.getState().items;
       let [x0, x1, y0, y1] = [-0.5, 0.5, -0.5, 0.5];
       if (its.length) {
@@ -178,6 +201,7 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
     sceneApi.top = () => fit(true);
     fit(false);
     return () => {
+      canvas.removeEventListener("wheel", onWheel, { capture: true });
       sceneApi.floorAt = null;
       sceneApi.controls = null;
       sceneApi.frame = null;
@@ -263,20 +287,22 @@ export function BuilderScene({ colors }: { colors: SceneColors }) {
 // The selected block's ends: grab one and drag to draw a row of the same block from it.
 function EndHandles({ item }: { item: Item }) {
   const ends = blockEnds(item);
-  const height = getDef(item.def)!.footprint.h;
+  const def = getDef(item.def)!;
+  const height = def.footprint.h;
+  const reach = def.curved ? Math.min(END_REACH, def.arcSteps! * 0.006) : END_REACH;
   return ends.map(([x, y], i) => {
     const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
       if (e.button > 0) return;
       e.stopPropagation();
       const { clientX, clientY } = e.nativeEvent;
-      startRowDrag({ def: item.def, from: [x, y], clientX, clientY, pointerId: e.pointerId });
+      startRowDrag({ item, def: item.def, from: [x, y], clientX, clientY, pointerId: e.pointerId });
     };
     return (
       <group key={`${x},${y}`} onClick={keepClick}>
         <BuildMarker from={ends[i]} to={ends[1 - i]} height={height} onPointerDown={onPointerDown} />
         {/* a bigger, invisible target for fingers */}
         <mesh position={[x, height / 2, -y]} visible={false} onPointerDown={onPointerDown}>
-          <cylinderGeometry args={[END_REACH, END_REACH, height + 0.01, 16]} />
+          <cylinderGeometry args={[reach, reach, height + 0.01, 16]} />
         </mesh>
       </group>
     );
@@ -289,20 +315,22 @@ function GrowGhosts({ item, items, colors }: { item: Item; items: Item[]; colors
   const def = getDef(item.def);
   if (!def) return null;
   return growOptions(items, item).map(({ from, dir }) => {
-    const pose = stepBlock(from, dir);
+    const arc = def.curved ? curveExtensions(item, from)[0] : null;
+    const pose = arc?.pose ?? stepBlock(from, dir);
+    const preview = arc ? getDef(arc.def)! : def;
     const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
       if (e.button > 0) return;
       e.stopPropagation();
       const { clientX, clientY } = e.nativeEvent;
-      startRowDrag({ def: item.def, from, dir: [dir[0], dir[1]], clientX, clientY, pointerId: e.pointerId });
+      startRowDrag({ item, def: item.def, from, dir: [dir[0], dir[1]], clientX, clientY, pointerId: e.pointerId });
     };
     return (
       <group key={`${from[0]},${from[1]},${dir[0]},${dir[1]}`} onClick={keepClick}>
-        <group position={[pose.x, 0, -pose.y]} rotation-y={pose.rot}>
-          <PieceVisual def={def} colors={colors} ghost ghostOpacity={GROW_OPACITY} />
+        <group position={[pose.x, 0, -pose.y]} rotation-y={pose.rot} onPointerDown={onPointerDown}>
+          <PieceVisual def={preview} colors={colors} ghost ghostOpacity={GROW_OPACITY} />
           {/* the whole faint block is the target, a little taller than a line so fingers find it */}
-          <mesh position-y={0.04} onPointerDown={onPointerDown}>
-            <boxGeometry args={[BLOCK, 0.08, 0.08]} />
+          <mesh position={[preview.footprint.cx, 0.04, -preview.footprint.cy]} onPointerDown={onPointerDown}>
+            <boxGeometry args={[preview.footprint.hx * 2, 0.08, Math.max(0.025, preview.footprint.hy * 2)]} />
             <meshBasicMaterial colorWrite={false} depthWrite={false} />
           </mesh>
         </group>

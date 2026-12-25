@@ -29,6 +29,8 @@ export interface PieceDef {
   name: string;
   category: Category;
   kind: Kind;
+  curved?: boolean;
+  arcSteps?: number;
   paths: Point[][];
   parts: Part[];
   footprint: Footprint;
@@ -39,6 +41,8 @@ export interface PieceDef {
 export const TAPE_W = 0.019; // the same black tape as the line presets
 /** Every wall and line block is this long, and lies on a grid of this size. */
 export const BLOCK = 0.2;
+export const ARC_STEP = Math.PI / 24;
+const STARTER_ARC_STEPS = 6; // 45 degrees in the palette; extensions still step by 7.5 degrees.
 export const CATEGORIES: { id: Category; name: string }[] = [
   { id: "blocks", name: "Blocks" },
   { id: "furniture", name: "Furniture" },
@@ -56,10 +60,18 @@ function pathFootprint(paths: Point[][], half: number, h: number): Footprint {
 }
 
 // A block runs along its own x axis, one grid step long, centred on its origin.
-function block(kind: "wall" | "tape", name: string): PieceDef {
-  const paths: Point[][] = [[[-BLOCK / 2, 0], [BLOCK / 2, 0]]];
+function block(kind: "wall" | "tape", name: string, curved = false, arcSteps = 12): PieceDef {
+  const half = BLOCK / 2;
+  const arc = (): Point[] => Array.from({ length: arcSteps + 1 }, (_, i) => {
+    const angle = i * ARC_STEP;
+    const span = arcSteps * ARC_STEP;
+    return [BLOCK * (Math.sin(angle) - Math.sin(span) / 2), BLOCK * ((1 + Math.cos(span)) / 2 - Math.cos(angle))];
+  });
+  const paths: Point[][] = curved ? [arc()] : [[[-half, 0], [half, 0]]];
   return {
-    id: `${kind}-block`,
+    id: curved ? curveId(kind, arcSteps) : `${kind}-block`,
+    curved,
+    arcSteps: curved ? arcSteps : undefined,
     name,
     category: "blocks",
     kind,
@@ -111,6 +123,8 @@ const LEAF = "#43b268";
 const PIECES: PieceDef[] = [
   block("wall", "Wall"),
   block("tape", "Line"),
+  block("wall", "Curved wall", true, STARTER_ARC_STEPS),
+  block("tape", "Curved line", true, STARTER_ARC_STEPS),
 
   object("furniture", "sofa", "Sofa", [
     box([0, 0.02, 0], [0.6, 0.18, 0.06], SOFA),
@@ -162,6 +176,18 @@ const PIECES: PieceDef[] = [
 ];
 
 const BY_ID = new Map(PIECES.map((p) => [p.id, p]));
+// Partial arcs use the same catalog lookup as palette pieces throughout Build and Play.
+export function curveId(kind: Kind, steps: number) {
+  return steps === 12 ? `${kind}-curve` : `${kind}-curve-${steps}`;
+}
+for (const kind of ["wall", "tape"] as const) {
+  for (let steps = 1; steps < 48; steps++) {
+    if (steps === STARTER_ARC_STEPS) continue;
+    const def = block(kind, kind === "wall" ? "Curved wall" : "Curved line", true, steps);
+    def.id = curveId(kind, steps);
+    BY_ID.set(def.id, def);
+  }
+}
 const uploads = new Map<string, PieceDef>();
 
 export const ROBOT_ID = "obo-car";

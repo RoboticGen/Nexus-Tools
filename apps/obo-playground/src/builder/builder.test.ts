@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { BLOCK, STATIC_PIECES } from "./catalog";
 import { compileWorld } from "./compile";
-import { blockEnds, endNear, growOptions, isUpright, place, rowAlong, rowTo, snapBlock } from "./grid";
+import { blockEnds, curveExtensions, endNear, growOptions, isUpright, place, rowAlong, rowTo, snapBlock } from "./grid";
 import { builder, redo, undo, type Item } from "./store";
 import { checkWorld, enclosure, wallSegments } from "./validate";
 import { MujocoWorld } from "../sim/mujoco-world";
 import { PlaygroundSim } from "../sim/playground-sim";
+import { trackFromPreset } from "../sim/track";
 
 import type { Point } from "../sim/track";
 
@@ -24,10 +25,10 @@ function rows(def: string, corners: Point[]): Item[] {
 const room = () => rows("wall-block", [[0, 0], [1, 0], [1, 0.6], [0, 0.6], [0, 0]]);
 
 describe("catalog", () => {
-  it("has one wall block and one line block, each one grid step long", () => {
+  it("offers straight and curved walls and lines", () => {
     const blocks = STATIC_PIECES.filter((d) => d.category === "blocks");
-    expect(blocks.map((d) => d.id)).toEqual(["wall-block", "tape-block"]);
-    for (const def of blocks) {
+    expect(blocks.map((d) => d.id)).toEqual(["wall-block", "tape-block", "wall-curve-6", "tape-curve-6"]);
+    for (const def of blocks.filter((d) => !d.curved)) {
       const [[a, b]] = def.paths;
       expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeCloseTo(BLOCK, 9);
     }
@@ -39,6 +40,23 @@ describe("catalog", () => {
 });
 
 describe("grid", () => {
+  it("extends curves in small increments up to a closed circle from either end", () => {
+    for (const def of ["wall-curve", "tape-curve"]) {
+      const start = item(def, 0.1, 0.1);
+      for (const end of blockEnds(start)) {
+        const options = curveExtensions(start, end);
+        expect(options).toHaveLength(36);
+        expect(Math.hypot(options[0].end[0] - end[0], options[0].end[1] - end[1])).toBeCloseTo(0.02616, 4);
+        const last = options[35];
+        const pieces = [start, item(last.def, last.pose.x, last.pose.y, last.pose.rot)];
+        const ends = pieces.flatMap((piece) => blockEnds(piece).map(String));
+        expect(new Set(ends).size).toBe(2);
+        expect(ends.every((point) => ends.filter((other) => other === point).length === 2)).toBe(true);
+        const track = compileWorld("Circle", pieces);
+        expect((def === "wall-curve" ? track.walls : track.tape?.segments)?.length).toBe(48);
+      }
+    }
+  });
   it("puts a block on the nearest grid edge, along x or y", () => {
     expect(snapBlock(0.12, 0.03)).toEqual({ x: 0.1, y: 0, rot: 0 });
     expect(snapBlock(0.02, 0.33)).toEqual({ x: 0, y: 0.3, rot: Math.PI / 2 });
@@ -226,6 +244,16 @@ describe("compiled world", () => {
     expect(t.furniture?.[0]).toMatchObject({ x: 1, y: 0, rot: Math.PI / 4, look: { def: "box" } });
     expect(t.start).toEqual({ x: -0.5, y: 0.2, heading: 1 });
     expect(t.freeDrive).toBe(true);
+  });
+
+  // The preset writes each collider out by hand; it must be what the builder gives the same piece.
+  it("gives the Living Room preset's furniture the colliders of the builder's pieces", () => {
+    const furniture = trackFromPreset("room").furniture!;
+    expect(furniture.map((f) => f.look.def)).toEqual(["sofa", "bookshelf", "armchair", "footstool", "plant"]);
+    for (const f of furniture) {
+      const [built] = compileWorld("", [item(f.look.def, f.look.x, f.look.y, f.look.rot)]).furniture!;
+      for (const key of ["x", "y", "hx", "hy", "h", "rot"] as const) expect(f[key]).toBeCloseTo(built[key]!, 9);
+    }
   });
 
   it("drives in MuJoCo: the sonar sees a turned box, the line sensors see the tape", async () => {

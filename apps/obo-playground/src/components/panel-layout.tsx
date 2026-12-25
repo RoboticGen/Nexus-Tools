@@ -266,7 +266,7 @@ export function PanelLayout({
 }) {
   const { shown } = layout;
   const rightColumn = (
-    <div className="scrollbar-thin grid h-full grid-rows-[auto_minmax(10rem,1fr)] gap-2 overflow-y-auto">
+    <div className="grid h-full min-h-0 grid-rows-2 gap-2">
       {right}
       <div className="min-h-0">{rightBottom}</div>
     </div>

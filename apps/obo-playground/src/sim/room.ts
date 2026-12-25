@@ -10,8 +10,8 @@ export interface Furniture {
   hy: number;
   h: number;
   rot?: number; // radians about the vertical, CCW; boxes are axis-aligned without it
-  /** How the builder draws it: the piece and its pose. Without it the scene draws a plain box. */
-  look?: { def: string; x: number; y: number; rot: number };
+  /** What the scene draws for it: a builder piece (its id in builder/catalog.ts) and that piece's pose. */
+  look: { def: string; x: number; y: number; rot: number };
 }
 
 /** Whether a floor point lies under a piece of furniture. */

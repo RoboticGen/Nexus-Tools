@@ -1,9 +1,9 @@
 "use client";
 
 import { BlocklyDialogs } from "@nexus-tools/design-system/components/blockly-dialogs";
-import { CodeEditor, type CodeEditorHandle } from "@nexus-tools/design-system/components/code-editor";
-import { DeviceFileManager, type DeviceFileManagerHandle } from "@nexus-tools/design-system/components/device-file-manager";
-import { ESP32OutputPanel, type ESP32OutputPanelHandle } from "@nexus-tools/design-system/components/esp32-output-panel";
+import { CodeEditor } from "@nexus-tools/design-system/components/code-editor";
+import { DeviceFileManager } from "@nexus-tools/design-system/components/device-file-manager";
+import { ESP32OutputPanel } from "@nexus-tools/design-system/components/esp32-output-panel";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { Checkbox } from "@nexus-tools/design-system/components/ui/checkbox";
 import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
@@ -11,8 +11,9 @@ import { Label } from "@nexus-tools/design-system/components/ui/label";
 import { TabbedPanel } from "@nexus-tools/design-system/components/ui/tabbed-panel";
 import { ToggleGroup, ToggleGroupItem } from "@nexus-tools/design-system/components/ui/toggle-group";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
+import { useDevice } from "@nexus-tools/design-system/hooks/use-device";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
-import { serialStreamManager, useESP32Runner, type SerialPort } from "@nexus-tools/esp32-uploader";
+import { copyCode, exportCode } from "@nexus-tools/design-system/lib/code-files";
 import { Code, Puzzle, Save, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -25,6 +26,7 @@ import { builder } from "@/builder/store";
 import { checkWorld } from "@/builder/validate";
 import { TrackBuilderTab } from "@/components/builder/track-builder-tab";
 import { Dashboard } from "@/components/dashboard";
+import { InstallSdkButton } from "@/components/install-sdk-button";
 import { PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
 import { ScreenSizeNotice } from "@/components/screen-size-notice";
 import { useSnowfall } from "@/components/snowfall";
@@ -91,21 +93,21 @@ export default function Home() {
   const [ranProgram, setRanProgram] = useState(editor); // the program started last, whichever tab is open now
   const [pyCode, setPyCode] = useState(loadPython);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [isDeviceConnected, setIsDeviceConnected] = useState(false);
-  const [serialPort, setSerialPort] = useState<SerialPort | null>(null);
-  const carConnected = serialPort !== null;
-  const outputPanelRef = useRef<ESP32OutputPanelHandle>(null);
-  const fileManagerRef = useRef<DeviceFileManagerHandle>(null);
-  const saveFileToDeviceRef = useRef<((filename: string, content: string) => Promise<void>) | undefined>(undefined);
   const getPythonRef = useRef<(() => string) | null>(null);
-  const device = useESP32Runner();
-  const codeEditorRef = useRef<CodeEditorHandle>(null);
-  const [activeFileName, setActiveFileName] = useState("main.py");
   const [askExample, setAskExample] = useState<Example | null>(null);
   const [pendingExample, setPendingExample] = useState<{ example: Example; editor: typeof editor } | null>(null);
   const [loadWithoutAsking, setLoadWithoutAsking] = useState(false);
   const [rememberTicked, setRememberTicked] = useState(false); // the box in the open dialog
   const panels = usePanelLayout(); // which of the code, bottom and sensors panels are shown
+  const device = useDevice({
+    noun: "car",
+    initialFileName: "main.py",
+    onShowOutput: () => {
+      if (!panels.shown.bottom) panels.toggle("bottom");
+    },
+    onShowEditor: () => setEditor("python"),
+  });
+  const { editorRef } = device;
   const snowfall = useSnowfall(); // the snow, and its on/off button for the header
 
   const onPyChange = useCallback((code: string) => {
@@ -122,12 +124,12 @@ export default function Home() {
     async (example: Example, target: typeof editor) => {
       if (target === "python") {
         const { xmlToPython } = await import("@/blocks/robot-python");
-        codeEditorRef.current?.setActiveTabCode(xmlToPython(example.xml));
+        editorRef.current?.setActiveTabCode(xmlToPython(example.xml));
       } else {
         loadBlocksRef.current?.(example.xml);
       }
     },
-    [],
+    [editorRef],
   );
 
   useEffect(() => {
@@ -231,7 +233,7 @@ export default function Home() {
     try {
       const code = editor === "python" ? pyCode : getCodeRef.current?.() ?? "";
       setRanProgram(editor);
-      device.hide();
+      device.runner.hide();
       if (editor === "python" && code.trim()) setPyOutput("");
       simulation.run(editor, code);
     } catch (error) {
@@ -244,67 +246,14 @@ export default function Home() {
     [editor, pyCode],
   );
 
-  // Output, REPL and Flasher live in the bottom panel: open it when the car is used.
-  const showBottom = useCallback(() => {
-    if (!panels.shown.bottom) panels.toggle("bottom");
-  }, [panels]);
-
-  const runOnDevice = useCallback(async () => {
-    if (!serialPort) {
-      toast.info("Connect the car first");
-      return;
-    }
-    const code = carProgram();
-    if (!code.trim()) {
-      toast.info("Write some code first!");
-      return;
-    }
-    try {
-      await serialStreamManager.initialize(serialPort);
-    } catch (error) {
-      toast.error(`Failed to run on the car: ${error instanceof Error ? error.message : String(error)}`);
-      return;
-    }
-    showBottom();
-    outputPanelRef.current?.showOutput();
-    const outcome = await device.run(code);
-    if (outcome === "error") toast.error("Your code stopped with an error - see Output");
-  }, [serialPort, carProgram, device, showBottom]);
-
-  const saveToDevice = useCallback(async (filename: string, content: string) => {
-    if (!saveFileToDeviceRef.current) {
-      toast.info("Connect the car first");
-      return;
-    }
-    try {
-      await saveFileToDeviceRef.current(filename, content);
-      toast.success(
-        filename === "main.py" ? "Saved main.py to the car. It runs whenever the car powers on." : `Saved ${filename} to the car`,
-      );
-      fileManagerRef.current?.refreshFiles();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to save file");
-    }
-  }, []);
-
-  const onOutputStop = useCallback(() => {
-    if (device.showing && device.isRunning) device.stop();
-    else if (simulation.getSnapshot().running) simulation.stop();
-  }, [device, simulation]);
-
-  const onOutputClear = useCallback(() => {
-    if (device.showing) device.clear();
-    else setPyOutput("");
-  }, [device]);
-
   const deviceActions = (
     <>
       <Button
         size="sm"
         variant="outline"
-        onClick={() => void runOnDevice()}
-        disabled={!carConnected}
-        title={carConnected ? "Run your blocks on the car (output in the Output tab)" : "Connect device first"}
+        onClick={() => void device.run(carProgram())}
+        disabled={!device.isConnected}
+        title={device.isConnected ? "Run your blocks on the car (output in the Output tab)" : "Connect device first"}
       >
         <Zap aria-hidden="true" />
         Run in ESP32
@@ -312,35 +261,15 @@ export default function Home() {
       <Button
         size="sm"
         variant="outline"
-        onClick={() => void saveToDevice("main.py", carProgram())}
-        disabled={!carConnected}
-        title={carConnected ? "Save your blocks to the car as main.py" : "Connect device first"}
+        onClick={() => void device.save("main.py", carProgram())}
+        disabled={!device.isConnected}
+        title={device.isConnected ? "Save your blocks to the car as main.py" : "Connect device first"}
       >
         <Save aria-hidden="true" />
         Save Device
       </Button>
     </>
   );
-
-  const onCopyPython = async () => {
-    try {
-      await navigator.clipboard.writeText(pyCode);
-      toast.success("Code copied to clipboard");
-    } catch {
-      toast.error("Couldn't copy. Select the code and copy it by hand.");
-    }
-  };
-
-  // main.py is the file the car runs when it powers on.
-  const onExportPython = () => {
-    const url = URL.createObjectURL(new Blob([pyCode], { type: "text/x-python" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "main.py";
-    link.click();
-    URL.revokeObjectURL(url);
-    toast.success("Saved main.py. Copy it to the car next to obocar.py.");
-  };
 
   const loadExample = async (example: Example) => {
     try {
@@ -394,7 +323,7 @@ export default function Home() {
               <PanelToggles layout={panels} />
             </>
           }
-          connectionState={isDeviceConnected ? "connected" : "disconnected"}
+          connectionState={device.connectionState}
         />
       }
       left={
@@ -413,20 +342,18 @@ export default function Home() {
             />
           </div>
           <CodeEditor
-            ref={codeEditorRef}
+            {...device.editorProps}
             className={editor === "python" ? "h-full" : "hidden"}
             title={modeSwitch}
             groupActions
             defaultFileName="main.py"
-            onActiveTabChange={setActiveFileName}
             code={pyCode}
             onChange={onPyChange}
-            onCopy={onCopyPython}
-            onExport={onExportPython}
+            onCopy={() => void copyCode(pyCode)}
+            // main.py is the file the car runs when it powers on.
+            onExport={() => exportCode(pyCode, "main.py", "Saved main.py. Copy it to the car next to obocar.py.")}
             onClear={() => setConfirmClear(true)}
-            onRunInESP32={() => void runOnDevice()}
-            onSaveToDevice={(filename, content) => void saveToDevice(filename, content)}
-            isConnected={carConnected}
+            onRunInESP32={() => void device.run(carProgram())}
           />
         </>
       }
@@ -445,24 +372,17 @@ export default function Home() {
       }
       bottom={
         <ESP32OutputPanel
-          ref={outputPanelRef}
-          output={device.showing ? device.output : pyOutput}
-          onClear={onOutputClear}
-          onStop={onOutputStop}
-          code={pyCode}
-          onStatusUpdate={(status) => toast.info(status)}
-          onError={(error) => toast.error(error)}
-          onSaveFileToDevice={(saveFunc) => {
-            saveFileToDeviceRef.current = saveFunc;
-          }}
-          onConnectionStatusChange={setIsDeviceConnected}
-          onSerialPortChange={setSerialPort}
+          {...device.outputProps({
+            output: pyOutput,
+            onStop: () => simulation.getSnapshot().running && simulation.stop(),
+            onClear: () => setPyOutput(""),
+          })}
           className="h-full"
         />
       }
       right={
         <TabbedPanel
-          className="h-auto self-start"
+          className="min-h-0"
           defaultValue="sensors"
           keepMounted
           keepTabsTogether
@@ -471,7 +391,7 @@ export default function Home() {
               id: "sensors",
               label: "Sensors",
               content: (
-                <div className="p-2">
+                <div className="scrollbar-thin min-h-0 overflow-y-auto p-2">
                   <Dashboard simulation={simulation} track={track} />
                 </div>
               ),
@@ -480,24 +400,14 @@ export default function Home() {
               id: "files",
               label: "Device files",
               content: (
-                <DeviceFileManager
-                  collapsible={false}
-                  className="max-h-[50dvh] w-full flex-1 overflow-y-auto border-0 bg-transparent shadow-none"
-                  ref={fileManagerRef}
-                  serialPort={serialPort}
-                  isConnected={carConnected}
-                  activeFileName={activeFileName}
-                  onError={(error) => toast.error(error)}
-                  onOpenFileInEditor={(name, content) => {
-                    setEditor("python");
-                    codeEditorRef.current?.openFileInTab(name, content);
-                  }}
-                  onConnect={() => {
-                    showBottom();
-                    outputPanelRef.current?.connectToDevice();
-                  }}
-                  onDisconnect={() => outputPanelRef.current?.resetConnection()}
-                />
+                <>
+                  <DeviceFileManager
+                    {...device.filesProps}
+                    collapsible={false}
+                    className="scrollbar-thin min-h-0 w-full flex-1 overflow-y-auto border-0 bg-transparent shadow-none"
+                  />
+                  <InstallSdkButton device={device} />
+                </>
               ),
             },
           ]}
@@ -568,7 +478,7 @@ export default function Home() {
         confirmLabel="Clear"
         tone="danger"
         onConfirm={() => {
-          codeEditorRef.current?.setActiveTabCode(PYTHON_START);
+          editorRef.current?.setActiveTabCode(PYTHON_START);
           setConfirmClear(false);
         }}
       />

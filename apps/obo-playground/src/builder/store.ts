@@ -41,6 +41,7 @@ export interface BuilderState {
   /** A palette piece armed by a tap: the next tap on the floor places it. */
   placing: string | null;
   mode: BuildMode;
+  cameraView: "frame" | "top";
 
   add(def: string, pose: Pose): string;
   /** Adds blocks in one undo step, skipping any already there. */
@@ -72,6 +73,7 @@ export const builder = createStore<BuilderState>()(
       row: null,
       placing: null,
       mode: "build",
+      cameraView: "frame",
 
       add(def, pose) {
         // One robot per world: placing it again moves the one already there.
