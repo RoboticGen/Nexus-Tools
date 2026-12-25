@@ -19,13 +19,8 @@ interface ESP32OutputPanelProps {
   output?: string;
   onClear: () => void;
   onStop: () => void;
-  /** Python source uploaded to the device. */
-  code?: string;
   onStatusUpdate?: (status: string) => void;
   onError?: (error: string) => void;
-  onOpenFileInEditor?: (filename: string, content: string) => void;
-  /** Hands the parent a save function once the device is ready. */
-  onSaveFileToDevice?: (saveFunc: (filename: string, content: string) => Promise<void>) => void;
   onConnectionStatusChange?: (isConnected: boolean) => void;
   onSerialPortChange?: (serialPort: SerialPort | null) => void;
   className?: string;
@@ -35,6 +30,8 @@ export interface ESP32OutputPanelHandle {
   connectToDevice: () => void;
   resetConnection: () => void;
   showOutput: () => void;
+  /** Saves a file to the device. Throws if it fails. */
+  saveFile: (filename: string, content: string) => Promise<void>;
 }
 
 const REPL_MAX_LINES = 200;
@@ -240,10 +237,8 @@ export const ESP32OutputPanel = forwardRef<ESP32OutputPanelHandle, ESP32OutputPa
       output,
       onClear,
       onStop,
-      code = "",
       onStatusUpdate,
       onError,
-      onSaveFileToDevice,
       onConnectionStatusChange,
       onSerialPortChange,
       className,
@@ -252,7 +247,6 @@ export const ESP32OutputPanel = forwardRef<ESP32OutputPanelHandle, ESP32OutputPa
   ) => {
   // Must be one of OutputPanel's own tab ids; Radix mounts only the matching tab, so an unknown id renders an empty panel.
   const [activeTab, setActiveTab] = useState<string>("output");
-  const fileManagerRefreshRef = useRef<(() => void) | null>(null);
 
   const {
     isMounted,
@@ -263,7 +257,6 @@ export const ESP32OutputPanel = forwardRef<ESP32OutputPanelHandle, ESP32OutputPa
     resetConnection,
     saveFileToDevice,
   } = useESP32Uploader({
-    code,
     onStatusUpdate,
     onError,
   });
@@ -272,21 +265,8 @@ export const ESP32OutputPanel = forwardRef<ESP32OutputPanelHandle, ESP32OutputPa
     connectToDevice,
     resetConnection,
     showOutput: () => setActiveTab("output"),
-  }), [connectToDevice, resetConnection]);
-
-  useEffect(() => {
-    if (onSaveFileToDevice && saveFileToDevice) {
-      const wrappedSaveFileToDevice = async (filename: string, content: string) => {
-        await saveFileToDevice(filename, content);
-        if (fileManagerRefreshRef.current) {
-          setTimeout(() => {
-            fileManagerRefreshRef.current?.();
-          }, 500);
-        }
-      };
-      onSaveFileToDevice(wrappedSaveFileToDevice);
-    }
-  }, [saveFileToDevice, onSaveFileToDevice]);
+    saveFile: saveFileToDevice,
+  }), [connectToDevice, resetConnection, saveFileToDevice]);
 
   useEffect(() => {
     onConnectionStatusChange?.(isConnected);

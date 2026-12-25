@@ -63,6 +63,8 @@ interface CodeEditorProps {
 
 export interface CodeEditorHandle {
   openFileInTab: (filename: string, content: string) => void;
+  /** Shows the tab a device file is already open in. False when it has none. */
+  focusTab: (filename: string) => boolean;
   /** Replaces the active tab's code in place, keeping every other tab. */
   setActiveTabCode: (code: string) => void;
 }
@@ -142,6 +144,20 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onActiveTabChange?.(newTabName);
     }, [tabs.length, onActiveTabChange]);
 
+    const focusTab = useCallback(
+      (filename: string) => {
+        const existing = tabs.find((tab) => tab.fromDevice && tab.name === filename);
+        if (!existing) return false;
+        setActiveTabId(existing.id);
+        onActiveTabChange?.(filename);
+        // The tab's own buffer, not a fresh read of the file: focusing a tab must
+        // not discard unsaved edits sitting in it.
+        if (!isGenerated) onChange(existing.code);
+        return true;
+      },
+      [tabs, isGenerated, onChange, onActiveTabChange]
+    );
+
     const openFileInTab = useCallback(
       (filename: string, content: string) => {
         // Re-opening a file that is already in a tab focuses that tab rather than
@@ -149,15 +165,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         // another tab with the same name, and every copy carried its own `code` — so
         // edits made in one silently diverged from the device content loaded into the
         // next, and whichever tab was saved last won.
-        const existing = tabs.find((tab) => tab.fromDevice && tab.name === filename);
-        if (existing) {
-          setActiveTabId(existing.id);
-          onActiveTabChange?.(filename);
-          // The tab's own buffer, not the freshly-read `content`: focusing a tab must
-          // not discard unsaved edits sitting in it.
-          if (!isGenerated) onChange(existing.code);
-          return;
-        }
+        if (focusTab(filename)) return;
 
         const newTabId = `file-${Date.now()}`;
         setTabs((prevTabs) => [
@@ -172,7 +180,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         // them appears to do nothing.
         if (!isGenerated) onChange(content);
       },
-      [tabs, isGenerated, onChange, onActiveTabChange]
+      [focusTab, isGenerated, onChange, onActiveTabChange]
     );
 
     const setActiveTabCode = useCallback(
@@ -185,7 +193,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       [activeTabId, onChange]
     );
 
-    useImperativeHandle(ref, () => ({ openFileInTab, setActiveTabCode }), [openFileInTab, setActiveTabCode]);
+    useImperativeHandle(ref, () => ({ openFileInTab, focusTab, setActiveTabCode }), [openFileInTab, focusTab, setActiveTabCode]);
 
     const handleCloseTab = useCallback(
       (tabId: string) => {
