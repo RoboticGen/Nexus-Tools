@@ -14,7 +14,7 @@ const NOTICE = "project-save"; // one notice that is replaced, not a pile of the
 const LIST_NOTICE = "project-list";
 
 export interface ProjectFile {
-  type: "blocks" | "python" | "world";
+  type: "blocks" | "python" | "world" | "library";
   name: string;
   content: unknown;
 }

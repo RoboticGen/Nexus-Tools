@@ -112,7 +112,7 @@ export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEdit
     ],
     loadFiles: (files: SavedFile[] | null, show?: string) => {
       const loaded = (files ?? []).flatMap(({ id, type, name, content }): OwnFile[] =>
-        type === "python" ? [] : [{ key: id, type, name, content: content as object }]
+        type === "blocks" || type === "world" ? [{ key: id, type, name, content: content as object }] : []
       );
       const programs = loaded.filter((file) => file.type === "blocks");
       const program = programs.find((file) => file.key === show) ?? programs[0] ?? { key: newKey("blocks"), type: "blocks", name: "blocks", content: {} };

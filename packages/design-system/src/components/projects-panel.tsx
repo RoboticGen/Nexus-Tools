@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, FileText, Folder, FolderOpen, Globe, Pencil, Plus, Puzzle, Save, Trash2, X } from "lucide-react";
+import { ChevronRight, FileText, Folder, FolderOpen, Globe, Package, Pencil, Plus, Puzzle, Save, Trash2, X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from "react-arborist";
 import { toast } from "sonner";
@@ -23,10 +23,13 @@ type File = Project["files"][number];
 type FileFolder = { id: string; name: string; inside: File[] };
 type Item = Project | File | FileFolder;
 
-const ICONS = { blocks: Puzzle, python: FileText, world: Globe };
+const ICONS = { blocks: Puzzle, python: FileText, world: Globe, library: Package };
+
+/** Folders have fixed names, and a library is imported by its name. */
+const hasFixedName = (item: Item) => "inside" in item || ("type" in item && item.type === "library");
 
 /** The folders inside a project, by type of file. The other files are directly in the project. */
-type Folders = Partial<Record<File["type"], string>>;
+export type Folders = Partial<Record<File["type"], string>>;
 
 function childrenOf(item: Item, folders: Folders): Item[] | null {
   if ("inside" in item) return item.inside;
@@ -123,10 +126,12 @@ function ProjectRow({ node, style }: NodeRendererProps<Item>) {
             Close project
           </ContextMenuItem>
         )}
-        <ContextMenuItem onSelect={() => rename(node)}>
-          <Pencil aria-hidden="true" />
-          Rename
-        </ContextMenuItem>
+        {!hasFixedName(node.data) && (
+          <ContextMenuItem onSelect={() => rename(node)}>
+            <Pencil aria-hidden="true" />
+            Rename
+          </ContextMenuItem>
+        )}
         <ContextMenuItem variant="destructive" onSelect={() => askDelete(node.data)}>
           <Trash2 aria-hidden="true" />
           Delete
@@ -190,7 +195,7 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
 
   const rename = (node: NodeApi<Item>) => {
     clearTimeout(click.current);
-    if (!("inside" in node.data)) void node.edit();
+    if (!hasFixedName(node.data)) void node.edit();
   };
 
   return (
@@ -206,7 +211,7 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
               aria-label="Projects"
               data={p.projects ?? []}
               childrenAccessor={(item) => childrenOf(item, folders)}
-              disableEdit={(item) => "inside" in item}
+              disableEdit={hasFixedName}
               openByDefault={false}
               disableDrag
               disableDrop
