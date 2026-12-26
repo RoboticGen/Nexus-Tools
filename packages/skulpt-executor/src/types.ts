@@ -45,7 +45,8 @@ export interface UsePythonRunnerOptions {
 
 /** Return type of usePythonRunner hook */
 export interface UsePythonRunnerResult {
-  runCode: (code: string) => Promise<void>;
+  /** `modules` are extra files the program can import, by path, e.g. "perlin.py". */
+  runCode: (code: string, modules?: Record<string, string>) => Promise<void>;
   stopCode: () => void;
   isRunning: boolean;
   output: string;

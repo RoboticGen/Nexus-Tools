@@ -12,6 +12,7 @@ export function usePythonRunner(options: UsePythonRunnerOptions = {}): UsePython
   const [output, setOutput] = useState("Python 3.10 \n>>> ");
   const stopExecutionRef = useRef(false);
   const skulptLoadedRef = useRef(false);
+  const modulesRef = useRef<Record<string, string>>({});
 
   // Load Skulpt library
   useEffect(() => {
@@ -28,6 +29,11 @@ export function usePythonRunner(options: UsePythonRunnerOptions = {}): UsePython
             setOutput((prev) => prev + text);
           },
           read: (filename: string) => {
+            // Skulpt looks for a module that isn't its own as "./name.py".
+            const own = filename.startsWith("./") ? modulesRef.current[filename.slice(2)] : undefined;
+            if (own !== undefined) return own;
+            // Skulpt has no __future__, but already works as these ask.
+            if (filename === "src/lib/__future__.py") return "absolute_import = division = print_function = unicode_literals = True";
             const Sk = getSkulpt();
             if (
               !Sk ||
@@ -52,13 +58,14 @@ export function usePythonRunner(options: UsePythonRunnerOptions = {}): UsePython
   }, [onError, turtleCanvasId]);
 
   const runCode = useCallback(
-    async (code: string) => {
+    async (code: string, modules: Record<string, string> = {}) => {
       const Sk = getSkulpt();
       if (!skulptLoadedRef.current || !Sk) {
         onError?.("Skulpt is still loading. Please wait...");
         return;
       }
 
+      modulesRef.current = modules;
       setIsRunning(true);
       stopExecutionRef.current = false;
       setOutput("Python 3.10 \n>>> ");
