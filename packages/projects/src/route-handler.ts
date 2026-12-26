@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { Pool } from "pg";
 
 import { canSaveProjects } from "./can-save";
+import { db } from "./db";
 
 const MAX_NAME = 60;
 const MAX_BODY = 2_000_000; // characters
@@ -10,17 +10,6 @@ const MAX_MODEL_BODY = 8_000_000; // a 5 MB model as text
 const GONE = "That project doesn't exist any more.";
 const FILES = "coalesce(json_agg(json_build_object('id', f.id, 'type', f.type, 'name', f.name) order by f.type, f.name) filter (where f.type <> 'model'), '[]')"; // models belong to worlds; the student sees only the worlds
 const NEW_FILES = "select p.id, x.type, x.name, x.content from p, jsonb_to_recordset($4::jsonb) as x (type text, name text, content jsonb)";
-
-let pool: Pool | undefined;
-
-function db() {
-  if (!pool) {
-    pool = new Pool({ connectionString: process.env.DATABASE_URL });
-    // Without a listener, the database closing an idle connection would crash the server.
-    pool.on("error", (error) => console.error("Projects database connection lost:", error.message));
-  }
-  return pool;
-}
 
 // no-store: a shared computer's browser must not keep a student's work.
 const reply = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });

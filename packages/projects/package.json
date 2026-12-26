@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./db": "./src/db.ts",
     "./route-handler": "./src/route-handler.ts",
     "./use-projects": "./src/use-projects.ts"
   },
