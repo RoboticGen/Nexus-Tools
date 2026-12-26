@@ -33,6 +33,67 @@ importers:
         specifier: ~6.0.2
         version: 6.0.3
 
+  apps/nexus-home:
+    dependencies:
+      '@nexus-tools/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@nexus-tools/design-system':
+        specifier: workspace:*
+        version: link:../../packages/design-system
+      '@nexus-tools/projects':
+        specifier: workspace:*
+        version: link:../../packages/projects
+      lucide-react:
+        specifier: ^1.32.0
+        version: 1.32.0(react@19.2.8)
+      next:
+        specifier: ^16.3.1
+        version: 16.3.1(@types/node@24.13.3)(react-dom@19.2.8)(react@19.2.8)
+      next-auth:
+        specifier: ^4.24.15
+        version: 4.24.15(next@16.3.1)(react-dom@19.2.8)(react@19.2.8)
+      react:
+        specifier: ^19.2.8
+        version: 19.2.8
+      react-dom:
+        specifier: ^19.2.8
+        version: 19.2.8(react@19.2.8)
+      sonner:
+        specifier: ^2.0.8
+        version: 2.0.8(@types/react@19.2.18)(react-dom@19.2.8)(react@19.2.8)
+    devDependencies:
+      '@nexus-tools/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/eslint-config
+      '@nexus-tools/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      '@tailwindcss/postcss':
+        specifier: ^4.3.3
+        version: 4.3.3
+      '@types/node':
+        specifier: ^24.13.2
+        version: 24.13.3
+      '@types/react':
+        specifier: ^19.2.18
+        version: 19.2.18
+      '@types/react-dom':
+        specifier: ^19.2.4
+        version: 19.2.4(@types/react@19.2.18)
+      postcss:
+        specifier: ^8.5.26
+        version: 8.5.26
+      rimraf:
+        specifier: ^6.1.3
+        version: 6.1.3
+      tailwindcss:
+        specifier: ^4.3.3
+        version: 4.3.3
+      typescript:
+        specifier: ~6.0.2
+        version: 6.0.3
+
   apps/obo-blocks:
     dependencies:
       '@nexus-tools/auth':

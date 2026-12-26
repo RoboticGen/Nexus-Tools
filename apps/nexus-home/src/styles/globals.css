@@ -1,0 +1,32 @@
+@import "tailwindcss";
+@import "@nexus-tools/design-system/styles/theme.css";
+
+/* The design-system package has to be named, or the utilities its components use are dropped. */
+@source '../../../../packages/design-system/src/**/*.{ts,tsx}';
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Changing pages: the old one fades out, then the new one settles in under the header. */
+::view-transition-old(.page) {
+  animation: page 120ms ease-in reverse both;
+}
+::view-transition-new(.page) {
+  animation: page 260ms var(--ease-standard) 100ms both;
+}
+@keyframes page {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
