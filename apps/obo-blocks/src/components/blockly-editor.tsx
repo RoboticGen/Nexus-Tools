@@ -78,6 +78,7 @@ export function BlocklyEditor({
 
   return (
     <BlocklyPanel
+      main
       className="h-full"
       workspace={workspace}
       actions={
