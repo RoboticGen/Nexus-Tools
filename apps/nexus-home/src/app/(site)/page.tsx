@@ -1,4 +1,5 @@
 import { Avatar } from "@nexus-tools/design-system/components/avatar";
+import { ThemedImage } from "@nexus-tools/design-system/components/themed-image";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { cn } from "@nexus-tools/design-system/lib/utils";
 import { ArrowDown, ArrowUpRight } from "lucide-react";
@@ -6,12 +7,11 @@ import Link from "next/link";
 import { ViewTransition } from "react";
 
 import { CenterSections } from "@/components/center-sections";
-import { Boxed, Key } from "@/components/emphasis";
+import { Boxed, Key, Lead } from "@/components/emphasis";
 import { Page } from "@/components/page";
 import { Pane } from "@/components/pane";
 import { Projects } from "@/components/projects";
 import { SiteFooter } from "@/components/site-footer";
-import { ThemedImage } from "@/components/themed-image";
 import { ToolBlock } from "@/components/tool-block";
 import { ToolShow } from "@/components/tool-show";
 import { TOOLS } from "@/lib/tools";
@@ -47,9 +47,9 @@ export default async function Home() {
           <h1 className="max-w-md text-4xl leading-tight font-bold tracking-tight sm:text-5xl">
             What will you <Boxed>build</Boxed> today?
           </h1>
-          <p className="mt-4 max-w-md leading-relaxed text-white/85 sm:text-lg md:max-lg:max-w-xs">
+          <Lead>
             <Key>Write</Key> Python, <Key>snap</Key> blocks together or <Key>drive</Key> a robot car in 3D. You don&apos;t need an account to start.
-          </p>
+          </Lead>
           <div className="mt-6 flex w-fit flex-wrap gap-2">
             <Button asChild variant="secondary" size="lg">
               <a href={`#${TOOLS[0].id}`}>

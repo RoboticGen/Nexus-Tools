@@ -1,4 +1,5 @@
 import { Avatar } from "@nexus-tools/design-system/components/avatar";
+import { ThemedImage } from "@nexus-tools/design-system/components/themed-image";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { cn } from "@nexus-tools/design-system/lib/utils";
 import { ArrowUpRight, Plus } from "lucide-react";
@@ -6,11 +7,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
 
-import { Boxed, Key } from "@/components/emphasis";
+import { Boxed, Key, Lead } from "@/components/emphasis";
 import { Page } from "@/components/page";
 import { Pane } from "@/components/pane";
 import { Projects } from "@/components/projects";
-import { ThemedImage } from "@/components/themed-image";
 import { TOOLS } from "@/lib/tools";
 import { getStudent, listProjects } from "@/server/projects";
 import { toolLink } from "@/server/tool-links";
@@ -64,9 +64,9 @@ export default async function ToolProjects(props: Props) {
           <h1 className="mt-4 text-3xl leading-tight font-bold tracking-tight sm:text-4xl">
             Your {name} <Boxed>projects</Boxed>
           </h1>
-          <p className="mt-4 max-w-md leading-relaxed text-white/85 sm:text-lg md:max-lg:max-w-xs">
+          <Lead>
             Everything you <Key>save</Key> in {name} lives here. <Key>Open</Key> a project to carry on, or <Key>start</Key> something new.
-          </p>
+          </Lead>
         </Pane>
         <Projects signedIn={signedIn} projects={projects} tool={id} start={start} />
         <section aria-labelledby="others">

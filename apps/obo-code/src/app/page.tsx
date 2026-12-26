@@ -105,7 +105,7 @@ export default function Home() {
 
   return (
     <WorkspaceLayout
-      header={<WorkspaceNavbar title="Obo Code" logoSrc="/brand/obo-code-wordmark.webp" logoSrcDark="/brand/obo-code-wordmark-dark.webp" actions={snowfall.button} connectionState={device.connectionState} onBeforeLogout={projects.save} />}
+      header={<WorkspaceNavbar title="Obo Code" logoSrc="/brand/obo-code-wordmark.webp" actions={snowfall.button} connectionState={device.connectionState} onBeforeLogout={projects.save} />}
       sidebar={
         <WorkspaceSidebar
           projects={projects}

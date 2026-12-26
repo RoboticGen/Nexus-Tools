@@ -341,7 +341,6 @@ export default function Home() {
         <WorkspaceNavbar
           title="Obo Playground"
           logoSrc="/brand/obo-playground-wordmark.webp"
-          logoSrcDark="/brand/obo-playground-wordmark-dark.webp"
           actions={
             <>
               {snowfall.button}

@@ -2,6 +2,7 @@
 
 import { LogIn, LogOut, User } from "lucide-react";
 
+import { ThemedImage } from "@nexus-tools/design-system/components/themed-image";
 import { AppHeader } from "@nexus-tools/design-system/components/ui/app-header";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import {
@@ -14,10 +15,8 @@ import { useAccount } from "@nexus-tools/design-system/hooks/use-account";
 interface WorkspaceNavbarProps {
   /** App name. Used as the brand when there is no logo, and as the logo's alt text. */
   title: string;
-  /** Logo shown instead of the title. */
+  /** Logo shown instead of the title. See `ThemedImage`. */
   logoSrc?: string;
-  /** Logo for dark mode. Omit if `logoSrc` already reads on both backgrounds. */
-  logoSrcDark?: string;
   /** Links to other pages, beside the logo. */
   nav?: React.ReactNode;
   connectionState?: ConnectionState;
@@ -31,7 +30,6 @@ interface WorkspaceNavbarProps {
 export function WorkspaceNavbar({
   title,
   logoSrc,
-  logoSrcDark,
   nav,
   connectionState = "disconnected",
   connectionLabel = "ESP32 connected",
@@ -48,16 +46,7 @@ export function WorkspaceNavbar({
       brand={
         // A plain <img>, not next/image: a fixed-height brand mark gains nothing from the optimisation pipeline.
         logoSrc ? (
-          logoSrcDark ? (
-            // Both carry the alt text: whichever is hidden is `display: none`, which takes it out of
-            // the accessibility tree, so exactly one is announced in either theme.
-            <>
-              <img src={logoSrc} alt={title} className="h-8 max-w-full object-contain object-left dark:hidden" />
-              <img src={logoSrcDark} alt={title} className="hidden h-8 max-w-full object-contain object-left dark:block" />
-            </>
-          ) : (
-            <img src={logoSrc} alt={title} className="h-8 max-w-full object-contain object-left" />
-          )
+          <ThemedImage src={logoSrc} alt={title} className="h-8 max-w-full object-contain object-left" />
         ) : (
           <span className="text-base font-semibold">{title}</span>
         )

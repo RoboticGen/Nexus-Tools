@@ -30,7 +30,6 @@ export function SiteHeader() {
       <WorkspaceNavbar
         title="Nexus Tools"
         logoSrc="/brand/nexus-tools-wordmark.svg"
-        logoSrcDark="/brand/nexus-tools-wordmark-dark.svg"
         actions={snowfall.button}
         // In the middle of the bar, or on a tablet, of the room beside the logo.
         nav={<div className="hidden w-full justify-center gap-1 md:flex lg:absolute lg:top-1/2 lg:left-1/2 lg:w-auto lg:-translate-1/2">{links}</div>}

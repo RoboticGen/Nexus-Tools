@@ -5,8 +5,7 @@ export const TOOLS = [
   { id: "obo-playground", name: "Obo Playground", short: "Playground", tint: "bg-brand-coral/20 dark:bg-brand-coral", about: "Build a 3D world, then program a robot car to drive through it." },
 ] as const;
 
-export type Tool = (typeof TOOLS)[number];
-export type ToolId = Tool["id"];
+export type ToolId = (typeof TOOLS)[number]["id"];
 
 /** A saved project as the pages show it. */
 export interface ProjectCard {

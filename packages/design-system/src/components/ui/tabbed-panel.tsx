@@ -49,15 +49,15 @@ function TabbedPanel({
     </TabsList>
   )
   const contents = tabs.map((tab) => (
-      <TabsContent
-        key={tab.id}
-        value={tab.id}
-        forceMount={keepMounted ? true : undefined}
-        className="m-0 flex flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
-      >
-        {tab.content}
-      </TabsContent>
-    ))
+    <TabsContent
+      key={tab.id}
+      value={tab.id}
+      forceMount={keepMounted ? true : undefined}
+      className="m-0 flex flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
+    >
+      {tab.content}
+    </TabsContent>
+  ))
   if (main) {
     // The tabs stand where the title of a main panel is.
     return (
