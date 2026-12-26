@@ -121,8 +121,9 @@ export default function Home() {
         is obo-code's primary output — the pre-migration layout gave it `2fr`.
         Weights keep it resizable while the editor still opens as the wider half.
       */}
-      <WorkspaceColumn grow={3}>
+      <WorkspaceColumn grow={3} minWidth={512}>
         <CodeAndOutput
+          main
           device={deviceWithLibraries}
           actions={
             <>
@@ -142,17 +143,7 @@ export default function Home() {
         />
       </WorkspaceColumn>
 
-      {/*
-        `collapsible` + `collapsedSize={0}`: dragging the divider past the min
-        snaps the turtle canvas shut and gives the editor the full row, then
-        drags back open — obo-code is often used for plain Python with no
-        turtle output at all.
-      */}
-      <WorkspaceColumn
-        grow={2}
-        collapsible
-        collapsedSize={0}
-      >
+      <WorkspaceColumn grow={2} minWidth={347}>
         <TurtleWorkspace background={background} onBackgroundChange={setBackground} />
       </WorkspaceColumn>
       {snowfall.snow}
