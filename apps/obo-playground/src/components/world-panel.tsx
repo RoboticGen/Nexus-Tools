@@ -3,10 +3,9 @@
 import { Alert, AlertDescription, AlertTitle } from "@nexus-tools/design-system/components/ui/alert";
 import { Badge } from "@nexus-tools/design-system/components/ui/badge";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
-import { Panel } from "@nexus-tools/design-system/components/ui/panel";
+import { Panel, PanelIcon } from "@nexus-tools/design-system/components/ui/panel";
 import { Spinner } from "@nexus-tools/design-system/components/ui/spinner";
-import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolbar";
-import { Car, Grid3x3, Joystick, Maximize2, Play, Puzzle, RotateCcw, Square } from "lucide-react";
+import { Car, Globe, Grid3x3, Joystick, Maximize2, Play, Puzzle, RotateCcw, Square } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 
@@ -98,10 +97,17 @@ export function WorldPanel({
   }, [buildIntro]);
   return (
     <Panel
+      main
       title={
-        <span className="inline-flex items-center gap-2">
-          World
-          <Badge tone={badge.tone} appearance="dot">
+        // Its state goes under it when there is no room beside it.
+        <span className="flex flex-wrap items-center gap-y-1">
+          <span className="mr-1">
+            <PanelIcon className="bg-brand-green">
+              <Globe />
+            </PanelIcon>
+            World
+          </span>
+          <Badge tone={badge.tone} appearance="dot" className="text-white!">
             {badge.label}
           </Badge>
         </span>
@@ -109,35 +115,28 @@ export function WorldPanel({
       toolbarLabel="Simulation controls"
       className="h-full"
       actions={
-        <div className="-mx-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 overflow-x-clip px-1">
-          {/* Keep Run and Reset together when the driving mode wraps. */}
-          <div data-keep-together className="flex shrink-0 flex-nowrap items-center gap-1.5">
-            <Button size="sm" onClick={onRun} disabled={building} title={building ? "Press Play in the Track builder to drive in your world" : undefined}>
-              {snap.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
-              {snap.running ? "Stop" : "Run"} {program}
-            </Button>
-            <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" disabled={building} onClick={() => simulation.resetCar()}>
-              <RotateCcw aria-hidden="true" />
-            </Button>
-          </div>
-          {/* The divider sits in the gap and clips outside the row when the switch wraps. */}
-          <div className="relative flex shrink-0">
-            <ToolbarSeparator className="absolute top-1/2 -left-2 mx-0 -translate-y-1/2" />
-            <ModeSwitch
-              label="Driving mode"
-              value={snap.mode}
-              onChange={(mode) => simulation.setMode(mode)}
-              disabled={building}
-              // Let go of focus once a mode is picked: left on the switch, the arrow keys move between its
-              // two buttons (roving focus) instead of only driving the car.
-              onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
-              options={[
-                { value: "program", label: "Program", title: "Drive with your blocks", icon: Puzzle, iconClass: "text-brand-teal" },
-                { value: "manual", label: "Manual", title: "Drive with the arrow keys", icon: Joystick, iconClass: "text-brand-green" },
-              ]}
-            />
-          </div>
-        </div>
+        <>
+          <Button size="sm" variant="secondary" onClick={onRun} disabled={building} title={building ? "Press Play beside your world's name to drive in it" : undefined}>
+            {snap.running ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
+            {snap.running ? "Stop" : "Run"} {program}
+          </Button>
+          <Button size="icon-sm" variant="outline" aria-label="Reset robot" title="Reset robot" disabled={building} onClick={() => simulation.resetCar()}>
+            <RotateCcw aria-hidden="true" />
+          </Button>
+          <ModeSwitch
+            label="Driving mode"
+            value={snap.mode}
+            onChange={(mode) => simulation.setMode(mode)}
+            disabled={building}
+            // Let go of focus once a mode is picked: left on the switch, the arrow keys move between its
+            // two buttons (roving focus) instead of only driving the car.
+            onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
+            options={[
+              { value: "program", label: "Program", title: "Drive with your blocks", icon: Puzzle, iconClass: "text-brand-teal" },
+              { value: "manual", label: "Manual", title: "Drive with the arrow keys", icon: Joystick, iconClass: "text-brand-green" },
+            ]}
+          />
+        </>
       }
     >
       <div className="flex h-full min-h-0 flex-col">

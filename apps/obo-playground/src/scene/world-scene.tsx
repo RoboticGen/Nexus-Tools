@@ -45,9 +45,9 @@ export interface SceneColors {
 
 export const SCENE_COLORS: Record<"light" | "dark", SceneColors> = {
   light: {
-    background: "#f1f4f6",
-    floor: "#e3e8eb",
-    grid: "#cfd8de",
+    background: "#f5f0e6",
+    floor: "#e6dece",
+    grid: "#d3c8b5",
     wall: "#219cbc",
     post: "#022f49",
     goal: "#43b268",
@@ -59,9 +59,9 @@ export const SCENE_COLORS: Record<"light" | "dark", SceneColors> = {
     rayNear: "#dc2626",
   },
   dark: {
-    background: "#1f2022",
-    floor: "#2a2c2e",
-    grid: "#383b3e",
+    background: "#1b2329",
+    floor: "#26343d",
+    grid: "#3b4d58",
     wall: "#219cbc",
     post: "#939598",
     goal: "#43b268",

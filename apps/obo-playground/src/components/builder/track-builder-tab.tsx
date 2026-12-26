@@ -2,6 +2,7 @@
 
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { Input } from "@nexus-tools/design-system/components/ui/input";
+import { Panel } from "@nexus-tools/design-system/components/ui/panel";
 import { Globe, Hammer, Play, Plus, Save } from "lucide-react";
 import { useMemo } from "react";
 import { useStore } from "zustand";
@@ -18,8 +19,13 @@ import type { PieceColors } from "@/scene/builder/meshes";
 /** Preset worlds or the student's own. */
 export type WorldSource = "preset" | "custom";
 
+const SOURCES = [
+  { value: "preset", label: "Preset world", title: "Pick one of the ready-made worlds", Icon: Globe },
+  { value: "custom", label: "My world", title: "Build your own world from pieces", Icon: Hammer },
+] as const;
+
 /**
- * The Track builder tab in the right panel: everything about the student's own world in one place.
+ * The worlds panel at the bottom right: everything about the student's own world in one place.
  * Preset worlds or My world, the world's name, Build or Play, then the pieces while building.
  */
 export function TrackBuilderTab({
@@ -59,68 +65,68 @@ export function TrackBuilderTab({
   const check = useMemo(() => checkWorld(items), [items]);
   const custom = source === "custom";
 
+  // The open one is part of the pane; the other stands in the cutout, always on its own side.
+  const [open, other] = SOURCES.map(({ value, label, title, Icon }) => (
+    <Button key={value} size="sm" variant={value === source ? "secondary" : "outline"} aria-pressed={value === source} title={title} onClick={() => onSourceChange(value)}>
+      <Icon aria-hidden="true" />
+      {label}
+    </Button>
+  )).sort((a) => (a.key === source ? -1 : 1));
+
   return (
-    <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
-      <ModeSwitch
-        label="Which world"
-        large
-        value={source}
-        onChange={onSourceChange}
-        options={[
-          { value: "preset", label: "Preset world", title: "Pick one of the ready-made worlds", icon: Globe, iconClass: "text-brand-teal" },
-          { value: "custom", label: "My world", title: "Build your own world from pieces", icon: Hammer, iconClass: "text-brand-green" },
-        ]}
-      />
-      {custom ? (
-        <>
-          <div className="mb-1.5 flex items-center gap-3">
-            <Input
-              aria-label="World name"
-              title="World name"
-              placeholder="World name"
-              value={worldName}
-              maxLength={32}
-              onChange={(e) => builder.getState().rename(e.target.value)}
-              onBlur={onNameBlur}
-              className="h-7 min-w-0 flex-1 text-sm"
-            />
-            <ModeSwitch
-              label="Build or play your world"
-              value={buildMode}
-              onChange={(mode) => (mode === "play" ? onPlay() : onBuild())}
-              options={[
-                { value: "build", label: "Build", title: "Build: add and move pieces", icon: Hammer, iconClass: "text-brand-green" },
-                { value: "play", label: "Play", title: check.problem ?? "Play: drive in your world", icon: Play, iconClass: "text-brand-teal", disabled: !check.ok },
-              ]}
-            />
-          </div>
-          {saving &&
-            (saving.saved ? (
-              <Button size="sm" variant="outline" className="shrink-0" onClick={saving.onNew} title="This world is saved. Start a new, empty one.">
-                <Plus aria-hidden="true" />
-                New world
-              </Button>
+    <Panel main cut={custom ? "tl" : "tr"} toolbarLabel="Which world" title={open} actions={other} className="h-full">
+      <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
+        {custom ? (
+          <>
+            <div className="mb-1.5 flex items-center gap-3">
+              <Input
+                aria-label="World name"
+                title="World name"
+                placeholder="World name"
+                value={worldName}
+                maxLength={32}
+                onChange={(e) => builder.getState().rename(e.target.value)}
+                onBlur={onNameBlur}
+                className="h-7 min-w-0 flex-1 text-sm"
+              />
+              <ModeSwitch
+                label="Build or play your world"
+                value={buildMode}
+                onChange={(mode) => (mode === "play" ? onPlay() : onBuild())}
+                options={[
+                  { value: "build", label: "Build", title: "Build: add and move pieces", icon: Hammer, iconClass: "text-brand-green" },
+                  { value: "play", label: "Play", title: check.problem ?? "Play: drive in your world", icon: Play, iconClass: "text-brand-teal", disabled: !check.ok },
+                ]}
+              />
+            </div>
+            {saving &&
+              (saving.saved ? (
+                <Button size="sm" variant="outline" className="shrink-0" onClick={saving.onNew} title="This world is saved. Start a new, empty one.">
+                  <Plus aria-hidden="true" />
+                  New world
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  className="shrink-0"
+                  disabled={!saving.projectOpen || !items.length}
+                  onClick={saving.onSave}
+                  title={!saving.projectOpen ? "Open a project, or save your work as one, first" : items.length ? "Save this world in your project" : "Add a piece first"}
+                >
+                  <Save aria-hidden="true" />
+                  Save world
+                </Button>
+              ))}
+            {building ? (
+              <Palette colors={colors} />
             ) : (
-              <Button
-                size="sm"
-                className="shrink-0"
-                disabled={!saving.projectOpen || !items.length}
-                onClick={saving.onSave}
-                title={!saving.projectOpen ? "Open a project, or save your work as one, first" : items.length ? "Save this world in your project" : "Add a piece first"}
-              >
-                <Save aria-hidden="true" />
-                Save world
-              </Button>
-            ))}
-          {building ? (
-            <Palette colors={colors} />
-          ) : (
-            <p className="text-muted-foreground text-sm">You&apos;re driving in your world. Press Build to change it.</p>
-          )}
-        </>
-      ) : (
-        <WorldList trackKey={trackKey} onPick={onPickWorld} worlds={worlds} onPickSaved={onPickSaved} />
-      )}
-    </div>
+              <p className="text-muted-foreground text-sm">You&apos;re driving in your world. Press Build to change it.</p>
+            )}
+          </>
+        ) : (
+          <WorldList trackKey={trackKey} onPick={onPickWorld} worlds={worlds} onPickSaved={onPickSaved} />
+        )}
+      </div>
+    </Panel>
   );
 }

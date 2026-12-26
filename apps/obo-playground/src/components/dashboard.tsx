@@ -18,7 +18,7 @@ function Row({ label, value, children }: { label: string; value: string; childre
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className="text-muted-foreground w-14 shrink-0">{label}</span>
-      <div className="bg-muted relative order-last h-2 w-full overflow-hidden rounded-full @[15rem]:order-none @[15rem]:w-auto @[15rem]:flex-1">{children}</div>
+      <div className="bg-paper relative order-last h-2 w-full overflow-hidden rounded-full @[15rem]:order-none @[15rem]:w-auto @[15rem]:flex-1">{children}</div>
       <span className="ml-auto shrink-0 text-right font-mono text-xs whitespace-nowrap tabular-nums @[15rem]:w-24">{value}</span>
     </div>
   );
@@ -67,12 +67,12 @@ export function Dashboard({
   const sensors = snap?.sensors ?? { front: SENSOR_RANGE, left: SENSOR_RANGE, right: SENSOR_RANGE };
   const hasLine = !!(track.line || track.tape);
   return (
-    <div className={cn(hasLine ? [SIZES_WITH_LINE, SHORT_WITH_LINE] : [SIZES, SHORT], "@container flex flex-col gap-[max(calc(var(--gap)*4),0.1875rem)] p-px [&>*]:gap-[calc(var(--gap)*3)] [&>*]:py-[calc(var(--gap)*3)] [&>*]:text-(length:--text) [&>*]:leading-(--line)")}>
-      <Card size="sm">
+    <div className={cn(hasLine ? [SIZES_WITH_LINE, SHORT_WITH_LINE] : [SIZES, SHORT], "@container flex shrink-0 grow flex-col gap-[max(calc(var(--gap)*4),0.1875rem)] p-px [&>*]:grow [&>*]:gap-[calc(var(--gap)*3)] [&>*]:py-[calc(var(--gap)*3)] [&>*]:text-(length:--text) [&>*]:leading-(--line)")}>
+      <Card size="sm" className="bg-brand-teal/15 ring-0">
         <CardHeader>
           <CardTitle className={TITLE}>Distance sensors</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-[calc(var(--gap)*2)]">
+        <CardContent className="flex grow flex-col justify-evenly gap-[calc(var(--gap)*2)]">
           {(["front", "left", "right"] as const).map((dir) => {
             const d = sensors[dir];
             return (
@@ -85,7 +85,7 @@ export function Dashboard({
       </Card>
 
       {hasLine && (
-        <Card size="sm">
+        <Card size="sm" className="bg-brand-sky/15 ring-0">
           <CardContent className="flex grow items-center justify-between gap-2">
             <CardTitle className={cn(TITLE, "whitespace-nowrap")}>Line sensors</CardTitle>
             {/* In a narrow panel the circles shrink; the title stays on one line. */}
@@ -107,11 +107,11 @@ export function Dashboard({
         </Card>
       )}
 
-      <Card size="sm">
+      <Card size="sm" className="bg-brand-gold/15 ring-0">
         <CardHeader>
           <CardTitle className={TITLE}>Motion</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-[calc(var(--gap)*2)]">
+        <CardContent className="flex grow flex-col justify-evenly gap-[calc(var(--gap)*2)]">
           <Row label="Speed" value={`${((snap?.speed ?? 0) * 100).toFixed(1)} cm/s`}>
             <Fill fraction={(snap?.speed ?? 0) / TOP_SPEED} className="bg-tone-brand" />
           </Row>
@@ -122,11 +122,11 @@ export function Dashboard({
         </CardContent>
       </Card>
 
-      <Card size="sm">
+      <Card size="sm" className="bg-brand-coral/15 ring-0">
         <CardHeader>
           <CardTitle className={TITLE}>Motors</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-[calc(var(--gap)*2)]">
+        <CardContent className="flex grow flex-col justify-evenly gap-[calc(var(--gap)*2)]">
           <Row label="Left" value={(snap?.motorL ?? 0).toFixed(2)}>
             <SignedBar value={snap?.motorL ?? 0} />
           </Row>
