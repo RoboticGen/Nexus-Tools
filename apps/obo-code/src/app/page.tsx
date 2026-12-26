@@ -12,7 +12,11 @@ import { usePythonRunner } from "@nexus-tools/skulpt-executor";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { LibrariesPanel } from "@/components/libraries-panel";
 import { TurtleWorkspace } from "@/components/turtle-workspace";
+import { useLibraries } from "@/libraries/use-libraries";
+
+const FOLDERS = { library: "libraries" }; // in a project
 
 const DEFAULT_CODE = `import turtle
 
@@ -32,18 +36,24 @@ export default function Home() {
   const device = useDevice();
   const snowfall = useSnowfall();
   const { editorRef } = device;
+  const libraries = useLibraries();
   const projects = useProjects({
     app: "obo-code",
     ready: true,
-    getFiles: () => (editorRef.current?.getFiles() ?? []).map((file) => ({ ...file, type: "python" })),
+    getFiles: () => [
+      ...(editorRef.current?.getFiles() ?? []).map((file) => ({ ...file, type: "python" as const })),
+      ...libraries.getFiles(),
+    ],
     loadFiles: (files, show) => {
-      editorRef.current?.setFiles((files ?? []).map((file) => ({ ...file, content: String(file.content) })), show);
+      const python = (files ?? []).filter((file) => file.type === "python");
+      editorRef.current?.setFiles(python.map((file) => ({ ...file, content: String(file.content) })), show);
+      libraries.load(files);
       return editorRef.current !== null;
     },
     tabs: {
-      show: (key) => editorRef.current?.showFile(key),
+      show: (key) => libraries.show(key) || editorRef.current?.showFile(key),
       rename: (key, name) => editorRef.current?.renameFile(key, name),
-      remove: (key) => editorRef.current?.removeFile(key),
+      remove: (key) => libraries.remove(key) || editorRef.current?.removeFile(key),
     },
   });
 
@@ -55,7 +65,22 @@ export default function Home() {
   const handleRun = () => {
     if (!code.trim()) return toast.info("No code to run");
     if (isRunning) return toast.info("Code is already running");
-    void runCode(code);
+    const modules = libraries.forBrowser(code);
+    if (modules) void runCode(code, modules);
+  };
+
+  // A program on the board finds only the libraries that are there too.
+  const { serialPort } = device.filesProps;
+  const withLibraries = async (code: string, then: () => Promise<void>) => {
+    if (!serialPort || (await libraries.copyToBoard(code, serialPort))) await then();
+  };
+  const deviceWithLibraries = {
+    ...device,
+    run: (code: string) => withLibraries(code, () => device.run(code)),
+    editorProps: {
+      ...device.editorProps,
+      onSaveToDevice: (name: string, code: string) => withLibraries(code, () => device.save(name, code)),
+    },
   };
 
   const handleStop = () => {
@@ -75,7 +100,14 @@ export default function Home() {
   return (
     <WorkspaceLayout
       header={<WorkspaceNavbar title="Obo Code" logoSrc="/brand/obo-code-wordmark.webp" logoSrcDark="/brand/obo-code-wordmark-dark.webp" actions={snowfall.button} connectionState={device.connectionState} onBeforeLogout={projects.save} />}
-      sidebar={<WorkspaceSidebar projects={projects} filesProps={device.filesProps} />}
+      sidebar={
+        <WorkspaceSidebar
+          projects={projects}
+          folders={FOLDERS}
+          libraries={<LibrariesPanel libraries={libraries} projects={projects} />}
+          filesProps={device.filesProps}
+        />
+      }
     >
       {/*
         `grow` rather than `width="340px"`: a fixed-width column is pinned
@@ -85,7 +117,7 @@ export default function Home() {
       */}
       <WorkspaceColumn grow={3}>
         <CodeAndOutput
-          device={device}
+          device={deviceWithLibraries}
           actions={<SaveAsProjectButton projects={projects} />}
           keepClosedFiles={projects.openId !== null}
           onFilesChange={projects.changed}
