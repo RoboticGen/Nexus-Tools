@@ -41,7 +41,7 @@ function ResizableHandle({ withHandle, className, ...props }: ResizableHandlePro
     <PanelResizeHandle
       data-slot="resizable-handle"
       className={cn(
-        "bg-border relative flex w-px items-center justify-center",
+        "bg-border dark:bg-white/18 relative flex w-px items-center justify-center",
         "after:absolute after:inset-y-0 after:left-1/2 after:w-4 after:-translate-x-1/2",
         "focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none",
         "data-[panel-group-direction=vertical]:h-px data-[panel-group-direction=vertical]:w-full",
@@ -52,7 +52,7 @@ function ResizableHandle({ withHandle, className, ...props }: ResizableHandlePro
       {...props}
     >
       {withHandle && (
-        <div className="bg-border z-10 flex h-4 w-3 items-center justify-center rounded-xs border">
+        <div className="bg-border z-10 flex h-5 w-3 items-center justify-center rounded-full">
           <GripVertical className="size-2.5" aria-hidden="true" />
         </div>
       )}

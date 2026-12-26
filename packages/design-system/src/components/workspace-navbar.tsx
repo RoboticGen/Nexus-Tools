@@ -1,10 +1,6 @@
 "use client";
 
-import { getPublicKeycloakConfig, type PublicKeycloakConfig } from "@nexus-tools/auth";
 import { LogIn, LogOut, User } from "lucide-react";
-import { signOut, useSession } from "next-auth/react";
-import { useEffect } from "react";
-import { toast } from "sonner";
 
 import { AppHeader } from "@nexus-tools/design-system/components/ui/app-header";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
@@ -13,16 +9,7 @@ import {
   type ConnectionState,
 } from "@nexus-tools/design-system/components/ui/connection-status";
 import { ThemeToggle } from "@nexus-tools/design-system/components/ui/theme-toggle";
-
-// Caught so a missing NEXT_PUBLIC_* var only limits logout instead of 500ing every page.
-const keycloak: PublicKeycloakConfig | null = (() => {
-  try {
-    return getPublicKeycloakConfig();
-  } catch (error) {
-    console.error(error);
-    return null;
-  }
-})();
+import { useAccount } from "@nexus-tools/design-system/hooks/use-account";
 
 interface WorkspaceNavbarProps {
   /** App name. Used as the brand when there is no logo, and as the logo's alt text. */
@@ -31,6 +18,8 @@ interface WorkspaceNavbarProps {
   logoSrc?: string;
   /** Logo for dark mode. Omit if `logoSrc` already reads on both backgrounds. */
   logoSrcDark?: string;
+  /** Links to other pages, beside the logo. */
+  nav?: React.ReactNode;
   connectionState?: ConnectionState;
   connectionLabel?: string;
   /** App-specific controls, shown before the theme switch. */
@@ -43,51 +32,19 @@ export function WorkspaceNavbar({
   title,
   logoSrc,
   logoSrcDark,
+  nav,
   connectionState = "disconnected",
   connectionLabel = "ESP32 connected",
   actions,
   onBeforeLogout,
 }: WorkspaceNavbarProps) {
-  const { data: session, status } = useSession();
-  // A session whose refresh failed still reads as "authenticated".
-  const isSignedIn = status === "authenticated" && !session?.error;
-
-  // Set by the auth proxy; removed so a reload doesn't show the toast again.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("authError")) return;
-    toast.error("Sign-in didn't complete. You can keep working as a guest or try again.");
-    url.searchParams.delete("authError");
-    window.history.replaceState(window.history.state, "", url);
-  }, []);
-
-  // Via /login, not signIn(), so this and the login gate share one entry point.
-  const handleSignIn = () => {
-    const { pathname, search, hash } = window.location;
-    window.location.assign(`/login?callbackUrl=${encodeURIComponent(pathname + search + hash)}`);
-  };
-
-  const handleLogout = async () => {
-    await onBeforeLogout?.();
-    if (!keycloak) {
-      await signOut({ callbackUrl: "/" });
-      return;
-    }
-    await signOut({ redirect: false });
-    const postLogout = `${window.location.origin}/login`;
-    const logoutUrl = new URL(
-      `${keycloak.keycloakUrl}/realms/${keycloak.realm}/protocol/openid-connect/logout`
-    );
-    logoutUrl.searchParams.set("post_logout_redirect_uri", postLogout);
-    logoutUrl.searchParams.set("client_id", keycloak.clientId);
-    if (session?.idToken) {
-      logoutUrl.searchParams.set("id_token_hint", session.idToken);
-    }
-    window.location.assign(logoutUrl.toString());
-  };
+  const { status, isSignedIn, name, signIn, logOut } = useAccount(onBeforeLogout);
 
   return (
     <AppHeader
+      // Above a workspace, which doesn't scroll under it, the header has no ground of its own.
+      borderless={!nav}
+      className={nav ? undefined : "bg-transparent backdrop-blur-none supports-[backdrop-filter]:bg-transparent"}
       brand={
         // A plain <img>, not next/image: a fixed-height brand mark gains nothing from the optimisation pipeline.
         logoSrc ? (
@@ -105,8 +62,9 @@ export function WorkspaceNavbar({
           <span className="text-base font-semibold">{title}</span>
         )
       }
+      nav={nav}
       actions={
-        <>
+        <div className={nav ? "contents" : "glass bg-muted/40 flex items-center gap-2 rounded-2xl p-1 shadow-none backdrop-filter-none"}>
           {actions}
           {connectionState === "connected" && (
             <ConnectionStatus state="connected" label={connectionLabel} readOnly />
@@ -117,24 +75,24 @@ export function WorkspaceNavbar({
             <>
               <span
                 role="img"
-                aria-label={`Signed in as ${session.user?.name}`}
-                title={`Signed in as ${session.user?.name}`}
+                aria-label={`Signed in as ${name}`}
+                title={`Signed in as ${name}`}
                 className="border-brand-teal text-brand-teal flex size-7 shrink-0 items-center justify-center rounded-full border-2"
               >
                 <User aria-hidden="true" className="size-4" />
               </span>
-              <Button variant="ghost" size="sm" onClick={handleLogout} aria-label="Log out">
+              <Button variant="ghost" size="sm" onClick={logOut} aria-label="Log out">
                 <LogOut aria-hidden="true" />
                 <span className="hidden sm:inline">Log out</span>
               </Button>
             </>
           ) : (
-            <Button variant="ghost" size="sm" onClick={handleSignIn} aria-label="Sign in">
+            <Button variant="ghost" size="sm" onClick={signIn} aria-label="Sign in">
               <LogIn aria-hidden="true" />
               <span className="hidden sm:inline">Sign in</span>
             </Button>
           )}
-        </>
+        </div>
       }
     />
   );

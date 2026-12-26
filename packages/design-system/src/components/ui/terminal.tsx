@@ -62,7 +62,7 @@ function Terminal({
     <div
       data-slot="terminal"
       className={cn(
-        "bg-muted/60 border-border flex flex-col overflow-hidden rounded-lg border",
+        "bg-paper flex flex-col overflow-hidden rounded-xl",
         className
       )}
       {...props}

@@ -36,12 +36,12 @@ export function WorkspaceSidebar({
   return (
     <aside
       className={cn(
-        "border-border bg-card shadow-e2 flex flex-col border-l transition-[width] duration-(--duration-normal) ease-standard",
-        !expanded ? "w-12" : libraries ? "w-80" : "w-64"
+        "glass bg-muted/40 my-2 mr-2 flex flex-col overflow-hidden rounded-3xl shadow-none backdrop-filter-none transition-[width] duration-(--duration-normal) ease-standard",
+        expanded ? "w-80" : "w-12"
       )}
     >
       <Tabs defaultValue="projects" onValueChange={(id) => id === "libraries" && setLibrariesOpened(true)} className="min-h-0 flex-1 gap-0">
-        <div className="border-border flex h-11 shrink-0 items-center gap-1 border-b px-2">
+        <div className="flex h-12 shrink-0 items-center gap-1 px-2">
           <Button
             variant="ghost"
             size="icon-sm"

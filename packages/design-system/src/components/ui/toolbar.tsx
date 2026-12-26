@@ -11,6 +11,8 @@ type ToolbarProps = Omit<React.ComponentProps<"div">, "title"> & {
   children?: React.ReactNode
   /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
   groupActions?: boolean
+  /** The bar of a main `Panel`: the buttons stand on an island in the cutout at its top left or right, on more rows when there is no room beside the title. */
+  cutout?: "tl" | "tr"
   size?: "sm" | "default"
 }
 
@@ -19,6 +21,7 @@ function Toolbar({
   label,
   title,
   groupActions = false,
+  cutout,
   children,
   size = "default",
   className,
@@ -34,13 +37,29 @@ function Toolbar({
       aria-label={label}
       aria-orientation="horizontal"
       className={cn(
-        "border-border bg-muted/40 flex shrink-0 flex-wrap items-center gap-2 border-b px-3",
-        size === "sm" ? "min-h-9 py-1" : "min-h-11 py-1.5",
+        "flex shrink-0 items-center gap-2",
+        cutout ? cn("min-h-12.5 gap-0", cutout === "tl" && "flex-row-reverse") : cn("flex-wrap px-1", !groupActions && "justify-end gap-1.5", size === "sm" ? "min-h-9 pb-1.5" : "min-h-11 py-1.5"),
         className
       )}
       {...props}
     >
-      {groupActions ? (
+      {cutout ? (
+        <>
+          {/* A title that is a button stands in the middle of the blue around it, which goes on below this bar. */}
+          <div className="grow self-center truncate py-2 pr-1 pl-4 text-sm font-medium text-white has-[>[data-slot=button]]:px-1 has-[>[data-slot=button]]:pt-4 has-[>[data-slot=button]]:text-center">{title}</div>
+          {/* Its buttons wrap before the title gives way. Hidden, not left out, without buttons: the pane then sees it go, and closes its cutout. */}
+          <div data-cut={cutout} className={cn("shrink-1000000 self-start pb-2", cutout === "tl" ? "pr-2" : "pl-2", !children && "hidden")}>
+            {/* Each row stands on glass of its own, drawn by `usePaneShape`: the rows are 8px apart with 7px of glass around them. */}
+            <div className={cn("text-foreground relative isolate flex flex-wrap items-center data-flip:flex-wrap-reverse gap-x-1.5 gap-y-5.5 rounded-[18px] p-[7px]", cutout === "tr" && "justify-end")}>
+              <div aria-hidden="true" className="glass bg-muted/40 absolute inset-0 -z-10 border-0 shadow-none backdrop-filter-none [clip-path:var(--rows)]" />
+              <svg aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 size-full overflow-visible">
+                <path fill="none" stroke="rgb(255 255 255 / var(--glass-edge))" />
+              </svg>
+              {children}
+            </div>
+          </div>
+        </>
+      ) : groupActions ? (
         <>
           <div className={cn("text-foreground flex shrink-0 items-center gap-2 text-sm font-medium", titleHeight)}>
             {title}
@@ -61,10 +80,8 @@ function Toolbar({
               {title}
             </span>
           )}
-          {/* ml-auto only when there is no title, so buttons still sit right. */}
-          <div className={cn("flex flex-wrap items-center gap-1.5", !title && "ml-auto")}>
-            {children}
-          </div>
+          {/* One by one after the title: those without room beside it go to the next row. */}
+          {children}
         </>
       )}
     </div>

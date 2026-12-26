@@ -25,8 +25,8 @@ export function appMetadata(title: string, description: string, keywords?: strin
   };
 }
 
-/** Every app's root layout: font, theme, session and toasts. The app imports its own globals.css. */
-export async function AppLayout({ children }: { children: React.ReactNode }) {
+/** Every app's root layout: font, theme, session and toasts. The app imports its own globals.css, and may pass the class of a font of its own. */
+export async function AppLayout({ children, font = inter.className }: { children: React.ReactNode; font?: string }) {
   /*
     Resolve the theme on the server so `.dark` is in the initial HTML and an
     explicit choice never flashes. `ThemeProvider` mirrors its `localStorage`
@@ -41,7 +41,7 @@ export async function AppLayout({ children }: { children: React.ReactNode }) {
   const theme = (await cookies()).get(THEME_STORAGE_KEY)?.value;
   return (
     <html lang="en" className={theme === "dark" ? "dark" : undefined}>
-      <body className={inter.className}>
+      <body className={font}>
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

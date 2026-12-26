@@ -65,6 +65,8 @@ interface CodeEditorProps {
   /** Name of the tab the editor opens with. */
   defaultFileName?: string;
   title?: React.ReactNode;
+  /** See `Panel`. */
+  main?: boolean;
   /** Buttons before the editor's own. */
   actions?: React.ReactNode;
   /** Closing a tab keeps its file, for a project that holds it. Device files always just close. */
@@ -116,7 +118,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onSaveDeviceFile,
       isConnected = false,
       defaultFileName = "main.py",
-      title = "Python Code",
+      title,
+      main,
       actions,
       keepClosedFiles = false,
       blankCode,
@@ -340,6 +343,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       <CodeEditorPanel
         tabActions={copyButton}
         title={title}
+        main={main}
         groupActions={groupActions}
         toolbarLabel="Editor actions"
         className={className}
@@ -354,7 +358,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           <>
             {actions}
             {onRun && (
-              <Button size="sm" variant="default" onClick={onRun} title="Run Python Code">
+              <Button size="sm" variant="secondary" onClick={onRun} title="Run Python Code">
                 <Play aria-hidden="true" />
                 Run
               </Button>
@@ -371,7 +375,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
                 Run in ESP32
               </Button>
             )}
-            <ToolbarSeparator />
+            {/* Elsewhere the buttons wrap, and it would be left at the end of a row. */}
+            {groupActions && <ToolbarSeparator />}
             {singleFile && copyButton}
             {onExport && (
               <Button size="sm" variant="outline" onClick={onExport} title="Export Code">
@@ -400,8 +405,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           </>
         }
       >
-        {!editable && <p className="text-muted-foreground px-3 py-1 text-xs">Read only editor</p>}
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1 pr-3">
           <MonacoCodeEditorComponent
             code={activeTab.code}
             onChange={handleChange}
