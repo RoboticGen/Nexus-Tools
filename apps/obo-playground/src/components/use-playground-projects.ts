@@ -188,7 +188,7 @@ export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEdit
       editorRef.current?.addFile(`${example.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.py`, python);
       changed();
     },
-    saving: projects.signedIn
+    saving: projects.canSave
       ? {
           saved: worldSaved,
           projectOpen: projects.openId !== null,

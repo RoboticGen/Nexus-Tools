@@ -136,10 +136,10 @@ function ProjectRow({ node, style }: NodeRendererProps<Item>) {
   );
 }
 
-/** Saves the editor's work as a new project. While a project is open, which saves itself, it starts a new one instead. Hidden for guests. */
+/** Saves the editor's work as a new project. While a project is open, which saves itself, it starts a new one instead. Only for students. */
 export function SaveAsProjectButton({ projects: p }: { projects: ReturnType<typeof useProjects> }) {
   const [saving, setSaving] = useState(false);
-  if (!p.signedIn) return null;
+  if (!p.canSave) return null;
   if (p.openId) {
     return (
       <Button size="sm" onClick={() => void p.close()} title="This project is saved. Start a new, empty one.">
@@ -179,7 +179,9 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
     return () => cancelAnimationFrame(frame);
   }, [p.createdId]);
 
-  if (!p.signedIn) return <p className="text-muted-foreground p-4 text-center text-sm">Sign in to save projects.</p>;
+  if (!p.canSave) {
+    return <p className="text-muted-foreground p-4 text-center text-sm">{p.signedIn ? "Projects are available for students." : "Sign in to save projects."}</p>;
+  }
 
   const open = (project: Project, file?: string) => {
     if (p.hasUnsavedWork()) setOpening({ project, file });

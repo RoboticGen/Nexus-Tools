@@ -4,6 +4,8 @@ import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { isStudent } from "./is-student";
+
 const SAVE_DELAY = 300; // after the last change, so one drop or a typed word is one save
 const RETRY_DELAY = 15000; // after a save that failed
 const SLOW = 4000; // before the student is told that it takes long
@@ -110,6 +112,7 @@ function remembered(key: string) {
 export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: UseProjectsOptions) {
   const { data: session, status } = useSession();
   const signedIn = status === "authenticated" && !session.error;
+  const canSave = signedIn && isStudent(session.user.roles);
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -255,8 +258,8 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
   }, []);
 
   useEffect(() => {
-    if (signedIn) void loadList();
-  }, [signedIn, loadList]);
+    if (canSave) void loadList();
+  }, [canSave, loadList]);
 
   // On a new visit, reopen the last project. If its student signed out, or another signed in, clear it from the editor.
   const visited = useRef(false);
@@ -269,13 +272,13 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
       editor.current.loadFiles(null);
       attach(null);
     };
-    if (!signedIn) return clear();
+    if (!canSave) return clear();
     openProject({ id }).catch((error) => {
       if (error instanceof RequestError && error.status === 404) return clear();
       attach(null);
       showError(error);
     });
-  }, [ready, status, signedIn, storageKey, openProject, attach]);
+  }, [ready, status, canSave, storageKey, openProject, attach]);
 
   const signInLost = !!session?.error;
   useEffect(() => {
@@ -311,6 +314,7 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
 
   return {
     signedIn,
+    canSave,
     ready,
     projects,
     openId,
