@@ -36,7 +36,9 @@ export function LibrariesPanel({ libraries, projects }: { libraries: ReturnType<
   });
 
   const install = async (library: Library) => {
-    if (!projects.signedIn) return toast.error("Sign in to install libraries. They are saved in your projects.");
+    if (!projects.canSave) {
+      return toast.error(projects.signedIn ? "Libraries are saved in projects, which are available for students." : "Sign in to install libraries. They are saved in your projects.");
+    }
     if (!projects.openId) return toast.error("Open a project, or save your work as one, to install libraries.");
     setBusy(library.name);
     // Without details, HEAD is the latest version too.
