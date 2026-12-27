@@ -2,19 +2,12 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@nexus-tools/design-system/components/ui/card";
 import { cn } from "@nexus-tools/design-system/lib/utils";
-import { memo } from "react";
 
 import { LINE_SITES, NEAR_WALL, SENSOR_RANGE, TOP_SPEED } from "@/sim/mujoco-world";
 import { useSimulationSnapshot } from "@/sim/use-simulation";
 
-import { TrackBuilder } from "./track-builder";
-
-import type { SceneColors } from "@/scene/world-scene";
 import type { SimulationClient } from "@/sim/simulation-client";
 import type { Track } from "@/sim/track";
-
-// The readings below change ten times a second; the builder only when the track does.
-const StableTrackBuilder = memo(TrackBuilder);
 
 const BAR_FULL_SCALE_M = 1; // bars fill at 1 m; the number shows the real reading
 
@@ -57,13 +50,14 @@ function Fill({ fraction, className }: { fraction: number; className: string }) 
 export function Dashboard({
   simulation,
   track,
-  colors,
-  onApplyTrack,
+  trackBuilder,
+  building = false,
 }: {
   simulation: SimulationClient;
   track: Track;
-  colors: SceneColors;
-  onApplyTrack: (track: Track) => void;
+  /** The Track builder card: last in the column, or first while building, when the sensors read nothing. */
+  trackBuilder?: React.ReactNode;
+  building?: boolean;
 }) {
   const snap = useSimulationSnapshot(simulation);
   const sensors = snap?.sensors ?? { front: SENSOR_RANGE, left: SENSOR_RANGE, right: SENSOR_RANGE };
@@ -72,6 +66,7 @@ export function Dashboard({
     // clipping it and lands it where the panels' borders are. Cards don't shrink, so a short column
     // scrolls; the last one grows, so in a tall window the column ends level with the panels beside it.
     <div className="@container scrollbar-thin flex h-full flex-col gap-2 overflow-y-auto p-px [&>*]:shrink-0 [&>*:last-child]:grow">
+      {building && trackBuilder}
       <Card size="sm">
         <CardHeader>
           <CardTitle>Distance sensors</CardTitle>
@@ -136,14 +131,7 @@ export function Dashboard({
         </CardContent>
       </Card>
 
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle>Track builder</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <StableTrackBuilder track={track} colors={colors} onApply={onApplyTrack} />
-        </CardContent>
-      </Card>
+      {!building && trackBuilder}
     </div>
   );
 }

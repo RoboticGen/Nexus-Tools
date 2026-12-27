@@ -68,3 +68,27 @@ export function OboCar({ simulation }: { simulation: SimulationClient }) {
 }
 
 if (typeof window !== "undefined") useGLTF.preload(MODEL, false, true);
+
+// A parked car for the builder: its own copy of the model, so it never moves the one the sim drives.
+function ParkedModel() {
+  const { scene } = useGLTF(MODEL, false, true);
+  const copy = useMemo(() => {
+    const c = scene.clone(true);
+    c.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) mesh.castShadow = true;
+    });
+    return c;
+  }, [scene]);
+  return <primitive object={copy} />;
+}
+
+export function ParkedOboCar() {
+  return (
+    <ModelBoundary>
+      <Suspense fallback={null}>
+        <ParkedModel />
+      </Suspense>
+    </ModelBoundary>
+  );
+}

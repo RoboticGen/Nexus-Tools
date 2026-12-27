@@ -9,6 +9,18 @@ export interface Furniture {
   hx: number; // half-sizes, metres
   hy: number;
   h: number;
+  rot?: number; // radians about the vertical, CCW; boxes are axis-aligned without it
+  /** How the builder draws it: the piece and its pose. Without it the scene draws a plain box. */
+  look?: { def: string; x: number; y: number; rot: number };
+}
+
+/** Whether a floor point lies under a piece of furniture. */
+export function underFurniture(f: Furniture, x: number, y: number): boolean {
+  const c = Math.cos(-(f.rot ?? 0));
+  const s = Math.sin(-(f.rot ?? 0));
+  const dx = x - f.x;
+  const dy = y - f.y;
+  return Math.abs(c * dx - s * dy) < f.hx && Math.abs(s * dx + c * dy) < f.hy;
 }
 
 export interface CleanGrid {
@@ -46,7 +58,7 @@ export function generateRoom(
     for (let c = 0; c < cols; c++) {
       const x = x0 + (c + 0.5) * cell;
       const y = y0 + (r + 0.5) * cell;
-      dirty[r * cols + c] = furniture.some((f) => Math.abs(x - f.x) < f.hx && Math.abs(y - f.y) < f.hy) ? 0 : 1;
+      dirty[r * cols + c] = furniture.some((f) => underFurniture(f, x, y)) ? 0 : 1;
     }
   }
   return {
