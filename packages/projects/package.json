@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./db": "./src/db.ts",
+    "./can-save": "./src/can-save.ts",
     "./route-handler": "./src/route-handler.ts",
     "./use-projects": "./src/use-projects.ts"
   },

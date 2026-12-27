@@ -12,7 +12,7 @@ import { Page } from "@/components/page";
 import { Pane } from "@/components/pane";
 import { Projects } from "@/components/projects";
 import { TOOLS } from "@/lib/tools";
-import { getStudent, listProjects } from "@/server/projects";
+import { getUser, listProjects } from "@/server/projects";
 import { toolLink } from "@/server/tool-links";
 
 type Props = { params: Promise<{ tool: string }> };
@@ -28,10 +28,12 @@ export async function generateMetadata(props: Props) {
 
 export default async function ToolProjects(props: Props) {
   const { id, name } = await find(props);
-  const student = await getStudent();
-  const signedIn = student !== null;
-  const projects = student ? await listProjects(student, id) : [];
-  const start = { href: toolLink(id, signedIn, "new"), label: "Start a project" };
+  const user = await getUser();
+  const signedIn = user !== null;
+  const projects = user?.canSave ? await listProjects(user.id, id) : [];
+  const open = { href: toolLink(id, signedIn), label: `Open ${name}` };
+  // Someone signed in with another role can use the tool, but has no projects.
+  const start = signedIn && !user.canSave ? null : { href: toolLink(id, signedIn, "new"), label: "Start a project" };
 
   return (
     <Page>
@@ -41,15 +43,17 @@ export default async function ToolProjects(props: Props) {
           behind={!!projects?.length && <Avatar tool={id} className="absolute right-12 bottom-[4.5rem] w-44 max-md:hidden" />}
           island={
             <div className="flex flex-wrap gap-2">
-              <Button asChild size="lg" className="flex-1">
-                <a href={start.href}>
-                  <Plus aria-hidden="true" />
-                  New project
-                </a>
-              </Button>
+              {start && (
+                <Button asChild size="lg" className="flex-1">
+                  <a href={start.href}>
+                    <Plus aria-hidden="true" />
+                    New project
+                  </a>
+                </Button>
+              )}
               <Button asChild size="lg" variant="outline" className="flex-1">
-                <a href={toolLink(id, signedIn)}>
-                  Open {name}
+                <a href={open.href}>
+                  {open.label}
                   <ArrowUpRight aria-hidden="true" />
                 </a>
               </Button>
@@ -68,7 +72,7 @@ export default async function ToolProjects(props: Props) {
             Everything you <Key>save</Key> in {name} lives here. <Key>Open</Key> a project to carry on, or <Key>start</Key> something new.
           </Lead>
         </Pane>
-        <Projects signedIn={signedIn} projects={projects} tool={id} start={start} />
+        <Projects user={user} projects={projects} tool={id} start={start ?? open} />
         <section aria-labelledby="others">
           <h2 id="others" className="mb-4 text-xl font-bold">
             Try the other tools

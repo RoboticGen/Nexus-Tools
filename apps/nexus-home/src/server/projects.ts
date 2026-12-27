@@ -1,5 +1,6 @@
 import "server-only";
 
+import { canSaveProjects } from "@nexus-tools/projects/can-save";
 import { db } from "@nexus-tools/projects/db";
 import { cookies, headers } from "next/headers";
 import { getToken, type GetTokenParams } from "next-auth/jwt";
@@ -8,12 +9,18 @@ import { TOOLS, type ProjectCard, type ToolId } from "@/lib/tools";
 
 import { toolLink } from "./tool-links";
 
-/** The signed-in student's id, read from the encrypted session cookie, or null for a guest. */
-export async function getStudent(): Promise<string | null> {
+export interface User {
+  id: string;
+  /** Only students, mentors and admins have projects. */
+  canSave: boolean;
+}
+
+/** Who is signed in, read from the encrypted session cookie, or null for a guest. */
+export async function getUser(): Promise<User | null> {
   // Only reads the cookie: refreshing the session here would use up its refresh token, and a page can't save the new one.
   const req = { cookies: await cookies(), headers: await headers() } as unknown as GetTokenParams["req"];
   const token = await getToken({ req });
-  return token?.sub && !token.error ? token.sub : null;
+  return token?.sub && !token.error ? { id: token.sub, canSave: canSaveProjects(token.roles) } : null;
 }
 
 const DAY = 24 * 60 * 60 * 1000;

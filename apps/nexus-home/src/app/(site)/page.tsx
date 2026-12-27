@@ -15,16 +15,15 @@ import { SiteFooter } from "@/components/site-footer";
 import { ToolBlock } from "@/components/tool-block";
 import { ToolShow } from "@/components/tool-show";
 import { TOOLS } from "@/lib/tools";
-import { getStudent, latestProjects } from "@/server/projects";
+import { getUser, latestProjects } from "@/server/projects";
 import { toolLink } from "@/server/tool-links";
 
 const TITLE = "text-2xl font-bold tracking-tight sm:text-3xl";
 
 export default async function Home() {
-  const student = await getStudent();
-  const signedIn = student !== null;
-  const projects = student ? await latestProjects(student) : [];
-  const tools = TOOLS.map((tool) => ({ ...tool, href: toolLink(tool.id, signedIn) }));
+  const user = await getUser();
+  const projects = user?.canSave ? await latestProjects(user.id) : [];
+  const tools = TOOLS.map((tool) => ({ ...tool, href: toolLink(tool.id, user !== null) }));
 
   return (
     <>
@@ -101,7 +100,7 @@ export default async function Home() {
           <h2 id="projects-title" className={cn(TITLE, "mb-6")}>
             Your latest projects
           </h2>
-          <Projects signedIn={signedIn} projects={projects} tool="obo-blocks" start={{ href: `#${TOOLS[0].id}`, label: "Pick a tool" }} />
+          <Projects user={user} projects={projects} tool="obo-blocks" start={{ href: `#${TOOLS[0].id}`, label: "Pick a tool" }} />
         </section>
 
         <Pane
