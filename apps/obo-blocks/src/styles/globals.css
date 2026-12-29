@@ -115,3 +115,16 @@
 .blocklyFlyoutLabelText {
   fill: var(--foreground);
 }
+
+/*
+  The floating chat panel styles itself. Everything that used to live here —
+  panel, header, bubbles, input, mode picker — now sits in
+  `components/chat-panel.css`, next to the markup it dresses.
+
+  It was split across both files, and the two halves disagreed: this one painted
+  surfaces with `var(--navbar-bg)`, `var(--panel-bg)` and `var(--panel-border)`,
+  none of which is declared anywhere in the workspace. An undefined custom
+  property makes the whole declaration invalid at computed-value time, so the
+  header's background silently resolved to nothing and the panel's own file had
+  to re-state every colour it wanted.
+*/

@@ -12,6 +12,7 @@
     "clean": "rimraf .next .turbo node_modules"
   },
   "dependencies": {
+    "@google/generative-ai": "^0.24.1",
     "@nexus-tools/auth": "workspace:*",
     "@nexus-tools/blockly-python-generator": "workspace:*",
     "@nexus-tools/esp32-uploader": "workspace:*",
@@ -23,6 +24,7 @@
     "next-auth": "^4.24.15",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "react-markdown": "^10.1.0",
     "react-resizable-panels": "^2.1.9",
     "sonner": "^2.0.8",
     "@nexus-tools/design-system": "workspace:*"
