@@ -31,20 +31,13 @@
   --stage: radial-gradient(120% 90% at 50% 0%, #ffffff 0%, #edf3f6 55%, #dfe7ec 100%);
   --code-bg: #fbfdfe;
   --gutter: #a3b1bd;
-  --active-line: rgba(33, 156, 188, 0.05);
   --tip-bg: #022f49;
   --shadow: 0 1px 2px rgba(2, 47, 73, 0.06), 0 8px 28px rgba(2, 47, 73, 0.1);
   --shadow-lg: 0 18px 50px rgba(2, 47, 73, 0.22);
   --scroll: rgba(2, 47, 73, 0.2);
   --scroll-hover: rgba(33, 156, 188, 0.6);
-  --syn-keyword: #7a3bd1;
   --syn-string: #0f8a5f;
-  --syn-number: #c2410c;
-  --syn-comment: #8494a3;
-  --syn-function: #0f6fa3;
   --syn-def: #022f49;
-  --syn-prop: #0f6fa3;
-  --syn-punct: #5a6b7a;
 
   /* names some panels use: aliases of the theme colours, so they follow dark mode */
   --ink: var(--text);
@@ -82,20 +75,13 @@
   --stage: radial-gradient(120% 90% at 50% 0%, #1b2f3e 0%, #10202b 55%, #0a141c 100%);
   --code-bg: #0f1c26;
   --gutter: #4b6375;
-  --active-line: rgba(255, 255, 255, 0.03);
   --tip-bg: #0a141c;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 18px 50px rgba(0, 0, 0, 0.5);
   --scroll: rgba(255, 255, 255, 0.16);
   --scroll-hover: rgba(33, 156, 188, 0.7);
-  --syn-keyword: #c99bff;
   --syn-string: #7ee2a8;
-  --syn-number: #ffb27a;
-  --syn-comment: #6b8394;
-  --syn-function: #6fd3ec;
   --syn-def: #ffffff;
-  --syn-prop: #8fd0ff;
-  --syn-punct: #93a7b6;
   color-scheme: dark;
 }
 
@@ -1415,26 +1401,6 @@ input[type='range'] {
   min-height: 0;
   overflow: hidden;
 }
-.editor .cm-editor {
-  height: 100%;
-}
-.editor .cm-editor.cm-focused {
-  outline: none;
-}
-.cm-bp {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--danger);
-  box-shadow: 0 0 0 2px rgba(255, 69, 58, 0.25);
-  animation: bp-in 260ms var(--ease-back);
-}
-@keyframes bp-in {
-  from {
-    transform: scale(0);
-  }
-}
-
 /* debugger */
 .debugbar {
   border-top: 1px solid var(--hair);

@@ -41,21 +41,24 @@ function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // sliders and buttons keep shortcuts working; only text fields and the editor swallow them
-      const typing = (e.target as HTMLElement)?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, .cm-editor, [contenteditable]');
+      const typing = (e.target as HTMLElement)?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, .monaco-editor, [contenteditable]');
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key === 'Enter') {
         e.preventDefault();
+        e.stopPropagation(); // the editor has its own use for these keys
         run();
         return;
       }
       if (e.key === 'F8') {
         e.preventDefault();
+        e.stopPropagation();
         if (useStore.getState().paused) debug.continue();
         else debug.pause();
         return;
       }
       if (e.key === 'F10') {
         e.preventDefault();
+        e.stopPropagation();
         debug.step();
         return;
       }
@@ -84,8 +87,9 @@ function useShortcuts() {
       else if (e.key === '3') actions.setView('front');
       else if (e.key === '4') useStore.setState({diagram: !st.diagram});
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // before the editor sees them
+    window.addEventListener('keydown', onKey, {capture: true});
+    return () => window.removeEventListener('keydown', onKey, {capture: true});
   }, []);
 }
 

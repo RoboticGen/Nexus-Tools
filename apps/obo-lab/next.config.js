@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  transpilePackages: ["@nexus-tools/monaco-editor"],
   // The MicroPython worker sleeps and reads pins on memory shared with the page
   // (SharedArrayBuffer), which browsers allow only on cross-origin isolated pages.
   async headers() {
