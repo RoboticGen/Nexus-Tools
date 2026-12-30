@@ -103,6 +103,7 @@ export function MonacoCodeEditor({
         fontFamily: "Fira Code, Courier New",
         lineNumbers: "on",
         glyphMargin: !!help.onToggleBreakpoint,
+        lineNumbersMinChars: help.onToggleBreakpoint ? 2 : 5, // the space for breakpoints is room enough before the numbers
         renderLineHighlight: "none",
         overviewRulerBorder: false,
         hideCursorInOverviewRuler: true,
