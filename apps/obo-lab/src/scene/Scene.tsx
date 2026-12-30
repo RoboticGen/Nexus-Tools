@@ -140,7 +140,7 @@ function CameraRig() {
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    if (import.meta.env.DEV) Object.assign(window, {__cam: c, __scene: scene});
+    if (process.env.NODE_ENV === 'development') Object.assign(window, {__cam: c, __scene: scene});
     const [x, y, z, tx, ty, tz] = framed('angle', canvas);
     centre('angle');
     if (prefersReducedMotion()) {

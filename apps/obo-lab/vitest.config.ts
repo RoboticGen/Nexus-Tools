@@ -1,3 +1,4 @@
-import {defineConfig} from 'vitest/config';
+import { defineConfig } from "vitest/config";
 
-export default defineConfig({test: {include: ['src/**/*.test.ts']}});
+// Next.js keeps JSX as it is (tsconfig's "jsx": "preserve"), and the tests need it compiled.
+export default defineConfig({ oxc: { jsx: { runtime: "automatic" } }, test: { include: ["src/**/*.test.ts"] } });

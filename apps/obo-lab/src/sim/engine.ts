@@ -308,7 +308,7 @@ export function run(stepping = false, force = false) {
   }
   useStore.setState({preflight: null});
   if (!canIsolate) {
-    actions.print('err', 'This page must be served with cross-origin isolation (COOP/COEP headers) to run code. Use `npm run dev` or the provided vercel.json.');
+    actions.print('err', 'This page must be served with cross-origin isolation (COOP/COEP headers) to run code. See next.config.js.');
     return;
   }
   stop(true);

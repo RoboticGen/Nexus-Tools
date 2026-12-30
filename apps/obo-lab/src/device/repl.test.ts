@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {librariesFor} from './libraries';
-import {RawRepl, ReplError} from './repl';
+import {RawRepl} from './repl';
 
 /** a pretend ESP32 running MicroPython: just enough of the raw REPL to check our side of it */
 function fakeBoard({micropython = true, has = [] as string[]} = {}) {

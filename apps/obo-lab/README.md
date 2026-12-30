@@ -7,10 +7,10 @@ on the breadboard, write MicroPython, press **Run**, and watch LEDs, the OLED, t
 and the sensors respond, the same way they do on the real board.
 
 ```bash
-npm install
-npm run dev        # http://localhost:5173
-npm test           # circuit solver + every example circuit
-npm run build      # static site in dist/
+pnpm install                    # once, for the whole monorepo
+pnpm dev:obo-lab                # http://localhost:3004
+pnpm --filter obo-lab test      # circuit solver + every example circuit
+pnpm build:obo-lab
 ```
 
 ## What students can do
@@ -51,7 +51,7 @@ npm run build      # static site in dist/
 
 | Layer | Files | Notes |
 |---|---|---|
-| Board model | `public/models/obo-play.glb`, `tools/build_board_model.sh` | The production model from `RoboticGen/obo-pcbs`: its own `tools/export_glb.py` (KiCad 10 board, copper, mask, silkscreen, every STEP/VRML part), merged and meshopt-compressed from 9.9 MB to 0.5 MB. Rebuild with `npm run board:model -- /path/to/obo-pcbs`. |
+| Board model | `public/models/obo-play.glb`, `tools/build_board_model.sh` | The production model from `RoboticGen/obo-pcbs`: its own `tools/export_glb.py` (KiCad 10 board, copper, mask, silkscreen, every STEP/VRML part), merged and meshopt-compressed from 9.9 MB to 0.5 MB. Rebuild with `pnpm --filter obo-lab board:model /path/to/obo-pcbs`. |
 | Part models | `public/models/parts.glb`, `tools/build_parts_model.py`, `src/scene/PartModels.tsx` | KiCad 10 library STEP models exported with `kicad-cli` (buzzer, Würth 12 mm switch, LDR, headers) plus obo-pcbs' HC-SR04, meshopt-compressed to 100 KB; kit modules and servo modelled in code. |
 | Videos | `public/videos/`, `tools/build_videos.py`, `src/ui/Videos.tsx` | Cut with ffmpeg from the committed clips and voice lines of *Learn with Obo E01* in `RoboticGen/obo-educational-videos`, with WebVTT captions. |
 | Board geometry | `src/board/layout.ts` | Hole, header, OLED and DevKit positions from `OBO_PLAY_v4.1.kicad_pcb`, used for clicking and snapping. |
@@ -66,8 +66,7 @@ npm run build      # static site in dist/
 
 ### Hosting
 
-The page must be **cross-origin isolated** for `SharedArrayBuffer`. The Vite dev and preview servers
-send the headers, and `vercel.json` sets them on Vercel. For any other host, send:
+The page must be **cross-origin isolated** for `SharedArrayBuffer`. `next.config.js` sends the headers:
 
 ```
 Cross-Origin-Opener-Policy: same-origin

@@ -1,4 +1,12 @@
-/// <reference types="vite/client" />
+// Two ways to import a file; see next.config.js
+declare module '*?raw' {
+  const text: string;
+  export default text;
+}
+declare module '*?url' {
+  const url: string;
+  export default url;
+}
 
 declare module '@micropython/micropython-webassembly-pyscript/micropython.mjs' {
   export type MicroPython = {

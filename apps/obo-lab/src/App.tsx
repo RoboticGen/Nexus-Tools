@@ -13,6 +13,18 @@ import {Splash} from './ui/Splash';
 import {ButtonPreview} from './ui/ButtonPreview';
 import {TopBar} from './ui/TopBar';
 
+if (process.env.NODE_ENV === 'development') {
+  // handy for poking at the simulator from the devtools console
+  Promise.all([import('./store'), import('./sim/engine'), import('@react-three/fiber')]).then(([store, engine, fiber]) => {
+    // `step(n)` renders n frames by hand, e.g. while the tab is in the background
+    const step = (n = 60) => {
+      let t = performance.now();
+      for (let i = 0; i < n; i++) fiber.advance((t += 16.7), true);
+    };
+    Object.assign(window, {obo: {store: store.useStore, actions: store.actions, engine, step}});
+  });
+}
+
 const DiagramView = lazy(() => import('./ui/Diagram'));
 const loadCodePanel = () => import('./ui/CodePanel');
 const CodePanel = lazy(() => loadCodePanel().then((m) => ({default: m.CodePanel})));

@@ -20,10 +20,12 @@
     "dev:obo-code": "turbo run dev --filter=obo-code",
     "dev:obo-blocks": "turbo run dev --filter=obo-blocks",
     "dev:obo-playground": "turbo run dev --filter=obo-playground",
+    "dev:obo-lab": "turbo run dev --filter=obo-lab",
     "build:nexus-home": "turbo run build --filter=nexus-home",
     "build:obo-code": "turbo run build --filter=obo-code",
     "build:obo-blocks": "turbo run build --filter=obo-blocks",
-    "build:obo-playground": "turbo run build --filter=obo-playground"
+    "build:obo-playground": "turbo run build --filter=obo-playground",
+    "build:obo-lab": "turbo run build --filter=obo-lab"
   },
   "devDependencies": {
     "@types/node": "^24.13.2",

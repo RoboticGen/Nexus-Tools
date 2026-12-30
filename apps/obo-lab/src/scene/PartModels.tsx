@@ -8,7 +8,7 @@ import {useGLTF} from '@react-three/drei';
 import {useFrame, type ThreeEvent} from '@react-three/fiber';
 import {useEffect, useMemo, useRef, type ReactNode} from 'react';
 import * as THREE from 'three';
-import {BB, BB_TOP, BOARD, P, TOP} from '../board/layout';
+import {BB, BB_TOP, P} from '../board/layout';
 import {keepoutWorld, legPositions, type Part, type PartProps, type PartType} from '../circuit/parts';
 import {SOCKET_BY_ID, socketAt} from '../circuit/sockets';
 import {boardRect} from '../circuit/boards';
