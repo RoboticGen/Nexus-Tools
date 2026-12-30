@@ -1,7 +1,7 @@
 "use client";
 
 import { CodeAndOutput } from "@nexus-tools/design-system/components/code-and-output";
-import { SaveAsProjectButton } from "@nexus-tools/design-system/components/projects-panel";
+import { ProjectFileButtons, SaveAsProjectButton } from "@nexus-tools/design-system/components/projects-panel";
 import { useSnowfall } from "@nexus-tools/design-system/components/snowfall";
 import { WorkspaceLayout, WorkspaceColumn } from "@nexus-tools/design-system/components/ui/workspace-layout";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
@@ -118,8 +118,13 @@ export default function Home() {
       <WorkspaceColumn grow={3}>
         <CodeAndOutput
           device={deviceWithLibraries}
-          actions={<SaveAsProjectButton projects={projects} />}
-          keepClosedFiles={projects.openId !== null}
+          actions={
+            <>
+              <SaveAsProjectButton projects={projects} />
+              <ProjectFileButtons projects={projects} />
+            </>
+          }
+          keepClosedFiles={projects.inProject}
           onFilesChange={projects.changed}
           defaultFileName="test.py"
           code={code}

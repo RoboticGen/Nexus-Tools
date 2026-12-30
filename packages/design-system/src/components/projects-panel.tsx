@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, FileText, Folder, FolderOpen, Globe, Package, Pencil, Plus, Puzzle, Save, Trash2, X } from "lucide-react";
+import { ChevronRight, Download, FileText, Folder, FolderOpen, Globe, Package, Pencil, Plus, Puzzle, Save, Trash2, Upload, X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from "react-arborist";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import {
   ContextMenuTrigger,
 } from "@nexus-tools/design-system/components/ui/context-menu";
 import { Input } from "@nexus-tools/design-system/components/ui/input";
+import { downloadFile, pickFile } from "@nexus-tools/design-system/lib/code-files";
 import { cn } from "@nexus-tools/design-system/lib/utils";
 
 import type { Project, useProjects } from "@nexus-tools/projects/use-projects";
@@ -51,6 +52,8 @@ function projectOf(node: NodeApi<Item>): Project {
 /** What the rows need from the panel. A context, so the rows aren't rebuilt (losing a half-typed name) when it changes. */
 const RowActions = createContext<{
   openId: string | null;
+  /** Of an imported project that isn't saved. */
+  unsavedId?: string;
   open: (project: Project) => void;
   close: () => void;
   rename: (node: NodeApi<Item>) => void;
@@ -58,9 +61,9 @@ const RowActions = createContext<{
 } | null>(null);
 
 function ProjectRow({ node, style }: NodeRendererProps<Item>) {
-  const { openId, open, close, rename, askDelete } = useContext(RowActions)!;
+  const { openId, unsavedId, open, close, rename, askDelete } = useContext(RowActions)!;
   const project = "files" in node.data ? node.data : null;
-  const isOpen = openId === projectOf(node).id;
+  const isOpen = [openId, unsavedId].includes(projectOf(node).id);
   // A name already used here is never saved: Enter leaves it to be corrected, leaving the field puts the old name back.
   const submit = (input: HTMLInputElement, leaving: boolean) => {
     const name = input.value.trim();
@@ -110,6 +113,7 @@ function ProjectRow({ node, style }: NodeRendererProps<Item>) {
               {node.data.name}
             </span>
           )}
+          {project?.id === unsavedId && project && !node.isEditing && <span className="text-muted-foreground shrink-0">not saved</span>}
         </div>
       </ContextMenuTrigger>
       {/* Without these, closing the menu takes the focus back from the rename field, and a click in the menu also clicks the row. */}
@@ -120,7 +124,7 @@ function ProjectRow({ node, style }: NodeRendererProps<Item>) {
             Open
           </ContextMenuItem>
         )}
-        {project && isOpen && (
+        {project && project.id === openId && (
           <ContextMenuItem onSelect={() => close()}>
             <X aria-hidden="true" />
             Close project
@@ -168,6 +172,45 @@ export function SaveAsProjectButton({ projects: p }: { projects: ReturnType<type
   );
 }
 
+/** Puts the whole project in the editor in a zip on the computer, and opens such a zip. For everyone. */
+export function ProjectFileButtons({ projects: p }: { projects: ReturnType<typeof useProjects> }) {
+  const [importing, setImporting] = useState<Awaited<ReturnType<typeof p.readExport>>>(null); // waits for a yes to replace unsaved work
+  const importFile = async () => {
+    const project = await p.readExport(await pickFile(".zip"));
+    if (project && p.hasUnsavedWork()) setImporting(project);
+    else if (project) void p.importProject(project);
+  };
+  const exportFile = async () => {
+    const project = await p.exportProject();
+    if (!project) return;
+    downloadFile(`${project.name}.zip`, project.zip, "application/zip");
+    toast.success(`Exported ${project.name}.zip`);
+  };
+  return (
+    <>
+      <Button size="sm" variant="outline" disabled={!p.ready} onClick={() => void importFile()} title="Open a project that was exported to this computer">
+        <Upload aria-hidden="true" />
+        Import
+      </Button>
+      <Button size="sm" variant="outline" disabled={!p.ready} onClick={() => void exportFile()} title="Save the whole project on this computer, as a .zip">
+        <Download aria-hidden="true" />
+        Export
+      </Button>
+      <ConfirmDialog
+        open={importing !== null}
+        onOpenChange={(isOpen) => !isOpen && setImporting(null)}
+        title={`Import ${importing?.name}?`}
+        description="Your current work isn't saved in a project. Importing this project replaces it."
+        confirmLabel="Import project"
+        onConfirm={() => {
+          if (importing) void p.importProject(importing);
+          setImporting(null);
+        }}
+      />
+    </>
+  );
+}
+
 /** The student's projects as a folder tree. Pass the result of `useProjects`. */
 export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnType<typeof useProjects>; folders?: Folders }) {
   const tree = useRef<TreeApi<Item>>(null);
@@ -184,14 +227,16 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
     return () => cancelAnimationFrame(frame);
   }, [p.createdId]);
 
-  if (!p.canSave) {
+  if (!p.canSave && !p.unsaved) {
     return <p className="text-muted-foreground p-4 text-center text-sm">{p.signedIn ? "Projects are available for students, mentors and admins." : "Sign in to save projects."}</p>;
   }
 
   const open = (project: Project, file?: string) => {
-    if (p.hasUnsavedWork()) setOpening({ project, file });
+    if (project !== p.unsaved && p.hasUnsavedWork()) setOpening({ project, file });
     else void p.open(project, file);
   };
+
+  const items = [...(p.unsaved ? [p.unsaved] : []), ...((p.canSave && p.projects) || [])];
 
   const rename = (node: NodeApi<Item>) => {
     clearTimeout(click.current);
@@ -202,14 +247,14 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
     <div className="flex min-h-0 flex-1 flex-col">
       {/* A grid, so the tree's 100% height also resolves on phones, where the panel has no height of its own. */}
       <div className="grid min-h-64 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] p-2 [&_[role^=tree]]:outline-none">
-        {p.projects?.length === 0 ? (
+        {p.projects?.length === 0 && !items.length ? (
           <p className="text-muted-foreground py-6 text-center text-xs">No projects yet</p>
         ) : (
-          <RowActions value={{ openId: p.openId, open, close: () => void p.close(), rename, askDelete: setDeleting }}>
+          <RowActions value={{ openId: p.openId, unsavedId: p.unsaved?.id, open, close: () => void p.close(), rename, askDelete: setDeleting }}>
             <Tree<Item>
               ref={tree}
               aria-label="Projects"
-              data={p.projects ?? []}
+              data={items}
               childrenAccessor={(item) => childrenOf(item, folders)}
               disableEdit={hasFixedName}
               openByDefault={false}

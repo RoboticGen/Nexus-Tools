@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { canSaveProjects } from "./can-save";
+import { readZip, writeZip } from "./project-zip";
 
 const SAVE_DELAY = 300; // after the last change, so one drop or a typed word is one save
 const RETRY_DELAY = 15000; // after a save that failed
@@ -36,6 +37,12 @@ export interface Project {
   files: (Omit<ProjectFile, "content"> & { id: string })[];
 }
 
+/** A project as Export writes it and Import reads it. Its files may be of more types than are saved in the database. */
+export interface ProjectData {
+  name: string;
+  files: { type: string; name: string; content: unknown }[];
+}
+
 interface UseProjectsOptions {
   /** Names this app's place in the browser's storage. */
   app: string;
@@ -54,6 +61,9 @@ interface UseProjectsOptions {
   /** Big files that the others use, e.g. a world's 3D models. Each is saved once, and never listed. */
   models?: () => { name: string; read: () => Promise<unknown> }[];
 }
+
+/** The id of an imported project until it is saved. */
+const UNSAVED = "unsaved";
 
 /** The project in the editor; `saved` is each file's content, as JSON, when it was last saved. */
 interface OpenProject {
@@ -117,6 +127,8 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
   const [openId, setOpenId] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [unsaved, setUnsaved] = useState<Project | null>(null); // an imported project that isn't saved yet
+  const imported = useRef(new Map<string, unknown>()); // its models
   const open = useRef<OpenProject | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -147,6 +159,7 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
         models: new Set(savedModels),
       };
       setOpenId(project?.id ?? null);
+      setUnsaved(null);
       setSaveFailed(false);
       toast.dismiss(NOTICE);
       remember(storageKey, project?.id ?? null);
@@ -195,7 +208,7 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
       }
       for (const { name, read } of editor.current.models?.() ?? []) {
         if (project.models.has(name)) continue;
-        const content = await read();
+        const content = (await read()) ?? imported.current.get(name);
         if (!content) continue; // not in this browser any more
         sent = true;
         await request(`/${project.id}`, "POST", JSON.stringify({ files: [{ type: "model", name, content }] }));
@@ -224,12 +237,20 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
   /** Saves after any save still being sent, so an older one can't arrive last. */
   const save = useCallback(() => (queue.current = queue.current.then(saveNow)), [saveNow]);
 
+  /** Lists the files that the editor has now in the imported project. */
+  const listUnsaved = useCallback(() => {
+    setUnsaved((project) => {
+      const files = project && editor.current.getFiles().map(({ key, type, name }) => ({ id: key, type, name }));
+      return files && JSON.stringify(files) !== JSON.stringify(project.files) ? { ...project, files } : project;
+    });
+  }, []);
+
   /** Call when the editor's content changed. */
   const changed = useCallback(() => {
-    if (!open.current) return;
+    if (!open.current) return listUnsaved();
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void save(), SAVE_DELAY);
-  }, [save]);
+  }, [save, listUnsaved]);
 
   /** Saves the open project before the editor's content is replaced. False: stop, or changes would be lost. */
   const saveFirst = useCallback(async () => {
@@ -318,6 +339,10 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
     ready,
     projects,
     openId,
+    /** An imported project that isn't saved yet. Its files are in the editor. */
+    unsaved,
+    /** True if the editor holds a project, saved or not. */
+    inProject: openId !== null || unsaved !== null,
     /** The project made last, for the panel to ask for its name. */
     createdId,
     /** True if opening a project would lose work that is in no project. */
@@ -326,19 +351,20 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
     changed,
     /** Opens a project, showing one of its files; if it is already open, only shows the file. */
     open: async (project: Project, show?: string) => {
+      if (project.id === UNSAVED) return show && tabs?.show(show);
       if (project.id !== open.current?.id) return openProject(project, show).catch(showError);
       const file = open.current.files.find((f) => f.id === show);
       if (file) tabs?.show(file.key);
     },
     /** A model saved in the open project. */
     loadModel: async (name: string) =>
+      imported.current.get(name) ??
       (await request<{ content: unknown }>(`/${open.current?.id}/models/${encodeURIComponent(name)}`)).content,
-    /** Saves what is in the editor as a new project, with the first free "Untitled project" name, and opens it. */
+    /** Saves what is in the editor as a new project, with its imported name or the first free "Untitled project" one, and opens it. */
     create: async () => {
       const used = new Set(projects?.map((p) => p.name.toLowerCase()));
-      let number = 1;
-      while (used.has(`untitled project${number}`)) number++;
-      const name = `Untitled project${number}`;
+      let name = unsaved?.name ?? "Untitled project1";
+      for (let number = 2; used.has(name.toLowerCase()); number++) name = unsaved ? `${unsaved.name.slice(0, 50)} ${number}` : `Untitled project${number}`;
       const files = editor.current.getFiles().map(({ type, name, content }) => ({ type, name, content }));
       if (!files.length) return void toast.info("There is nothing to save yet.");
       try {
@@ -346,7 +372,8 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
         attach(project);
         showSaved();
         await loadList();
-        setCreatedId(project.id);
+        if (!unsaved) setCreatedId(project.id);
+        void save(); // its models
       } catch (error) {
         showError(error);
       }
@@ -357,9 +384,15 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
       attach(null);
       editor.current.loadFiles(null);
     },
-    renameProject: (id: string, name: string) =>
-      update((projects ?? []).map((p) => (p.id === id ? { ...p, name } : p)), `/${id}`, "PATCH", { name }),
+    renameProject: (id: string, name: string) => {
+      if (id === UNSAVED) return setUnsaved((project) => project && { ...project, name });
+      return update((projects ?? []).map((p) => (p.id === id ? { ...p, name } : p)), `/${id}`, "PATCH", { name });
+    },
     renameFile: async (id: string, name: string) => {
+      if (unsaved) {
+        tabs?.rename(id, name);
+        return void setTimeout(listUnsaved); // once the editor has it
+      }
       const file = open.current?.files.find((f) => f.id === id);
       const before = file?.name;
       if (file) {
@@ -376,6 +409,11 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
     },
     /** Deletes one file. If its project is open, the file leaves the editor too. */
     removeFile: (id: string) => {
+      if (unsaved?.files.some((f) => f.id === id)) {
+        if (tabs) tabs.remove(id);
+        else editor.current.loadFiles([]);
+        return void setTimeout(listUnsaved);
+      }
       const file = open.current?.files.find((f) => f.id === id);
       if (open.current && file) {
         clearTimeout(timer.current);
@@ -388,9 +426,49 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
     /** Deletes a project. If it is open, the editor goes back to the app's starting state once it is deleted. */
     remove: async (id: string) => {
       const wasOpen = open.current?.id === id;
-      if (wasOpen) attach(null);
+      if (wasOpen || id === UNSAVED) attach(null);
+      if (id === UNSAVED) return void editor.current.loadFiles(null);
       const deleted = await update((projects ?? []).filter((p) => p.id !== id), `/${id}`, "DELETE");
       if (deleted && wasOpen && !open.current) editor.current.loadFiles(null);
+    },
+    /** The project in the editor as a zip, or null, with a message, if it is empty. */
+    exportProject: async () => {
+      const name = unsaved?.name ?? projects?.find((p) => p.id === openId)?.name ?? "Untitled project";
+      const files: ProjectData["files"] = editor.current.getFiles().map(({ type, name, content }) => ({ type, name, content }));
+      if (files.every(({ content }) => content === "" || JSON.stringify(content) === "{}")) return void toast.info("There is nothing to export yet.");
+      const missing = [];
+      for (const { name, read } of editor.current.models?.() ?? []) {
+        const saved = () => request<{ content: unknown }>(`/${open.current?.id}/models/${encodeURIComponent(name)}`).then(({ content }) => content);
+        const content = (await read()) ?? imported.current.get(name) ?? (open.current && (await saved().catch(() => null)));
+        if (content) files.push({ type: "model", name, content });
+        else missing.push(name);
+      }
+      if (missing.length) toast.warning("Some 3D models couldn't be read, so they aren't in the exported project.");
+      return { name, zip: writeZip(app, { name, files }) };
+    },
+    /** Reads an exported project, without opening it. Null, with a message, if it isn't one. */
+    readExport: async (file: File): Promise<ProjectData | null> => {
+      try {
+        return readZip(app, new Uint8Array(await file.arrayBuffer()));
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "That file couldn't be read.");
+        return null;
+      }
+    },
+    /** Puts an exported project in the editor, as a new one that isn't saved. */
+    importProject: async ({ name, files }: ProjectData) => {
+      if (!(await saveFirst())) return;
+      const before = imported.current;
+      imported.current = new Map(files.filter(({ type }) => type === "model").map(({ name, content }) => [name, content]));
+      const loaded = files.map((file, i) => ({ ...file, id: `import-${Date.now()}-${i}` }) as SavedFile);
+      if (!editor.current.loadFiles(loaded)) {
+        imported.current = before;
+        return void toast.error("That project couldn't be loaded. Your work is unchanged.");
+      }
+      attach(null);
+      setUnsaved({ id: UNSAVED, name, files: [] });
+      setTimeout(listUnsaved);
+      toast.success(`Imported ${name}. ${canSave ? "Press “Save as project” to keep it." : "Export it again to keep your changes."}`);
     },
   };
 }

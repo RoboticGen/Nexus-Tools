@@ -67,7 +67,7 @@ export function useLibraries() {
     getFiles: () => saved.current,
     load: (files: SavedFile[] | null) => {
       project.current++;
-      replace((files ?? []).filter((file) => file.type === "library").map((file) => ({ ...file, key: file.id })));
+      replace((files ?? []).filter((file) => file.type === "library" && Array.isArray((file.content as Partial<Content>).files)).map((file) => ({ ...file, key: file.id })));
     },
     /** Shows how to use a library. False if `key` isn't one. */
     show: (key: string) => {
