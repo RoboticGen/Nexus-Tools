@@ -1,11 +1,10 @@
 import {CodeAndOutput} from '@nexus-tools/design-system/components/code-and-output';
-import {DeviceFileManager} from '@nexus-tools/design-system/components/device-file-manager';
-import {ProjectsPanel, SaveAsProjectButton} from '@nexus-tools/design-system/components/projects-panel';
+import {SaveAsProjectButton} from '@nexus-tools/design-system/components/projects-panel';
 import {CommandLine} from '@nexus-tools/design-system/components/ui/command-line';
 import {ConfirmDialog} from '@nexus-tools/design-system/components/ui/confirm-dialog';
-import {TabbedPanel} from '@nexus-tools/design-system/components/ui/tabbed-panel';
 import {WorkspaceColumn, WorkspaceLayout} from '@nexus-tools/design-system/components/ui/workspace-layout';
 import {WorkspaceNavbar} from '@nexus-tools/design-system/components/workspace-navbar';
+import {WorkspaceSidebar} from '@nexus-tools/design-system/components/workspace-sidebar';
 import {useDevice} from '@nexus-tools/design-system/hooks/use-device';
 import {copyLibraries, importsOf, withLibraries} from '@nexus-tools/design-system/lib/board-libraries';
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -173,6 +172,7 @@ export default function App() {
           }
         />
       }
+      sidebar={<WorkspaceSidebar first={{id: 'parts', label: 'Parts', content: <Tray />}} projects={projects} filesProps={device.filesProps} />}
     >
       <WorkspaceColumn grow={30} minWidth={350}>
         <CodeAndOutput
@@ -196,17 +196,6 @@ export default function App() {
       </WorkspaceColumn>
       <WorkspaceColumn grow={48} minWidth={436}>
         <BoardPanel onRun={onRun} />
-      </WorkspaceColumn>
-      <WorkspaceColumn grow={22} minWidth={292}>
-        <TabbedPanel
-          defaultValue="parts"
-          keepMounted
-          tabs={[
-            {id: 'parts', label: 'Parts', content: <Tray />},
-            {id: 'projects', label: 'Projects', content: <ProjectsPanel projects={projects} />},
-            {id: 'files', label: 'Device files', content: <DeviceFileManager {...device.filesProps} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" />},
-          ]}
-        />
       </WorkspaceColumn>
       <SocketTooltip />
       <ButtonPreview />

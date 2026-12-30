@@ -11,13 +11,16 @@ import { cn } from "@nexus-tools/design-system/lib/utils";
 
 import type { useProjects } from "@nexus-tools/projects/use-projects";
 
-/** The collapsible rail on the right: the student's projects, any libraries, and the board's files. All tabs stay mounted. */
+/** The collapsible rail on the right: an app's own tab if it has one, the student's projects, any libraries, and the board's files. All tabs stay mounted. */
 export function WorkspaceSidebar({
+  first,
   projects,
   folders,
   libraries,
   filesProps,
 }: {
+  /** A tab of the app's own, which is the open one at the start. */
+  first?: { id: string; label: string; content: React.ReactNode };
   projects: ReturnType<typeof useProjects>;
   /** See `ProjectsPanel`. */
   folders?: Folders;
@@ -29,6 +32,7 @@ export function WorkspaceSidebar({
   const [expanded, setExpanded] = useState(true);
   const [librariesOpened, setLibrariesOpened] = useState(false); // it reads from GitHub, so not before it is needed
   const tabs = [
+    ...(first ? [first] : []),
     { id: "projects", label: "Projects", content: <ProjectsPanel projects={projects} folders={folders} /> },
     ...(libraries ? [{ id: "libraries", label: "Libraries", content: librariesOpened && libraries }] : []),
     { id: "files", label: "Device Files", content: <DeviceFileManager {...filesProps} className="min-h-0 flex-1" /> },
@@ -40,7 +44,7 @@ export function WorkspaceSidebar({
         expanded ? "w-80" : "w-12"
       )}
     >
-      <Tabs defaultValue="projects" onValueChange={(id) => id === "libraries" && setLibrariesOpened(true)} className="min-h-0 flex-1 gap-0">
+      <Tabs defaultValue={tabs[0].id} onValueChange={(id) => id === "libraries" && setLibrariesOpened(true)} className="min-h-0 flex-1 gap-0">
         <div className="flex h-12 shrink-0 items-center gap-1 px-2">
           <Button
             variant="ghost"
