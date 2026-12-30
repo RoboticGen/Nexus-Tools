@@ -1,0 +1,7 @@
+# only the app is uploaded: never the reference repos, local secrets or build output
+_refs
+.env*
+.claude
+dist
+node_modules
+*.tsbuildinfo
