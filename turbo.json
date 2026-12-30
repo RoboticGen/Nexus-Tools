@@ -21,6 +21,7 @@
     "OBO_CODE_URL",
     "OBO_BLOCKS_URL",
     "OBO_PLAYGROUND_URL",
+    "OBO_LAB_URL",
     "GITHUB_TOKEN"
   ],
   "tasks": {

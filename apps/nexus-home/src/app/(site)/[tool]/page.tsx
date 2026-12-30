@@ -77,14 +77,14 @@ export default async function ToolProjects(props: Props) {
           <h2 id="others" className="mb-4 text-xl font-bold">
             Try the other tools
           </h2>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 lg:grid-cols-3">
             {TOOLS.filter((tool) => tool.id !== id).map((tool) => (
               <Link key={tool.id} href={`/${tool.id}`} prefetch={false} className={cn(tool.tint, "glass focus-ring flex items-end justify-between gap-4 overflow-hidden rounded-3xl pl-6 transition-[filter] duration-200 hover:brightness-95 dark:hover:brightness-125")}>
                 <div className="self-center py-6">
                   <ThemedImage src={`/brand/${tool.id}-wordmark.webp`} alt={tool.name} className="h-7 object-contain object-left dark:drop-shadow-[0_0_1px_rgb(2_47_73/0.9)]" />
                   <p className="text-muted-foreground mt-3 text-sm leading-relaxed dark:text-brand-ink">{tool.about}</p>
                 </div>
-                <Avatar tool={tool.id} className="w-36 shrink-0" />
+                <Avatar tool={tool.id} className="w-36 shrink-0 lg:w-28" />
               </Link>
             ))}
           </div>
