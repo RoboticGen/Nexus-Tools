@@ -2,9 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { cn } from "@nexus-tools/design-system/lib/utils"
 
+import type { Tone } from "@nexus-tools/design-system/lib/tone"
+
+/** A line with a colour of its own. */
+type TerminalLine = { text: string; tone?: Tone }
+
 type TerminalProps = Omit<React.ComponentProps<"div">, "children" | "title"> & {
-  /** The scrollback. Newlines are preserved. */
-  output: string
+  /** The scrollback, as text (newlines are preserved) or as lines that can have colours. */
+  output: string | TerminalLine[]
   /** Shown when `output` is empty. */
   placeholder?: string
   /** Names the log region. Required — two terminals otherwise sound alike. */
@@ -83,7 +88,15 @@ function Terminal({
             empty && "text-muted-foreground"
           )}
         >
-          {empty ? placeholder : output}
+          {empty
+            ? placeholder
+            : typeof output === "string"
+              ? output
+              : output.map(({ text, tone }, i) => (
+                  <span key={i} data-tone={tone} className={tone && "text-(--tone-contrast)"}>
+                    {text + "\n"}
+                  </span>
+                ))}
         </pre>
       </div>
     </div>
@@ -91,3 +104,4 @@ function Terminal({
 }
 
 export { Terminal }
+export type { TerminalLine }

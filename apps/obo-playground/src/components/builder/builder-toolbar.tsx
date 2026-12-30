@@ -1,7 +1,8 @@
 "use client";
 
 import { Button } from "@nexus-tools/design-system/components/ui/button";
-import { CircleHelp, Redo2, RotateCcw, RotateCw, Trash2, Undo2 } from "lucide-react";
+import { UndoButtons } from "@nexus-tools/design-system/components/ui/undo-buttons";
+import { CircleHelp, RotateCcw, RotateCw, Trash2 } from "lucide-react";
 import { useStore } from "zustand";
 
 import { getDef } from "@/builder/catalog";
@@ -23,12 +24,7 @@ export function BuilderToolbar({ onHelp }: { onHelp: () => void }) {
       aria-label="Edit the world"
       className="bg-card/85 absolute top-2 left-2 flex flex-wrap items-center gap-0.5 rounded-xl border p-1 shadow-sm backdrop-blur"
     >
-      <Button size="icon" variant="ghost" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}>
-        <Undo2 aria-hidden="true" />
-      </Button>
-      <Button size="icon" variant="ghost" aria-label="Redo (Ctrl+Y)" title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={redo}>
-        <Redo2 aria-hidden="true" />
-      </Button>
+      <UndoButtons onUndo={undo} onRedo={redo} canUndo={canUndo} canRedo={canRedo} />
       <span className="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
       <Button
         size="icon"

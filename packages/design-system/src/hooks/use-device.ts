@@ -9,6 +9,7 @@ import { useSaveProject, type ProgramFile } from "@nexus-tools/design-system/hoo
 import type { CodeEditorHandle } from "@nexus-tools/design-system/components/code-editor";
 import type { DeviceFileManagerHandle } from "@nexus-tools/design-system/components/device-file-manager";
 import type { ESP32OutputPanelHandle } from "@nexus-tools/design-system/components/esp32-output-panel";
+import type { OutputPanelProps } from "@nexus-tools/design-system/components/ui/output-panel";
 
 interface UseDeviceOptions {
   /** What messages call the board. */
@@ -93,6 +94,7 @@ export function useDevice({ noun = "device", initialFileName, onShowOutput, onSh
     save,
     saveProject,
     listFiles,
+    showOutput: () => outputRef.current?.showOutput(),
     editorProps: {
       ref: editorRef,
       isConnected,
@@ -123,7 +125,7 @@ export function useDevice({ noun = "device", initialFileName, onShowOutput, onSh
       onDisconnect: () => outputRef.current?.resetConnection(),
     },
     /** Takes the browser run's output and buttons; the panel shows the board's instead while that is the latest run. */
-    outputProps: ({ output, onStop, onClear }: { output: string; onStop: () => void; onClear: () => void }) => ({
+    outputProps: ({ output, onStop, onClear }: { output: OutputPanelProps["output"]; onStop: () => void; onClear: () => void }) => ({
       ref: outputRef,
       output: runner.showing ? runner.output : output,
       onStop: runner.showing && runner.isRunning ? () => void runner.stop() : onStop,
