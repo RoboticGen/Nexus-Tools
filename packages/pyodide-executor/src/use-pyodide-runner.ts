@@ -10,7 +10,7 @@ import type { UsePyodideRunnerOptions, UsePyodideRunnerResult } from "./types";
 
 const BANNER = "Python 3.10 \n>>> ";
 
-/** Runs Python in the Pyodide worker and exposes its output as React state. This exists because `createTerminalLoader` — the only way to drive this package before — takes a DOM element id and appends output straight to `document.getElementById(id).value`. */
+/** Runs Python in the Pyodide worker and exposes its output as React state. */
 export function usePyodideRunner(
   options: UsePyodideRunnerOptions = {}
 ): UsePyodideRunnerResult {

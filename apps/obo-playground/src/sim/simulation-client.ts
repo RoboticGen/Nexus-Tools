@@ -52,6 +52,7 @@ function previewStatus(track: Track, mode: Mode, frame: SimulationFrame): Snapsh
     countdown: null,
     trackName: track.name,
     isMaze: !!track.goal,
+    freeDrive: !!track.freeDrive,
     lap: 0,
     totalLaps: track.goal || track.clean ? 1 : 3,
     elapsed: 0,

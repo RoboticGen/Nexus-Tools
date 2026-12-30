@@ -14,6 +14,9 @@ export type RawExec = (code: string, timeout?: number, onStdout?: (text: string)
 
 const RAW_REPL_BANNER = "raw REPL; CTRL-B to exit\r\n";
 const WRITE_CHUNK = 128;
+/** How often one chunk of a file is sent before the save gives up. */
+const WRITE_TRIES = 3;
+const TIMED_OUT = "Device response timeout";
 const FORCE_STOP_AFTER = 3000;
 export const BOARD_WAS_RESET = "KeyboardInterrupt: the program ignored Stop, so the board was reset";
 
@@ -187,7 +190,7 @@ class SerialStreamManager {
   /** One raw-REPL session for several commands; globals set by one exec are visible to the next. */
   async withRawREPL<T>(
     label: string,
-    fn: (exec: RawExec) => Promise<T>,
+    fn: (exec: RawExec, reenter: () => Promise<void>) => Promise<T>,
     options?: { softReset?: boolean; onBootOutput?: (text: string) => void },
   ): Promise<T> {
     if (!this.isReady()) {
@@ -206,20 +209,25 @@ class SerialStreamManager {
       try {
         // Any ">" also matches the friendly ">>> " prompt, so wait for the banner itself. A busy
         // board can miss the first Ctrl-A; 6s covers the boot output of a freshly flashed one.
-        const deadline = Date.now() + 6000;
-        for (;;) {
-          buffer = "";
-          await this.write("\r" + REPL_CONTROL.CTRL_C);
-          await delay(50);
-          await this.write("\r" + REPL_CONTROL.CTRL_A);
-          try {
-            await waitFor(() => buffer.includes(RAW_REPL_BANNER), 2000);
-            break;
-          } catch (err) {
-            if (Date.now() >= deadline) throw err;
+        // Also handed to `fn`: after a command that got no reply, it drops whatever the board was
+        // still waiting on or running and starts from a fresh raw prompt. Globals are kept.
+        const enter = async () => {
+          const deadline = Date.now() + 6000;
+          for (;;) {
+            buffer = "";
+            await this.write("\r" + REPL_CONTROL.CTRL_C);
+            await delay(50);
+            await this.write("\r" + REPL_CONTROL.CTRL_A);
+            try {
+              await waitFor(() => buffer.includes(RAW_REPL_BANNER), 2000);
+              break;
+            } catch (err) {
+              if (Date.now() >= deadline) throw err;
+            }
           }
-        }
-        buffer = buffer.slice(buffer.indexOf(RAW_REPL_BANNER) + RAW_REPL_BANNER.length);
+          buffer = buffer.slice(buffer.indexOf(RAW_REPL_BANNER) + RAW_REPL_BANNER.length);
+        };
+        await enter();
 
         if (options?.softReset) {
           // Ctrl-D on an empty raw-REPL line soft-reboots: boot.py runs, main.py does not, and the board comes back in raw mode.
@@ -275,7 +283,7 @@ class SerialStreamManager {
           return result;
         };
 
-        return await fn(exec);
+        return await fn(exec, enter);
       } finally {
         unsub();
         try {
@@ -295,23 +303,49 @@ class SerialStreamManager {
     const target = JSON.stringify(path);
     const tmp = JSON.stringify(`${path.slice(0, path.lastIndexOf("/") + 1)}.obo_upload.tmp`);
 
-    await this.withRawREPL(`writeFile: ${path}`, async (exec) => {
-      const run = async (code: string) => {
-        const { error } = await exec(code, 5000);
+    await this.withRawREPL(`writeFile: ${path}`, async (exec, reenter) => {
+      const run = async (code: string, timeout = 5000) => {
+        const { error } = await exec(code, timeout);
         if (error) throw new Error(error);
       };
+      // False once the board answers nothing at all: then there is no retrying or tidying up either.
+      let alive = true;
+      const resync = () =>
+        reenter().catch((err) => {
+          alive = false;
+          throw err;
+        });
 
       await run(`import os,binascii\nf=open(${tmp},'wb')\nw=lambda d:f.write(binascii.unhexlify(d))\no=f.write`);
+      let written = false;
       try {
         // Each chunk waits for the board's OK, which is the only flow control a raw REPL has.
         for (let i = 0; i < bytes.length; i += WRITE_CHUNK) {
-          await run(chunkCommand(bytes.subarray(i, i + WRITE_CHUNK)));
+          const command = chunkCommand(bytes.subarray(i, i + WRITE_CHUNK));
+          for (let attempt = 1; ; attempt++) {
+            try {
+              // A retry seeks first: the board may have written the chunk and only its reply got lost.
+              await run(attempt === 1 ? command : `f.seek(${i})\n${command}`, attempt === 1 ? 5000 : 15000);
+              break;
+            } catch (err) {
+              const message = err instanceof Error ? err.message : String(err);
+              // A big file is hundreds of chunks, and one lost byte must not fail the whole save: send the chunk again.
+              if (attempt === WRITE_TRIES || !message.startsWith(TIMED_OUT)) {
+                throw new Error(`${message} (stopped ${i} of ${bytes.length} bytes in)`);
+              }
+              await resync();
+            }
+          }
         }
+        written = true;
         // Some filesystems refuse to rename over an existing file; only then remove the old one first.
         await run(`f.close()\ntry: os.rename(${tmp},${target})\nexcept OSError:\n os.remove(${target})\n os.rename(${tmp},${target})`);
       } catch (err) {
-        // Keep the temp file if the target is already gone: it is then the only copy left.
-        await exec(`try: f.close()\nexcept: pass\ntry:\n os.stat(${target})\n os.remove(${tmp})\nexcept: pass`, 5000).catch(() => {});
+        // An unfinished temp file is removed. A finished one is kept if the target is already gone: it is then the only copy left.
+        const keepIf = written ? `os.stat(${target})\n ` : "";
+        if (alive && (await resync().then(() => true, () => false))) {
+          await exec(`try: f.close()\nexcept: pass\ntry:\n ${keepIf}os.remove(${tmp})\nexcept: pass`, 5000).catch(() => {});
+        }
         throw err;
       }
     });
@@ -691,7 +725,7 @@ function waitFor(condition: () => boolean, timeout: number): Promise<void> {
       if (elapsed > timeout) {
         const seconds = (timeout / 1000).toFixed(1);
         return reject(new Error(
-          `Device response timeout after ${seconds}s. Device may be unresponsive, disconnected, or have poor USB connection.`
+          `${TIMED_OUT} after ${seconds}s. Device may be unresponsive, disconnected, or have poor USB connection.`
         ));
       }
       setTimeout(check, 20);

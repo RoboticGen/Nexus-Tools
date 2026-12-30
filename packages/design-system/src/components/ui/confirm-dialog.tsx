@@ -42,16 +42,16 @@ function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent data-slot="confirm-dialog">
+      <AlertDialogContent data-slot="confirm-dialog" className="grid-cols-1">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description && (
             <AlertDialogDescription>{description}</AlertDialogDescription>
           )}
         </AlertDialogHeader>
-        <AlertDialogFooter>
+        <AlertDialogFooter className={footerStart ? "sm:flex-wrap" : undefined}>
           {footerStart && (
-            <div className="order-last flex items-center sm:order-none sm:mr-auto">{footerStart}</div>
+            <div className="order-last flex items-center sm:order-none sm:basis-full">{footerStart}</div>
           )}
           <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction

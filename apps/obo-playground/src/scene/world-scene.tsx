@@ -1,19 +1,27 @@
 "use client";
 
-import { CameraControls, Environment, Lightformer } from "@react-three/drei";
+import { Environment, Lightformer } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useStore } from "zustand";
 
+import { getDef } from "@/builder/catalog";
+import { builder } from "@/builder/store";
 import { BOOM, boomLift, booms, railHalfLength, TRAIN_LENGTH, trainSpan, type Crossing } from "@/sim/crossing";
 import { NEAR_WALL, RIDE_H, SENSOR_SITES, WALL_H, WALL_T, type SensorDir } from "@/sim/mujoco-world";
 import { offsetLoop, type Point, type Track, type Wall } from "@/sim/track";
 
+import { BuilderScene, builtExtent } from "./builder/builder-scene";
+import { PieceVisual } from "./builder/piece-visual";
+import { Floor } from "./floor";
+import { FloorCamera } from "./floor-camera";
 import { OboCar } from "./obo-car";
 
 import type { CleanGrid } from "@/sim/room";
 import type { SimulationClient } from "@/sim/simulation-client";
 import type { CoverageFrame } from "@/sim/worker-protocol";
+import type { CameraControlsImpl } from "@react-three/drei";
 
 // Physics is x forward, y left, z up; three.js is y up. Every position below maps
 // physics (x, y, z) to three (x, z, -y): a rotation, so left stays left on screen.
@@ -199,8 +207,6 @@ function CrossingMeshes({ simulation, crossing, extent }: { simulation: Simulati
   );
 }
 
-const FURNITURE = ["#b5654a", "#8a6a4f", "#219cbc", "#fdb713"];
-
 // Dust over the floor that still needs cleaning, repainted only when the coverage changes.
 function Dirt({ simulation, grid, color }: { simulation: SimulationClient; grid: CleanGrid; color: string }) {
   const { cols, rows, cell, x0, y0 } = grid;
@@ -241,15 +247,12 @@ function Dirt({ simulation, grid, color }: { simulation: SimulationClient; grid:
 
 function TrackMeshes({ simulation, track, colors }: { simulation: SimulationClient; track: Track; colors: SceneColors }) {
   const wh = track.wallHeight ?? WALL_H;
-  const size = track.extent * 2 + 1.5;
   const line = track.startLine;
+  const pieceColors = useMemo(() => ({ wall: colors.wall, tape: colors.tape }), [colors.wall, colors.tape]);
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[size, size]} />
-        <meshStandardMaterial color={colors.floor} roughness={1} />
-      </mesh>
-      <gridHelper key={colors.grid} args={[size, Math.round(size * 10), colors.grid, colors.grid]} position-y={0.001} />
+      {/* a built world has no edge: the floor and grid run on, as in build mode */}
+      <Floor size={track.freeDrive ? undefined : track.extent * 2 + 1.5} cell={0.1} colors={colors} />
       {track.walls.map((w, i) => (
         <mesh
           key={i}
@@ -268,12 +271,16 @@ function TrackMeshes({ simulation, track, colors }: { simulation: SimulationClie
           <meshStandardMaterial color={colors.post} roughness={0.5} />
         </mesh>
       ))}
-      {track.furniture?.map((f, i) => (
-        <mesh key={i} position={[f.x, f.h / 2, -f.y]} castShadow receiveShadow>
-          <boxGeometry args={[f.hx * 2, f.h, f.hy * 2]} />
-          <meshStandardMaterial color={FURNITURE[i % FURNITURE.length]} roughness={0.8} />
-        </mesh>
-      ))}
+      {track.furniture?.map((f, i) => {
+        const def = getDef(f.look.def);
+        return (
+          def && (
+            <group key={i} position={[f.look.x, 0, -f.look.y]} rotation-y={f.look.rot}>
+              <PieceVisual def={def} colors={pieceColors} />
+            </group>
+          )
+        );
+      })}
       {track.clean && <Dirt simulation={simulation} grid={track.clean} color={colors.dirt} />}
       {track.line && <Tape line={track.line.points} width={track.line.width} color={colors.tape} />}
       {track.tape && <TapeSegments segments={track.tape.segments} width={track.tape.width} color={colors.tape} />}
@@ -352,7 +359,7 @@ const tmpTarget = new THREE.Vector3();
 
 // Chase follows the car (orbit freely, the car stays framed); top shows the whole track.
 function CameraRig({ simulation, track, view }: { simulation: SimulationClient; track: Track; view: { name: CameraView; nonce: number } }) {
-  const ref = useRef<CameraControls>(null);
+  const ref = useRef<CameraControlsImpl>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const get = useThree((s) => s.get);
 
@@ -392,16 +399,7 @@ function CameraRig({ simulation, track, view }: { simulation: SimulationClient; 
     c.setLookAt(tmpPos.x + dx, tmpPos.y, tmpPos.z + dz, tmpTarget.x + dx, tmpTarget.y, tmpTarget.z + dz, false);
   });
 
-  return (
-    <CameraControls
-      ref={ref}
-      makeDefault
-      minDistance={0.15}
-      maxDistance={track.extent * 8}
-      maxPolarAngle={Math.PI / 2 - 0.04}
-      smoothTime={0.2}
-    />
-  );
+  return <FloorCamera ref={ref} maxDistance={track.extent * 8} />;
 }
 
 // Memoised: the panel around it re-renders with every status update, and the scene needs none of them.
@@ -410,22 +408,27 @@ export const WorldScene = memo(function WorldScene({
   track,
   view,
   colors,
+  building = false,
 }: {
   simulation: SimulationClient;
   track: Track;
   view: { name: CameraView; nonce: number };
   colors: SceneColors;
+  /** Build mode: the builder's pieces and camera instead of the running world. */
+  building?: boolean;
 }) {
+  const items = useStore(builder, (s) => s.items);
+  const extent = building ? builtExtent(items) : track.extent;
   return (
     <Canvas shadows dpr={[1, 2]} camera={{ fov: FOV, near: 0.005, far: 50, position: [0, 2.5, 2.5] }} resize={{ debounce: 0 }}>
       <color key={colors.background} attach="background" args={[colors.background]} />
       {/* only in chase: the top view sits farther out than the far side of the track */}
-      {view.name === "chase" && (
+      {view.name === "chase" && !building && (
         <fog key={`fog-${colors.background}`} attach="fog" args={[colors.background, track.extent, track.extent * 3]} />
       )}
       <hemisphereLight args={["#ffffff", colors.floor, 1.1]} />
       <directionalLight
-        key={track.extent} // remount so the shadow camera takes the new bounds
+        key={Math.ceil(extent * 4)} // remount so the shadow camera takes the new bounds
         position={[1.5, 2.75, 1]}
         intensity={1.6}
         castShadow
@@ -433,10 +436,10 @@ export const WorldScene = memo(function WorldScene({
         shadow-bias={-0.0002}
         shadow-camera-near={0.1}
         shadow-camera-far={10}
-        shadow-camera-left={-track.extent}
-        shadow-camera-right={track.extent}
-        shadow-camera-top={track.extent}
-        shadow-camera-bottom={-track.extent}
+        shadow-camera-left={-extent}
+        shadow-camera-right={extent}
+        shadow-camera-top={extent}
+        shadow-camera-bottom={-extent}
       />
       {/* Studio lighting for the car's PCB, copper and plastic, as OBO Lab lights the OBO PLAY */}
       <Environment resolution={128} frames={1}>
@@ -444,9 +447,15 @@ export const WorldScene = memo(function WorldScene({
         <Lightformer intensity={1.2} position={[-6, 2, 4]} rotation-y={Math.PI / 2} scale={[8, 3, 1]} color="#e6f3ff" />
         <Lightformer intensity={0.8} position={[6, 3, 4]} rotation-y={-Math.PI / 2} scale={[8, 3, 1]} />
       </Environment>
-      <TrackMeshes simulation={simulation} track={track} colors={colors} />
-      <Robot simulation={simulation} colors={colors} />
-      <CameraRig simulation={simulation} track={track} view={view} />
+      {building ? (
+        <BuilderScene colors={colors} />
+      ) : (
+        <>
+          <TrackMeshes simulation={simulation} track={track} colors={colors} />
+          <Robot simulation={simulation} colors={colors} />
+          <CameraRig simulation={simulation} track={track} view={view} />
+        </>
+      )}
     </Canvas>
   );
 });

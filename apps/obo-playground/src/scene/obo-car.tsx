@@ -7,6 +7,8 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { Component, Suspense, useLayoutEffect, useMemo, type ReactNode } from "react";
 
+import { RIDE_H } from "@/sim/mujoco-world";
+
 import type { SimulationClient } from "@/sim/simulation-client";
 import type * as THREE from "three";
 
@@ -68,3 +70,29 @@ export function OboCar({ simulation }: { simulation: SimulationClient }) {
 }
 
 if (typeof window !== "undefined") useGLTF.preload(MODEL, false, true);
+
+// A parked car for the builder: its own copy of the model, so it never moves the one the sim drives.
+function ParkedModel() {
+  const { scene } = useGLTF(MODEL, false, true);
+  const copy = useMemo(() => {
+    const c = scene.clone(true);
+    c.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) mesh.castShadow = true;
+    });
+    return c;
+  }, [scene]);
+  return <primitive object={copy} />;
+}
+
+export function ParkedOboCar() {
+  return (
+    <group position-y={RIDE_H}>
+      <ModelBoundary>
+        <Suspense fallback={null}>
+          <ParkedModel />
+        </Suspense>
+      </ModelBoundary>
+    </group>
+  );
+}
