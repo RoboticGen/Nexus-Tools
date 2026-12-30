@@ -1,3 +1,4 @@
+import {temporal} from 'zundo';
 import {create} from 'zustand';
 
 import {boardSockets, type BoardSize, type Breadboard} from './circuit/boards';
@@ -46,8 +47,6 @@ export type State = Circuit & {
   currentLine: number | null;
   warnings: Warning[];
   view: {name: CameraView; nonce: number};
-  past: Circuit[];
-  future: Circuit[];
   toast: {text: string; nonce: number} | null;
   celebrate: number;
   /** what Obo is saying in the corner */
@@ -101,44 +100,52 @@ const initial = load();
 // extra breadboards' holes must exist before anything looks a socket up
 setExtraSockets((initial.boards ?? []).flatMap(boardSockets));
 
-export const useStore = create<State>(() => ({
-  parts: knownParts(initial.parts ?? []),
-  wires: initial.wires ?? [],
-  boards: initial.boards ?? [],
-  battery: asBattery(initial.battery),
-  code: initial.code ?? '',
-  projectName: initial.projectName ?? 'My project',
-  selection: null,
-  placing: null,
-  placingBoard: null,
-  wiringFrom: null,
-  meter: null,
-  wireColor: 'auto',
-  hoverSocket: null,
-  hoverPart: null,
-  pressed: new Set(),
-  run: 'idle',
-  console: [],
-  awaitingInput: false,
-  errorLine: null,
-  currentLine: null,
-  warnings: [],
-  view: {name: 'angle', nonce: 0},
-  past: [],
-  future: [],
-  toast: null,
-  celebrate: 0,
-  tip: null,
-  breakpoints: [],
-  ranCode: null,
-  paused: null,
-  theme: initialTheme(),
-  video: null,
-  seenVideos: readJSON('obo-play-sim:seen', [] as string[]),
-  diagram: false,
-  preflight: null,
-  kit: {status: 'off'},
-}));
+export const useStore = create<State>()(
+  temporal(
+    (): State => ({
+    parts: knownParts(initial.parts ?? []),
+    wires: initial.wires ?? [],
+    boards: initial.boards ?? [],
+    battery: asBattery(initial.battery),
+    code: initial.code ?? '',
+    projectName: initial.projectName ?? 'My project',
+    selection: null,
+    placing: null,
+    placingBoard: null,
+    wiringFrom: null,
+    meter: null,
+    wireColor: 'auto',
+    hoverSocket: null,
+    hoverPart: null,
+    pressed: new Set(),
+    run: 'idle',
+    console: [],
+    awaitingInput: false,
+    errorLine: null,
+    currentLine: null,
+    warnings: [],
+    view: {name: 'angle', nonce: 0},
+    toast: null,
+    celebrate: 0,
+    tip: null,
+    breakpoints: [],
+    ranCode: null,
+    paused: null,
+    theme: initialTheme(),
+    video: null,
+    seenVideos: readJSON('obo-play-sim:seen', [] as string[]),
+    diagram: false,
+    preflight: null,
+    kit: {status: 'off'},
+    }),
+    // undo and redo are for the circuit only
+    {
+      partialize: ({parts, wires, boards}): Circuit => ({parts, wires, boards}),
+      equality: (a, b) => a.parts === b.parts && a.wires === b.wires && a.boards === b.boards,
+      limit: 60,
+    },
+  ),
+);
 
 function readJSON<T>(key: string, fallback: T): T {
   try {
@@ -251,33 +258,24 @@ export function coveringPart(socketId: string) {
 
 // ---------------------------------------------------------------------------------- edits (undoable)
 
-function commit(next: Partial<Circuit>) {
-  const {parts, wires, boards, past} = get();
-  set({...next, past: [...past.slice(-60), {parts, wires, boards}], future: []});
-}
-
 export const actions = {
   undo() {
-    const {past, future, parts, wires, boards} = get();
-    const prev = past[past.length - 1];
-    if (!prev) return;
-    set({...prev, past: past.slice(0, -1), future: [{parts, wires, boards}, ...future], selection: null});
+    useStore.temporal.getState().undo();
+    set({selection: null});
   },
   redo() {
-    const {past, future, parts, wires, boards} = get();
-    const next = future[0];
-    if (!next) return;
-    set({...next, future: future.slice(1), past: [...past, {parts, wires, boards}], selection: null});
+    useStore.temporal.getState().redo();
+    set({selection: null});
   },
   addPart(type: PartType, x: number, z: number, rot: number, props: PartProps) {
     const id = newId(type.slice(0, 3));
-    commit({parts: [...get().parts, {id, type, x, z, rot, props: {...PARTS[type].defaults, ...props}}]});
+    set({parts: [...get().parts, {id, type, x, z, rot, props: {...PARTS[type].defaults, ...props}}]});
     set({selection: {kind: 'part', id}});
     import('./ui/Videos').then((m) => m.offerVideoFor(type));
     return id;
   },
   movePart(id: string, x: number, z: number, rot?: number) {
-    commit({parts: get().parts.map((p) => (p.id === id ? {...p, x, z, rot: rot ?? p.rot} : p))});
+    set({parts: get().parts.map((p) => (p.id === id ? {...p, x, z, rot: rot ?? p.rot} : p))});
   },
   rotatePart(id: string) {
     const p = get().parts.find((q) => q.id === id);
@@ -294,34 +292,36 @@ export const actions = {
   },
   setProps(id: string, props: PartProps, undoable = true) {
     const parts = get().parts.map((p) => (p.id === id ? {...p, props: {...p.props, ...props}} : p));
-    if (undoable) commit({parts});
-    else set({parts});
+    const history = useStore.temporal.getState();
+    if (!undoable) history.pause();
+    set({parts});
+    history.resume();
   },
   addWire(a: string, b: string, color: string) {
     const id = newId('w');
-    commit({wires: [...get().wires, {id, a, b, color}]});
+    set({wires: [...get().wires, {id, a, b, color}]});
     return id;
   },
   setWireColor(id: string, color: string) {
-    commit({wires: get().wires.map((w) => (w.id === id ? {...w, color} : w))});
+    set({wires: get().wires.map((w) => (w.id === id ? {...w, color} : w))});
   },
   remove(sel: Selection) {
     if (!sel) return;
     if (sel.kind === 'battery') set({battery: null});
-    else if (sel.kind === 'part') commit({parts: get().parts.filter((p) => p.id !== sel.id)});
+    else if (sel.kind === 'part') set({parts: get().parts.filter((p) => p.id !== sel.id)});
     else if (sel.kind === 'board') {
       // the breadboard takes the parts plugged into it and the wires to it along
       const {parts, wires, boards} = get();
       const on = (id: string) => SOCKET_BY_ID.get(id)?.board === sel.id;
       const gone = parts.filter((p) => legSockets(p).some((s) => s?.board === sel.id));
-      commit({boards: boards.filter((b) => b.id !== sel.id), parts: parts.filter((p) => !gone.includes(p)), wires: wires.filter((w) => !on(w.a) && !on(w.b))});
+      set({boards: boards.filter((b) => b.id !== sel.id), parts: parts.filter((p) => !gone.includes(p)), wires: wires.filter((w) => !on(w.a) && !on(w.b))});
       if (gone.length) toast(`Removed the breadboard and the ${gone.length === 1 ? 'part' : `${gone.length} parts`} on it`);
-    } else commit({wires: get().wires.filter((w) => w.id !== sel.id)});
+    } else set({wires: get().wires.filter((w) => w.id !== sel.id)});
     set({selection: null});
   },
   addBoard(size: BoardSize, x: number, z: number) {
     const id = newId('brd');
-    commit({boards: [...get().boards, {id, size, x, z}]});
+    set({boards: [...get().boards, {id, size, x, z}]});
     set({selection: {kind: 'board', id}});
     return id;
   },
@@ -332,25 +332,25 @@ export const actions = {
     if (!b) return;
     const dx = x - b.x;
     const dz = z - b.z;
-    commit({
+    set({
       boards: boards.map((q) => (q.id === id ? {...q, x, z} : q)),
       parts: parts.map((p) => (legSockets(p)[0]?.board === id ? {...p, x: p.x + dx, z: p.z + dz} : p)),
     });
   },
   clearBoard() {
-    commit({parts: [], wires: [], boards: []});
+    set({parts: [], wires: [], boards: []});
     set({selection: null});
   },
   loadExample(id: string) {
     const ex = EXAMPLES.find((e) => e.id === id);
     if (!ex) return;
-    commit({parts: ex.parts, wires: ex.wires, boards: []});
+    set({parts: ex.parts, wires: ex.wires, boards: []});
     set({battery: null, code: ex.code, projectName: ex.title, selection: null, errorLine: null, console: []});
   },
   loadProject(data: {parts: Part[]; wires: Wire[]; boards?: Breadboard[]; battery?: unknown; code: string; projectName?: string}) {
     const parts = knownParts(data.parts);
     if (parts.length < data.parts.length) toast(`Left out ${data.parts.length - parts.length} part(s) this version doesn’t have`);
-    commit({parts, wires: data.wires, boards: Array.isArray(data.boards) ? data.boards : []});
+    set({parts, wires: data.wires, boards: Array.isArray(data.boards) ? data.boards : []});
     set({battery: asBattery(data.battery), code: data.code, projectName: data.projectName ?? 'Imported project', selection: null, errorLine: null});
   },
   plugBattery() {

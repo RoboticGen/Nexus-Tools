@@ -278,6 +278,9 @@ importers:
       three:
         specifier: ^0.186.1
         version: 0.186.1
+      zundo:
+        specifier: ^2.3.0
+        version: 2.3.0(zustand@5.1.0)
       zustand:
         specifier: ^5.1.0
         version: 5.1.0(@types/react@19.2.18)(react@19.2.8)(use-sync-external-store@1.7.0)

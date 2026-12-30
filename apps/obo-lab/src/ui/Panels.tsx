@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
+import {useStore as useZustand} from 'zustand';
 
 import {BATTERY_ICON, Icon, METER_ICON, PART_ICONS} from './icons';
 import {GPIO_INFO} from '../board/layout';
@@ -581,8 +582,8 @@ export function Warnings() {
 
 export function BoardControls() {
   const view = useStore((s) => s.view.name);
-  const canUndo = useStore((s) => s.past.length > 0);
-  const canRedo = useStore((s) => s.future.length > 0);
+  const canUndo = useZustand(useStore.temporal, (s) => s.pastStates.length > 0);
+  const canRedo = useZustand(useStore.temporal, (s) => s.futureStates.length > 0);
   return (
     <div className="view-ctl" role="toolbar" aria-label="Board" data-preview-side="left">
       <button className="icon-btn" data-preview="undo" onClick={actions.undo} disabled={!canUndo} title="Undo (⌘/Ctrl + Z)">
