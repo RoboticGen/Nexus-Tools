@@ -19,11 +19,15 @@ export type ConsoleLine = {kind: 'out' | 'err' | 'sys'; text: string; open?: boo
 export type CameraView = 'angle' | 'top' | 'front' | 'code';
 
 type Circuit = {parts: Part[]; wires: Wire[]; boards: Breadboard[]};
+/** the circuit as a project keeps it */
+export type CircuitFile = Circuit & {battery: Battery | null};
 
 export type State = Circuit & {
   /** 2×18650 pack plugged into the BAT connector */
   battery: Battery | null;
   code: string;
+  /** every file in the editor but the board's; `code` is the one that is open */
+  files: {name: string; content: string}[];
   projectName: string;
   selection: Selection;
   placing: {type: PartType; props: PartProps; rot: number} | null;
@@ -63,6 +67,8 @@ export type State = Circuit & {
 };
 
 const SAVE_KEY = 'obo-play-sim:v1';
+/** the program an empty board starts with */
+export const BLANK = 'from machine import Pin\nimport time\n\n';
 
 let nextId = 1;
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(nextId++).toString(36)}`;
@@ -91,6 +97,8 @@ function asBattery(b: unknown): Battery | null {
 }
 
 const initial = load();
+// saved before there were files: only the program
+const files = Array.isArray(initial.files) && initial.files[0] ? initial.files : [{name: 'main.py', content: initial.code ?? ''}];
 // extra breadboards' holes must exist before anything looks a socket up
 setExtraSockets((initial.boards ?? []).flatMap(boardSockets));
 
@@ -101,7 +109,8 @@ export const useStore = create<State>()(
     wires: initial.wires ?? [],
     boards: initial.boards ?? [],
     battery: asBattery(initial.battery),
-    code: initial.code ?? '',
+    code: files[0].content,
+    files,
     projectName: initial.projectName ?? 'My project',
     selection: null,
     placing: null,
@@ -166,18 +175,51 @@ useStore.subscribe((s, p) => {
 
 // autosave (debounced)
 let saveTimer = 0;
+let inProject = false;
+const SAVED = ['parts', 'wires', 'boards', 'battery', 'code', 'files', 'projectName'] as const;
 useStore.subscribe((s, prev) => {
-  if (s.parts === prev.parts && s.wires === prev.wires && s.boards === prev.boards && s.battery === prev.battery && s.code === prev.code && s.projectName === prev.projectName) return;
+  if (inProject || SAVED.every((k) => s[k] === prev[k])) return;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     try {
-      const {parts, wires, boards, battery, code, projectName} = get();
-      localStorage.setItem(SAVE_KEY, JSON.stringify({parts, wires, boards, battery, code, projectName}));
+      const now = get();
+      localStorage.setItem(SAVE_KEY, JSON.stringify(Object.fromEntries(SAVED.map((k) => [k, now[k]]))));
     } catch {
       /* storage full or blocked: keep working without saving */
     }
   }, 400);
 });
+
+/** An open project is saved in the database; only other work is kept in this browser. */
+export function setInProject(open: boolean) {
+  if (open === inProject) return;
+  inProject = open;
+  if (!open) return;
+  clearTimeout(saveTimer);
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch {
+    /* nothing was saved there either */
+  }
+}
+
+/** what a project saves of the board */
+export function circuitFile(): CircuitFile {
+  const {parts, wires, boards, battery} = get();
+  return {parts, wires, boards, battery};
+}
+
+// playing with a sensor isn't work to lose
+const PLAY: (keyof PartProps)[] = ['pos', 'light', 'cm', 'motion', 'near', 'tempC', 'humidity'];
+const same = (a: unknown, b: unknown) => {
+  const text = (v: unknown) => JSON.stringify(v, (key, value) => (PLAY.includes(key as keyof PartProps) ? undefined : value));
+  return text(a) === text(b);
+};
+const STARTS = [{parts: [], wires: [], code: ''}, {parts: [], wires: [], code: BLANK}, ...EXAMPLES];
+
+/** still an example's circuit or an empty board */
+export const isStartCircuit = ({parts, wires, boards, battery}: CircuitFile) => !boards.length && !battery && STARTS.some((e) => same([e.parts, e.wires], [parts, wires]));
+export const isStartCode = (code: string) => STARTS.some((e) => e.code === code);
 
 // ---------------------------------------------------------------------------------- occupancy
 
@@ -323,7 +365,7 @@ export const actions = {
   },
   /** an empty board and program */
   clearAll() {
-    set({parts: [], wires: [], boards: [], battery: null, code: 'from machine import Pin\nimport time\n\n', projectName: 'My project', selection: null, errorLine: null, console: []});
+    set({parts: [], wires: [], boards: [], battery: null, code: BLANK, projectName: 'My project', selection: null, errorLine: null, console: []});
   },
   loadExample(id: string) {
     const ex = EXAMPLES.find((e) => e.id === id);
@@ -331,11 +373,15 @@ export const actions = {
     set({parts: ex.parts, wires: ex.wires, boards: []});
     set({battery: null, code: ex.code, projectName: ex.title, selection: null, errorLine: null, console: []});
   },
-  loadProject(data: {parts: Part[]; wires: Wire[]; boards?: Breadboard[]; battery?: unknown; code: string; projectName?: string}) {
-    const parts = knownParts(data.parts);
-    if (parts.length < data.parts.length) toast(`Left out ${data.parts.length - parts.length} part(s) this version doesn’t have`);
-    set({parts, wires: data.wires, boards: Array.isArray(data.boards) ? data.boards : []});
-    set({battery: asBattery(data.battery), code: data.code, projectName: data.projectName ?? 'Imported project', selection: null, errorLine: null});
+  /** puts a saved circuit on the board; null: an empty one. False if it isn't a circuit. */
+  loadCircuit(saved: unknown) {
+    const {parts, wires, boards, battery} = (saved ?? {parts: [], wires: []}) as Partial<CircuitFile>;
+    if (!Array.isArray(parts) || !Array.isArray(wires)) return false;
+    const known = knownParts(parts);
+    if (known.length < parts.length) toast(`Left out ${parts.length - known.length} part(s) this version doesn’t have`);
+    set({parts: known, wires, boards: Array.isArray(boards) ? boards : [], battery: asBattery(battery), selection: null});
+    useStore.temporal.getState().clear();
+    return true;
   },
   plugBattery() {
     if (!get().battery) set({battery: {charge: 1, usb: true}});

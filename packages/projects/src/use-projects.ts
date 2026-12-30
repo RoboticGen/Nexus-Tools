@@ -15,7 +15,7 @@ const NOTICE = "project-save"; // one notice that is replaced, not a pile of the
 const LIST_NOTICE = "project-list";
 
 export interface ProjectFile {
-  type: "blocks" | "python" | "world" | "library";
+  type: "blocks" | "python" | "world" | "library" | "circuit";
   name: string;
   content: unknown;
 }
@@ -45,7 +45,7 @@ export interface ProjectData {
 
 interface UseProjectsOptions {
   /** Names this app's place in the browser's storage. */
-  app: "obo-code" | "obo-blocks" | "obo-playground";
+  app: "obo-code" | "obo-blocks" | "obo-playground" | "obo-lab";
   /** False until the editor can be read and loaded. */
   ready: boolean;
   /** What is in the editor now, closed files of the open project included. */
@@ -415,11 +415,12 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
         showError(error);
       }
     },
-    /** Leaves the open project and goes back to the app's starting state. */
+    /** Leaves the open project and goes back to the app's starting state. False, with a message, if its latest changes couldn't be saved. */
     close: async () => {
-      if (!(await saveFirst())) return;
+      if (!(await saveFirst())) return false;
       attach(null);
       editor.current.loadFiles(null);
+      return true;
     },
     renameProject: (id: string, name: string) => {
       if (id === UNSAVED) return setUnsaved((project) => project && { ...project, name });

@@ -1,12 +1,14 @@
 import {CodeAndOutput} from '@nexus-tools/design-system/components/code-and-output';
 import {DeviceFileManager} from '@nexus-tools/design-system/components/device-file-manager';
+import {ProjectsPanel, SaveAsProjectButton} from '@nexus-tools/design-system/components/projects-panel';
 import {CommandLine} from '@nexus-tools/design-system/components/ui/command-line';
+import {ConfirmDialog} from '@nexus-tools/design-system/components/ui/confirm-dialog';
 import {TabbedPanel} from '@nexus-tools/design-system/components/ui/tabbed-panel';
 import {WorkspaceColumn, WorkspaceLayout} from '@nexus-tools/design-system/components/ui/workspace-layout';
 import {WorkspaceNavbar} from '@nexus-tools/design-system/components/workspace-navbar';
 import {useDevice} from '@nexus-tools/design-system/hooks/use-device';
 import {copyLibraries, importsOf, withLibraries} from '@nexus-tools/design-system/lib/board-libraries';
-import {useCallback, useEffect, useRef} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 
 import {ix} from './scene/ix';
 import {debug, run, sendInput, stop} from './sim/engine';
@@ -18,6 +20,7 @@ import {DebugBar, useCodeHelp} from './ui/CodeHelp';
 import {ExamplesMenu, LearnMenu} from './ui/Menus';
 import {SocketTooltip, Tray} from './ui/Panels';
 import {Preflight} from './ui/Preflight';
+import {useLabProjects} from './use-lab-projects';
 
 import type {Example} from './examples';
 import type {SerialPort} from '@nexus-tools/esp32-uploader';
@@ -137,7 +140,16 @@ export default function App() {
     useStore.setState({breakpoints: [], errorLine: null});
   };
 
-  const open = (example: Example | null) => {
+  // the files kept in this browser from the last visit, read before the editor reports its own and put
+  // back before a project is opened
+  const [kept] = useState(() => useStore.getState().files.map((file, i) => ({id: `kept-${i}`, ...file})));
+  useEffect(() => editorRef.current?.setFiles(kept, undefined, true), [editorRef, kept]);
+  const projects = useLabProjects(editorRef);
+
+  const [asking, setAsking] = useState<{example: Example | null} | null>(null); // to replace work that is in no project
+  /** Opens an example, or an empty board. An open project is saved and closed first, so it never becomes the example. */
+  const open = async (example: Example | null) => {
+    if (projects.openId && !(await projects.close())) return;
     stop(true);
     if (example) actions.loadExample(example.id);
     else actions.clearAll();
@@ -152,9 +164,10 @@ export default function App() {
           title="Obo Lab"
           logoSrc="/brand/obo-lab-wordmark.webp"
           connectionState={device.connectionState}
+          onBeforeLogout={projects.save}
           actions={
             <>
-              <ExamplesMenu onPick={open} />
+              <ExamplesMenu onPick={(example) => (projects.hasUnsavedWork() ? setAsking({example}) : void open(example))} />
               <LearnMenu />
             </>
           }
@@ -164,6 +177,12 @@ export default function App() {
       <WorkspaceColumn grow={30} minWidth={350}>
         <CodeAndOutput
           device={{...board, editorProps: {...board.editorProps, onActiveTabChange}}}
+          actions={<SaveAsProjectButton projects={projects} />}
+          keepClosedFiles={projects.openId !== null}
+          onFilesChange={() => {
+            useStore.setState({files: (editorRef.current?.getFiles() ?? []).map(({name, content}) => ({name, content}))});
+            projects.changed();
+          }}
           defaultFileName="main.py"
           code={code}
           onChange={(code) => useStore.setState({code, errorLine: null})}
@@ -184,6 +203,7 @@ export default function App() {
           keepMounted
           tabs={[
             {id: 'parts', label: 'Parts', content: <Tray />},
+            {id: 'projects', label: 'Projects', content: <ProjectsPanel projects={projects} />},
             {id: 'files', label: 'Device files', content: <DeviceFileManager {...device.filesProps} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" />},
           ]}
         />
@@ -191,6 +211,17 @@ export default function App() {
       <SocketTooltip />
       <ButtonPreview />
       <Preflight />
+      <ConfirmDialog
+        open={asking !== null}
+        onOpenChange={(isOpen) => !isOpen && setAsking(null)}
+        title={asking?.example ? `Open the “${asking.example.title}” example?` : 'Start from an empty board?'}
+        description="Your circuit and code aren't saved in a project. Going on replaces them."
+        confirmLabel={asking?.example ? 'Open example' : 'Empty board'}
+        onConfirm={() => {
+          if (asking) void open(asking.example);
+          setAsking(null);
+        }}
+      />
     </WorkspaceLayout>
   );
 }

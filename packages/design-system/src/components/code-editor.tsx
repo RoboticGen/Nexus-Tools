@@ -96,8 +96,8 @@ export interface CodeEditorHandle {
   setActiveTabCode: (code: string) => void;
   /** Every file but the device's, closed ones included. */
   getFiles: () => { key: string; name: string; content: string; untouched?: boolean }[];
-  /** Replaces every file but the device's, with a tab for only one: `show`, or the first. None: a blank main.py. */
-  setFiles: (files: { id: string; name: string; content: string }[], show?: string) => void;
+  /** Replaces every file but the device's, with a tab for only one: `show`, or the first; or for all, with `allTabs`. None: a blank main.py. */
+  setFiles: (files: { id: string; name: string; content: string }[], show?: string, allTabs?: boolean) => void;
   /** Adds a file and shows it. A name that is used gets a number. */
   addFile: (name: string, code: string) => void;
   showFile: (key: string) => void;
@@ -258,9 +258,9 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       setActiveTabCode,
       getFiles: () =>
         tabs.filter((tab) => !tab.fromDevice).map((tab) => ({ key: tab.id, name: tab.name, content: tab.code, untouched: tab.untouched })),
-      setFiles: (files, show) => {
+      setFiles: (files, show, allTabs = false) => {
         const loaded = files.length
-          ? files.map(({ id, name, content }): CodeTab => ({ id, name, code: content, closed: true }))
+          ? files.map(({ id, name, content }): CodeTab => ({ id, name, code: content, closed: !allTabs }))
           : [blankTab(blankCode)];
         showTabs([...loaded, ...tabs.filter((tab) => tab.fromDevice)], loaded.find((tab) => tab.id === show) ?? loaded[0]);
       },

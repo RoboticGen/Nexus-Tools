@@ -48,7 +48,7 @@ pnpm build:obo-lab
 - **Use a real OBO PLAY** over USB, with the same buttons as the other Nexus Tools: run, save, device
   files, REPL and flasher. The OLED driver is copied to the board if the program needs it.
 - Undo and redo, rotate (R), delete (Del), and the camera views (1 = 3D, 2 = top). Work is saved in
-  the browser automatically.
+  the browser automatically. Students who sign in can keep it in projects, each with its circuit and code.
 
 ## How it is built
 

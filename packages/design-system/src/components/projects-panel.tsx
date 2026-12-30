@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Download, FileText, Folder, FolderOpen, Globe, Package, Pencil, Plus, Puzzle, Save, Trash2, Upload, X } from "lucide-react";
+import { ChevronRight, CircuitBoard, Download, FileText, Folder, FolderOpen, Globe, Package, Pencil, Plus, Puzzle, Save, Trash2, Upload, X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from "react-arborist";
 import { toast } from "sonner";
@@ -25,7 +25,7 @@ type File = Project["files"][number];
 type FileFolder = { id: string; name: string; inside: File[] };
 type Item = Project | File | FileFolder;
 
-const ICONS = { blocks: Puzzle, python: FileText, world: Globe, library: Package };
+const ICONS = { blocks: Puzzle, python: FileText, world: Globe, library: Package, circuit: CircuitBoard };
 
 /** Projects take turns with these, so a list of them is easy to tell apart. */
 const TINTS = ["bg-brand-teal/20", "bg-brand-gold/25", "bg-brand-coral/20"];
