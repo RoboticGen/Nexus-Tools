@@ -1,4 +1,4 @@
-import { serialStreamManager, type SerialPort } from "@nexus-tools/esp32-uploader";
+import { serialStreamManager, sha256, type SerialPort } from "@nexus-tools/esp32-uploader";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -32,11 +32,6 @@ async function download(library: Library, version: Version): Promise<Content> {
   return { files: await Promise.all(files), version };
 }
 
-async function sha256(text: string) {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 /** The libraries installed in the open project, and getting them to where a program runs. */
 export function useLibraries() {
   const saved = useRef<EditorFile[]>([]);
@@ -48,11 +43,16 @@ export function useLibraries() {
     setInstalled(files.map((file) => ({ name: file.name, version: (file.content as Content).version })));
   };
 
-  /** The installed libraries that `code` imports. Null, with a message, if one can't work in this place. */
-  const usedBy = (code: string, place: Place) => {
+  /** The installed libraries that `code` imports, and one of them that can't work in this place, if any. */
+  const find = (code: string, place: Place) => {
     const imports = importsOf(code);
     const used = saved.current.filter((file) => filesOf(file).some(({ path }) => imports.has(path.replace(/\/.*|\.py$/, ""))));
-    const wrong = used.find((file) => LIBRARIES.some((library) => library.name === file.name && !library.runsOn.includes(place)));
+    return { used, wrong: used.find((file) => LIBRARIES.some((library) => library.name === file.name && !library.runsOn.includes(place))) };
+  };
+
+  /** The installed libraries that `code` imports. Null, with a message, if one can't work in this place. */
+  const usedBy = (code: string, place: Place) => {
+    const { used, wrong } = find(code, place);
     if (!wrong) return used;
     toast.warning(
       place === "browser"
@@ -102,6 +102,12 @@ export function useLibraries() {
       const used = usedBy(code, "browser");
       return used && Object.fromEntries(used.flatMap(filesOf).map(({ path, code }) => [path, code]));
     },
+    /** False, with a message, for a program that the board can't run because it imports a library for the browser. */
+    canSave: ({ name, content }: { name: string; content: string }) => {
+      const { wrong } = find(content, "esp32");
+      if (wrong) toast.warning(`${name} is not saved to the device: it uses ${wrong.name}, which works only in the browser.`);
+      return !wrong;
+    },
     /** Copies the libraries `code` uses to the board, if it doesn't have them. False, with a message: don't run it. */
     copyToBoard: async (code: string, serialPort: SerialPort) => {
       const used = usedBy(code, "esp32");
@@ -111,11 +117,9 @@ export function useLibraries() {
       const notice = toast.loading("Checking the libraries on the board…");
       try {
         await serialStreamManager.initialize(serialPort);
-        const { output, error } = await serialStreamManager.executeRawREPL(
-          `import os,hashlib,binascii\ntry: os.mkdir('${BOARD_FOLDER}')\nexcept OSError: pass\nfor p in ${JSON.stringify(paths)}:\n try:\n  h=hashlib.sha256()\n  with open(p,'rb') as f:\n   while 1:\n    b=f.read(512)\n    if not b: break\n    h.update(b)\n  print(binascii.hexlify(h.digest()).decode())\n except OSError: print('none')`
-        );
+        const { error } = await serialStreamManager.executeRawREPL(`import os\ntry: os.mkdir('${BOARD_FOLDER}')\nexcept OSError: pass`);
         if (error) throw new Error(error);
-        const onBoard = output.trim().split(/\s+/);
+        const onBoard = await serialStreamManager.hashFiles(paths);
         for (const [i, file] of files.entries()) {
           if (onBoard[i] === (await sha256(file.code))) continue;
           toast.loading(`Copying ${file.path} to the board…`, { id: notice });

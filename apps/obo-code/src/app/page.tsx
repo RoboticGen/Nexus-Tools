@@ -16,6 +16,8 @@ import { LibrariesPanel } from "@/components/libraries-panel";
 import { TurtleWorkspace } from "@/components/turtle-workspace";
 import { useLibraries } from "@/libraries/use-libraries";
 
+import type { ProgramFile } from "@nexus-tools/design-system/hooks/use-save-project";
+
 const FOLDERS = { library: "libraries" }; // in a project
 
 const DEFAULT_CODE = `import turtle
@@ -79,7 +81,11 @@ export default function Home() {
     run: (code: string) => withLibraries(code, () => device.run(code)),
     editorProps: {
       ...device.editorProps,
-      onSaveToDevice: (name: string, code: string) => withLibraries(code, () => device.save(name, code)),
+      onSaveToDevice: async (files: ProgramFile[]) => {
+        const programs = files.filter(libraries.canSave);
+        if (programs.length || !files.length) await device.saveProject(programs, libraries.copyToBoard);
+      },
+      onSaveDeviceFile: (name: string, code: string) => withLibraries(code, () => device.save(name, code)),
     },
   };
 

@@ -4,7 +4,10 @@ import { useESP32FileManager, type FileInfo, type SerialPort } from "@nexus-tool
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
 import { DeviceSidebar } from "@nexus-tools/design-system/components/ui/device-sidebar";
+
+import type { SaveQuestion } from "@nexus-tools/design-system/hooks/use-save-project";
 
 interface DeviceFileManagerProps {
   serialPort: SerialPort | null;
@@ -16,6 +19,9 @@ interface DeviceFileManagerProps {
   onOpenFileInEditor?: (filename: string, content: string) => void;
   /** Asked before a file is read: return true if it is already open and has been brought to the front, and the device isn't read again. */
   onFocusOpenFile?: (filename: string) => boolean;
+  /** A save to the device that waits for a yes. */
+  saveQuestion?: SaveQuestion | null;
+  onSaveAnswered?: () => void;
   onConnect?: () => void;
   onDisconnect?: () => void;
   className?: string;
@@ -31,7 +37,7 @@ export interface DeviceFileManagerHandle {
 /** `DeviceSidebar` has no concept of directories — only files render. */
 export const DeviceFileManager = forwardRef<DeviceFileManagerHandle, DeviceFileManagerProps>(
   function DeviceFileManager(
-    { serialPort, isConnected, activeFileName = null, onError, onOpenFileInEditor, onFocusOpenFile, onConnect, onDisconnect, className },
+    { serialPort, isConnected, activeFileName = null, onError, onOpenFileInEditor, onFocusOpenFile, saveQuestion, onSaveAnswered, onConnect, onDisconnect, className },
     ref
   ) {
     const { files, isLoading, error, fetchFiles, refreshFiles, downloadFile, viewFile, deleteFile } =
@@ -90,24 +96,42 @@ export const DeviceFileManager = forwardRef<DeviceFileManagerHandle, DeviceFileM
     };
 
     return (
-      <DeviceSidebar
-        className={className}
-        connectionState={isConnected ? "connected" : "disconnected"}
-        onConnect={onConnect}
-        onDisconnect={onDisconnect}
-        busy={isLoading}
-        onRefresh={() => refreshFiles()}
-        files={files
-          .filter((file) => !file.isDirectory)
-          .map((file) => ({
-            name: file.name,
-            size: file.size,
-            active: !!activeFileName && file.name.replace(/^\/+/, "") === activeFileName.replace(/^\/+/, ""),
-          }))}
-        onFileSelect={onOpenFileInEditor && handleFileSelect}
-        onFileDownload={handleFileDownload}
-        onFileDelete={handleFileDelete}
-      />
+      <>
+        <DeviceSidebar
+          className={className}
+          connectionState={isConnected ? "connected" : "disconnected"}
+          onConnect={onConnect}
+          onDisconnect={onDisconnect}
+          busy={isLoading}
+          onRefresh={() => refreshFiles()}
+          files={files
+            .filter((file) => !file.isDirectory)
+            .map((file) => ({
+              name: file.name,
+              size: file.size,
+              active: !!activeFileName && file.name.replace(/^\/+/, "") === activeFileName.replace(/^\/+/, ""),
+            }))}
+          onFileSelect={onOpenFileInEditor && handleFileSelect}
+          onFileDownload={handleFileDownload}
+          onFileDelete={handleFileDelete}
+        />
+        <ConfirmDialog
+          open={!!saveQuestion}
+          onOpenChange={(isOpen) => !isOpen && onSaveAnswered?.()}
+          title="Save to the device?"
+          description={
+            <>
+              {!!saveQuestion?.replaced.length && <>These files on the device will be replaced: {saveQuestion.replaced.join(", ")}. </>}
+              {saveQuestion?.noMain && "The device runs main.py when it powers on, and no main.py is being saved."}
+            </>
+          }
+          confirmLabel={saveQuestion?.noMain ? "Save anyway" : "Replace"}
+          onConfirm={() => {
+            saveQuestion?.onYes();
+            onSaveAnswered?.();
+          }}
+        />
+      </>
     );
   }
 );

@@ -351,6 +351,17 @@ class SerialStreamManager {
     });
   }
 
+  /** The SHA-256 of each file, as `sha256` gives it for a text, or null for those the board doesn't have. */
+  async hashFiles(paths: string[]): Promise<(string | null)[]> {
+    const { output, error } = await this.executeRawREPL(
+      `import hashlib,binascii\nfor p in ${JSON.stringify(paths)}:\n try:\n  h=hashlib.sha256()\n  with open(p,'rb') as f:\n   while 1:\n    b=f.read(512)\n    if not b: break\n    h.update(b)\n  print(binascii.hexlify(h.digest()).decode())\n except OSError: print('none')`,
+      30000,
+    );
+    if (error) throw new Error(error);
+    const hashes = output.trim().split(/\s+/);
+    return paths.map((_, i) => (hashes[i] === "none" ? null : hashes[i]));
+  }
+
   /** Exact bytes of a file, read in small pieces so the board never holds the whole file in RAM. */
   async readFile(path: string): Promise<Uint8Array<ArrayBuffer>> {
     const { output, error } = await this.executeRawREPL(
@@ -783,3 +794,8 @@ function hasReplPrompt(buffer: string): boolean {
 }
 
 export const serialStreamManager = new SerialStreamManager();
+
+export async function sha256(text: string) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
