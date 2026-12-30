@@ -3,12 +3,14 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { toast } from "sonner";
 
 import { PYTHON_EXAMPLE } from "@/blocks/examples";
+import { projectFile, readProjectFile, readWorld } from "@/blocks/project-file";
 import { getDef } from "@/builder/catalog";
 import { exportUpload, importUpload } from "@/builder/glb-upload";
 import { builder, type Item } from "@/builder/store";
 
 import type { BlocksHandle } from "./blocks-editor";
 import type { Example } from "./world-menu";
+import type { Track } from "@/sim/track";
 import type { CodeEditorHandle } from "@nexus-tools/design-system/components/code-editor";
 
 const UPLOAD = "upload:";
@@ -24,6 +26,14 @@ interface OwnFile {
 }
 
 const itemsOf = (file: OwnFile) => (file.content as { items: Item[] }).items;
+/** Imported worlds may come from anyone. */
+const isWorld = (content: unknown) => {
+  const items = (content as { items?: unknown } | null)?.items;
+  return (
+    Array.isArray(items) &&
+    items.every((item: Partial<Item> | null) => typeof item?.id === "string" && typeof item.def === "string" && [item.x, item.y, item.rot].every(Number.isFinite))
+  );
+};
 const newKey = (type: string) => `${type}-${Date.now()}`;
 
 interface Options {
@@ -37,10 +47,13 @@ interface Options {
   buildWorld: () => void;
   /** The world on screen left with its project. */
   leaveWorld: () => void;
+  /** The preset world on screen, kept in an exported project. Its key is "my-world" if the student's own is shown. */
+  preset: { key: string; track: Track };
+  showPreset: (preset: { key: string; track: Track }) => void;
 }
 
 /** A Playground project: any number of blocks files, Python files and worlds. One blocks file is on the canvas and at most one world in the builder. */
-export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEditor, runWorld, buildWorld, leaveWorld }: Options) {
+export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEditor, runWorld, buildWorld, leaveWorld, preset, showPreset }: Options) {
   const own = useRef<OwnFile[]>([{ key: "blocks", type: "blocks", name: "blocks", content: {}, first: true }]);
   const canvas = useRef("blocks"); // the blocks file on the canvas
   const world = useRef<string | null>(null); // the saved world in the builder
@@ -111,6 +124,7 @@ export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEdit
       })),
     ],
     loadFiles: (files: SavedFile[] | null, show?: string) => {
+      if (files?.some((file) => file.type === "world" && !isWorld(file.content))) return false;
       const loaded = (files ?? []).flatMap(({ id, type, name, content }): OwnFile[] =>
         type === "blocks" || type === "world" ? [{ key: id, type, name, content: content as object }] : []
       );
@@ -129,6 +143,12 @@ export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEdit
       if (python.some((file) => file.id === show)) showEditor("python");
       // After this, when the project counts as open and its models can be read.
       if (loaded.some((file) => file.key === show && file.type === "world")) setTimeout(() => void showWorld(show!));
+      // An imported project also has the preset world it was exported with, or shows its own.
+      const { world: name, custom } = (files?.find((file) => (file.type as string) === "track")?.content ?? {}) as { world?: unknown; custom?: unknown };
+      const presetWorld = readWorld(name, custom);
+      const ownWorld = name === undefined ? undefined : loaded.find((file) => file.type === "world");
+      if (presetWorld) setTimeout(() => showPreset(presetWorld));
+      else if (ownWorld) setTimeout(() => void showWorld(ownWorld.key));
       return true;
     },
     tabs: {
@@ -158,11 +178,24 @@ export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEdit
         blocks?.open(next.content);
       },
     },
-    models: () => {
-      const used = current().flatMap((file) => (file.type === "world" ? itemsOf(file) : [])).map((item) => item.def);
+    models: (exporting) => {
+      const inBuilder = exporting && !world.current ? builder.getState().items : [];
+      const used = [...current().flatMap((file) => (file.type === "world" ? itemsOf(file) : [])), ...inBuilder].map((item) => item.def);
       return [...new Set(used)]
         .filter((def) => def.startsWith(UPLOAD))
         .map((def) => ({ name: def.slice(UPLOAD.length), read: () => exportUpload(def.slice(UPLOAD.length)) }));
+    },
+    extras: () => {
+      const { name, items } = builder.getState();
+      const track = { type: "track", name: "track", content: projectFile(undefined, preset.key, preset.track) };
+      return world.current || !items.length ? [track] : [{ type: "world", name: freeName("world", name.trim() || "My world"), content: { items } }, track];
+    },
+    readOldExport: (text) => {
+      const { blocks, world } = readProjectFile(text);
+      return [
+        { type: "blocks", name: "blocks", content: blocks },
+        ...(world ? [{ type: "track", name: "track", content: projectFile(undefined, world.key, world.track) }] : []),
+      ];
     },
   });
 
@@ -172,7 +205,7 @@ export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEdit
     [changed]
   );
 
-  const project = projects.projects?.find((p) => p.id === projects.openId);
+  const project = projects.projects?.find((p) => p.id === projects.openId) ?? projects.unsaved;
 
   return {
     projects,

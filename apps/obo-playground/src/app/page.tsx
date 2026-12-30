@@ -4,7 +4,7 @@ import { BlocklyDialogs } from "@nexus-tools/design-system/components/blockly-di
 import { CodeEditor } from "@nexus-tools/design-system/components/code-editor";
 import { DeviceFileManager } from "@nexus-tools/design-system/components/device-file-manager";
 import { ESP32OutputPanel } from "@nexus-tools/design-system/components/esp32-output-panel";
-import { ProjectsPanel, SaveAsProjectButton } from "@nexus-tools/design-system/components/projects-panel";
+import { ProjectFileButtons, ProjectsPanel, SaveAsProjectButton } from "@nexus-tools/design-system/components/projects-panel";
 import { useSnowfall } from "@nexus-tools/design-system/components/snowfall";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { Checkbox } from "@nexus-tools/design-system/components/ui/checkbox";
@@ -14,7 +14,7 @@ import { TabbedPanel } from "@nexus-tools/design-system/components/ui/tabbed-pan
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { useDevice } from "@nexus-tools/design-system/hooks/use-device";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
-import { copyCode, exportCode } from "@nexus-tools/design-system/lib/code-files";
+import { copyCode } from "@nexus-tools/design-system/lib/code-files";
 import { Code, Puzzle, Save, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -231,6 +231,8 @@ export default function Home() {
     },
     buildWorld,
     leaveWorld: () => changeSource("preset"),
+    preset: { key: source === "custom" ? "my-world" : trackKey, track },
+    showPreset: ({ key, track }) => applyTrack(track, key),
   });
 
   // An open project is saved in the database; only other work is kept in this browser.
@@ -363,13 +365,11 @@ export default function Home() {
               getCodeRef={getCodeRef}
               getPythonRef={getPythonRef}
               loadBlocksRef={loadBlocksRef}
-              world={{ key: trackKey, track }}
-              onImportWorld={(key, t) => applyTrack(t, key)}
               title={modeSwitch}
-              groupActions
               actions={
                 <>
                   <SaveAsProjectButton projects={projects} />
+                  <ProjectFileButtons projects={projects} />
                   {deviceActions}
                 </>
               }
@@ -379,17 +379,19 @@ export default function Home() {
             {...device.editorProps}
             className={editor === "python" ? "h-full" : "hidden"}
             title={modeSwitch}
-            groupActions
-            actions={<SaveAsProjectButton projects={projects} />}
-            keepClosedFiles={projects.openId !== null}
+            actions={
+              <>
+                <SaveAsProjectButton projects={projects} />
+                <ProjectFileButtons projects={projects} />
+              </>
+            }
+            keepClosedFiles={projects.inProject}
             onFilesChange={projects.changed}
             blankCode={PYTHON_START}
             defaultFileName="main.py"
             code={pyCode}
             onChange={setPyCode}
             onCopy={() => void copyCode(pyCode)}
-            // main.py is the file the car runs when it powers on.
-            onExport={() => exportCode(pyCode, "main.py", "Saved main.py. Copy it to the car next to obocar.py.")}
             onClear={() => setConfirmClear(true)}
             onRunInESP32={() => void device.run(carProgram())}
           />

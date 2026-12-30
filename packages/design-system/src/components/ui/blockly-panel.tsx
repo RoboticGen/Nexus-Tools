@@ -23,8 +23,6 @@ type ToolboxWorkspace = {
 type BlocklyPanelProps = Omit<React.ComponentProps<"div">, "title"> & Pick<PanelProps, "main"> & {
   /** Title shown in the toolbar. */
   title?: React.ReactNode
-  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. (Passed to `Panel`.) */
-  groupActions?: boolean
   /** Names the toolbar for assistive tech. */
   toolbarLabel?: string
   /** Action buttons — Import, Export. */

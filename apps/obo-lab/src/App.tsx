@@ -1,5 +1,5 @@
 import {CodeAndOutput} from '@nexus-tools/design-system/components/code-and-output';
-import {SaveAsProjectButton} from '@nexus-tools/design-system/components/projects-panel';
+import {ProjectFileButtons, SaveAsProjectButton} from '@nexus-tools/design-system/components/projects-panel';
 import {CommandLine} from '@nexus-tools/design-system/components/ui/command-line';
 import {ConfirmDialog} from '@nexus-tools/design-system/components/ui/confirm-dialog';
 import {WorkspaceColumn, WorkspaceLayout} from '@nexus-tools/design-system/components/ui/workspace-layout';
@@ -177,8 +177,13 @@ export default function App() {
       <WorkspaceColumn grow={30} minWidth={350}>
         <CodeAndOutput
           device={{...board, editorProps: {...board.editorProps, onActiveTabChange}}}
-          actions={<SaveAsProjectButton projects={projects} />}
-          keepClosedFiles={projects.openId !== null}
+          actions={
+            <>
+              <SaveAsProjectButton projects={projects} />
+              <ProjectFileButtons projects={projects} />
+            </>
+          }
+          keepClosedFiles={projects.inProject}
           onFilesChange={() => {
             useStore.setState({files: (editorRef.current?.getFiles() ?? []).map(({name, content}) => ({name, content}))});
             projects.changed();

@@ -181,7 +181,7 @@ export function SaveAsProjectButton({ projects: p }: { projects: ReturnType<type
 export function ProjectFileButtons({ projects: p }: { projects: ReturnType<typeof useProjects> }) {
   const [importing, setImporting] = useState<Awaited<ReturnType<typeof p.readExport>>>(null); // waits for a yes to replace unsaved work
   const importFile = async () => {
-    const project = await p.readExport(await pickFile(".zip"));
+    const project = await p.readExport(await pickFile(p.importTypes));
     if (project && p.hasUnsavedWork()) setImporting(project);
     else if (project) void p.importProject(project);
   };

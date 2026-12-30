@@ -9,8 +9,6 @@ type ToolbarProps = Omit<React.ComponentProps<"div">, "title"> & {
   title?: React.ReactNode
   /** Right-hand slot. Buttons go here. */
   children?: React.ReactNode
-  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
-  groupActions?: boolean
   /** The bar of a main `Panel`: the buttons stand on an island in the cutout at its top left or right, on more rows when there is no room beside the title. */
   cutout?: "tl" | "tr"
   size?: "sm" | "default"
@@ -20,16 +18,12 @@ type ToolbarProps = Omit<React.ComponentProps<"div">, "title"> & {
 function Toolbar({
   label,
   title,
-  groupActions = false,
   cutout,
   children,
   size = "default",
   className,
   ...props
 }: ToolbarProps) {
-  // The title row is as tall as the toolbar's controls (h-7 buttons in "sm", h-8 by default), so a plain
-  // text title and a title row holding a switch come out the same height when the buttons wrap below.
-  const titleHeight = size === "sm" ? "min-h-7" : "min-h-8"
   return (
     <div
       data-slot="toolbar"
@@ -38,7 +32,7 @@ function Toolbar({
       aria-orientation="horizontal"
       className={cn(
         "flex shrink-0 items-center gap-2",
-        cutout ? cn("min-h-12.5 gap-0", cutout === "tl" && "flex-row-reverse") : cn("flex-wrap px-1", !groupActions && "justify-end gap-1.5", size === "sm" ? "min-h-9 pb-1.5" : "min-h-11 py-1.5"),
+        cutout ? cn("min-h-12.5 gap-0", cutout === "tl" && "flex-row-reverse") : cn("flex-wrap justify-end gap-1.5 px-1", size === "sm" ? "min-h-9 pb-1.5" : "min-h-11 py-1.5"),
         className
       )}
       {...props}
@@ -58,19 +52,6 @@ function Toolbar({
               {children}
             </div>
           </div>
-        </>
-      ) : groupActions ? (
-        <>
-          <div className={cn("text-foreground flex shrink-0 items-center gap-2 text-sm font-medium", titleHeight)}>
-            {title}
-          </div>
-          {/* One group that never breaks: beside the title when it fits, else the whole group wraps to the
-              next row (left-aligned). A layout can read its width (data-slot) as its panel's minimum. */}
-          {children && (
-            <div data-slot="toolbar-actions" className="flex shrink-0 flex-nowrap items-center gap-1.5">
-              {children}
-            </div>
-          )}
         </>
       ) : (
         <>

@@ -14,8 +14,6 @@ type PanelProps = Omit<React.ComponentProps<"div">, "title"> & {
   title?: React.ReactNode
   /** Right-hand toolbar slot. Needs `toolbarLabel`. */
   actions?: React.ReactNode
-  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. Needs `toolbarLabel`. */
-  groupActions?: boolean
   /** The app's main panel: solid blue, with its buttons in a cutout. The others are glass. Needs `toolbarLabel`. */
   main?: boolean
   /** The side of a main panel's cutout. */
@@ -33,7 +31,6 @@ function Panel({
   title,
   toolbarLabel,
   actions,
-  groupActions,
   main = false,
   cut = "tr",
   children,
@@ -57,7 +54,7 @@ function Panel({
     >
       {main && <div aria-hidden="true" className="bg-pane absolute inset-0 rounded-[2rem] [clip-path:var(--shape)]" />}
       {toolbarLabel && (
-        <Toolbar label={toolbarLabel} title={title} groupActions={groupActions} cutout={main ? cut : undefined} size="sm" className={main ? "relative" : undefined}>
+        <Toolbar label={toolbarLabel} title={title} cutout={main ? cut : undefined} size="sm" className={main ? "relative" : undefined}>
           {actions}
         </Toolbar>
       )}

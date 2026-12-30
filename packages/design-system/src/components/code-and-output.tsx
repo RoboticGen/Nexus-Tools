@@ -6,7 +6,7 @@ import { copyCode } from "@nexus-tools/design-system/lib/code-files";
 
 import type { useDevice } from "@nexus-tools/design-system/hooks/use-device";
 
-type CodeAndOutputProps = Pick<React.ComponentProps<typeof CodeEditor>, "main" | "code" | "onChange" | "isEditing" | "defaultFileName" | "singleFile" | "actions" | "keepClosedFiles" | "onFilesChange" | "onExport" | "help" | "footer"> & {
+type CodeAndOutputProps = Pick<React.ComponentProps<typeof CodeEditor>, "main" | "code" | "onChange" | "isEditing" | "defaultFileName" | "singleFile" | "actions" | "keepClosedFiles" | "onFilesChange" | "help" | "footer"> & {
   device: ReturnType<typeof useDevice>;
   /** The program run in the browser. */
   output: React.ComponentProps<typeof ESP32OutputPanel>["output"];
