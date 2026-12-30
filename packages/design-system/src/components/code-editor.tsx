@@ -10,6 +10,8 @@ import { CodeEditorPanel } from "@nexus-tools/design-system/components/ui/code-e
 import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolbar";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
 
+import type { ProgramHelp } from "@nexus-tools/monaco-editor";
+
 const MonacoCodeEditorComponent = dynamic(
   () => import("@nexus-tools/monaco-editor").then((mod) => ({ default: mod.MonacoCodeEditor })),
   {
@@ -81,6 +83,8 @@ interface CodeEditorProps {
   singleFile?: boolean;
   /** Docked under the editor, inside the panel. */
   footer?: React.ReactNode;
+  /** Breakpoints, the lines a running program picks out, and suggestions, for an app whose Python can do that. */
+  help?: ProgramHelp;
   className?: string;
 }
 
@@ -127,6 +131,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       singleFile = false,
       groupActions,
       footer,
+      help,
       className,
     },
     ref
@@ -414,6 +419,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
             height="100%"
             showMinimap={false}
             readOnly={!editable}
+            {...help}
           />
         </div>
         {footer}
