@@ -201,11 +201,6 @@ export const Icon = {
       <path d="M2 7v10h6M8 17l3-3 3 3-3 3z" />
     </svg>
   ),
-  share: (
-    <svg {...I}>
-      <path d="M9 15l6-6M10 6.5l1.4-1.4a4 4 0 0 1 5.7 5.7L15.7 12M14 17.5l-1.4 1.4a4 4 0 0 1-5.7-5.7L8.3 12" />
-    </svg>
-  ),
   usb: (
     <svg {...I}>
       <path d="M12 3v13M9 6l3-3 3 3M7 11v2l5 3 5-3v-3" />
@@ -268,16 +263,6 @@ export const Icon = {
   chevron: (
     <svg {...I}>
       <path d="m6 9 6 6 6-6" />
-    </svg>
-  ),
-  download: (
-    <svg {...I}>
-      <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
-    </svg>
-  ),
-  folder: (
-    <svg {...I}>
-      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
     </svg>
   ),
   plus: (

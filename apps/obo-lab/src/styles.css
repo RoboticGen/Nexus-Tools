@@ -1,5 +1,5 @@
 /* OBO Lab. RoboticGen Academy palette (rgen-brand-hub) in light and dark themes;
-   motion curves from the Opus Motion Library (src/motion.ts). */
+   motion curves from src/motion.ts. */
 
 /* ---------------------------------------------------------------- tokens */
 
@@ -1138,21 +1138,6 @@ input[type='range'] {
     opacity: 0;
     transform: translateY(40px);
   }
-}
-
-/* confetti and sparkles burst from behind the corner Obo; the offsets put the burst origin on him */
-.celebrate {
-  position: absolute;
-  right: -164px;
-  bottom: -78px;
-  width: 420px;
-  height: 420px;
-  pointer-events: none;
-  z-index: -1;
-}
-.celebrate-fx {
-  position: absolute;
-  inset: 0;
 }
 
 /* Obo Junior's moves */

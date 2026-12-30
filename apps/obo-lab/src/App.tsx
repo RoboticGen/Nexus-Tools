@@ -2,7 +2,6 @@ import {Suspense, lazy, useEffect, useState} from 'react';
 import {Scene} from './scene/Scene';
 import {ix} from './scene/ix';
 import {debug, prewarm, run, stop} from './sim/engine';
-import {openSharedLink} from './share';
 import {watchForKit} from './device/kit';
 import {actions, useStore} from './store';
 import {VideoCard} from './ui/Videos';
@@ -89,11 +88,7 @@ export default function App() {
   useShortcuts();
   useTheme();
   useEffect(() => {
-    openSharedLink();
     watchForKit();
-    // a link pasted into an open tab only changes the hash, without reloading the page
-    window.addEventListener('hashchange', openSharedLink);
-    return () => window.removeEventListener('hashchange', openSharedLink);
   }, []);
   const [codeOpen, setCodeOpen] = useState(() => window.innerWidth > 900);
   const diagram = useStore((s) => s.diagram);

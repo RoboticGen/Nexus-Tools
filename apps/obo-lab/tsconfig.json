@@ -14,6 +14,5 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["src"],
-  "exclude": ["src/opus-motion"]
+  "include": ["src"]
 }

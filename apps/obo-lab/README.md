@@ -36,9 +36,8 @@ npm run build      # static site in dist/
   and watch `main.py`'s variables while it is stopped.
 - **Learn with Obo.** Short videos from the Academy's Learn with Obo series pop up the first time
   a student uses a part they explain (and live in the *Learn* menu). Obo in the corner gives tips,
-  explains errors and cheers (with confetti) the first time a circuit comes alive.
-- **Light and dark mode**, and *⋯ → Copy a share link* (the project is packed into the URL; nothing
-  is uploaded).
+  explains errors and cheers the first time a circuit comes alive.
+- **Light and dark mode.**
 - **Learn from mistakes.** The simulator warns about an LED with no resistor, an LED in backwards,
   a short circuit, an overloaded pin or a sensor without 5 V. Python errors highlight the failing
   line and add a plain-English tip.
@@ -46,7 +45,7 @@ npm run build      # static site in dist/
   and run the charge down: BAT goes through a diode and a 5 V regulator, so the 5 V rail sags first
   (the ultrasonic sensor stops working), then the ESP32 browns out.
 - Undo and redo, rotate (R), delete (Del), and the camera views (1 = 3D, 2 = top). Work is saved in
-  the browser automatically, and *⋯ → Save project* writes a `.obo.json` file to hand in.
+  the browser automatically.
 
 ## How it is built
 
@@ -61,9 +60,9 @@ npm run build      # static site in dist/
 | Power | `src/circuit/power.ts` | The board's power path from the PCB: BAT → SS34 diode → AMS1117-5.0 → 5 V rail → the DevKit's AMS1117-3.3. Gives the solver its rail voltages from USB or the 2×18650 pack's charge. |
 | MicroPython | `src/sim/worker.ts`, `src/sim/python/*` | The official MicroPython WebAssembly port runs in a Web Worker, using the `settrace` build so the running line can be shown. `machine` (Pin, PWM, ADC, SoftI2C/I2C, `time_pulse_us`) talks to the page through a `SharedArrayBuffer`, and `time.sleep` blocks with `Atomics.wait`. The OLED is emulated at the SSD1306 command level, so both the standard `ssd1306` driver and the SDK's own `boot.py` driver work unchanged. |
 | 3D | `src/scene/*` | three.js through React Three Fiber, with every model built from primitives (no model downloads). The scene renders only when something changes (`frameloop="demand"`). Simulation output is read inside `useFrame` rather than through React state, and LED glow uses additive sprites instead of post-processing. |
-| UI | `src/ui/*`, `src/styles.css` | The editor is CodeMirror 6. Colours come from the RoboticGen brand hub (navy `#022F49`, cyan `#219CBC`). Easing curves and springs come from the Opus Motion Library (`src/motion.ts`). |
+| UI | `src/ui/*`, `src/styles.css` | The editor is CodeMirror 6. Colours come from the RoboticGen brand hub (navy `#022F49`, cyan `#219CBC`). Easing curves and springs are in `src/motion.ts`. |
 | Branding | `src/brand/`, `public/brand/` | RoboticGen Academy logo and palette (Obo Yellow `#FDB713`, Cyan `#219CBC`, Navy `#022F49`) and Obo Junior from `RoboticGen/rgen-brand-hub`. Obo's official SVG is split into arms, head, eyes and body so he can wave, blink, cheer and look worried (`src/brand/Obo.tsx`). |
-| Obo | `src/ui/OboGuide.tsx`, `src/ui/Celebrate.tsx`, `src/ui/Splash.tsx` | Obo welcomes students on the loading screen, sits in the corner with tips (click him), explains errors, and jumps in with confetti and sparkles from the Opus Motion Library the first time a circuit lights up. |
+| Obo | `src/ui/OboGuide.tsx`, `src/ui/Splash.tsx` | Obo welcomes students on the loading screen, sits in the corner with tips (click him), explains errors, and cheers "It works!" the first time a circuit comes alive. |
 
 ### Hosting
 
@@ -83,12 +82,7 @@ demand, a debounced DC solve, and per-part feedback. It contains no Fritzing cod
 Fritzing is GPL-3 and its parts library is CC-BY-SA, so reusing either would carry those licences
 into this project.
 
-## Licences to check before shipping
+## Licences
 
-- **Remotion:** the celebration overlay uses `@remotion/player`. Remotion is free only for
-  individuals and companies with up to 3 employees; larger companies need a
-  [Remotion company licence](https://remotion.dev/license). If RoboticGen is over that size, either
-  get the licence (then pass `acknowledgeRemotionLicense` in `src/ui/Celebrate.tsx`) or remove the
-  overlay. The rest of the simulator does not depend on it.
 - `src/sim/python/ssd1306.py` comes from micropython-lib (MIT). The MicroPython WebAssembly port is
   MIT.

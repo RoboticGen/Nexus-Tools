@@ -2,13 +2,10 @@
 // starts, cheers when the circuit first lights up, looks worried and explains when something breaks,
 // and shares a tip when clicked.
 
-import {Suspense, lazy, useCallback, useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Obo, type OboMood} from '../brand/Obo';
 import {useStore} from '../store';
 import {Icon} from './icons';
-
-const loadCelebrate = () => import('./Celebrate');
-const Celebrate = lazy(loadCelebrate);
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
 
@@ -31,15 +28,15 @@ export function OboGuide() {
   const [n, setN] = useState(0);
   const celebrate = useStore((s) => s.celebrate);
   const [party, setParty] = useState(0);
-  const endParty = useCallback(() => setParty(0), []);
   useEffect(() => {
-    if (celebrate) setParty(celebrate);
+    if (!celebrate) return;
+    setParty(celebrate);
+    const t = setTimeout(() => setParty(0), 3600);
+    return () => clearTimeout(t);
   }, [celebrate]);
 
   useEffect(() => {
     if (run !== 'running') return;
-    // fetch the confetti while the program boots, so "It works!" isn't late on a slow connection
-    void loadCelebrate();
     setWave(true);
     const t = setTimeout(() => setWave(false), 1800);
     return () => clearTimeout(t);
@@ -49,11 +46,6 @@ export function OboGuide() {
 
   return (
     <div className="guide">
-      {party > 0 && (
-        <Suspense fallback={null}>
-          <Celebrate key={party} onDone={endParty} />
-        </Suspense>
-      )}
       {party > 0 ? (
         <div className="guide-bubble is-cheer" key={`cheer-${party}`} role="status">
           It works!

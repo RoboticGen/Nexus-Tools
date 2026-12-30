@@ -3,7 +3,6 @@ import {EXAMPLES} from '../examples';
 import {run, setMuted, sound$, stop} from '../sim/engine';
 import {actions, toast, useStore} from '../store';
 import {Icon} from './icons';
-import {shareLink} from '../share';
 import {useVideos} from './Videos';
 import {connectKit, disconnectKit, stopKit, uploadToKit} from '../device/kit';
 import {librariesFor} from '../device/libraries';
@@ -290,31 +289,9 @@ function LearnMenu() {
 function ProjectMenu() {
   const [open, setOpen] = useState(false);
   const ref = useClickAway(open, () => setOpen(false));
-  const file = useRef<HTMLInputElement>(null);
-  const save = () => {
-    const {parts, wires, boards, battery, code, projectName} = useStore.getState();
-    const blob = new Blob([JSON.stringify({app: 'obo-play-sim', version: 1, projectName, parts, wires, boards, battery, code}, null, 2)], {type: 'application/json'});
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${projectName.replace(/[^\w-]+/g, '-').toLowerCase() || 'project'}.obo.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    setOpen(false);
-  };
-  const open_ = async (f: File) => {
-    try {
-      const data = JSON.parse(await f.text());
-      if (!Array.isArray(data.parts) || !Array.isArray(data.wires) || typeof data.code !== 'string') throw new Error('bad file');
-      stop(true);
-      actions.loadProject(data);
-      toast(`Opened ${f.name}`);
-    } catch {
-      toast('That file isn’t an OBO Lab project');
-    }
-  };
   return (
     <div className="menu project-menu" ref={ref}>
-      <button className="icon-btn project-edit" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Project menu" title="New, open or save">
+      <button className="icon-btn project-edit" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Project menu" title="New project">
         {Icon.chevron}
       </button>
       {open && (
@@ -330,27 +307,6 @@ function ProjectMenu() {
             {useStore.getState().theme === 'dark' ? Icon.sun : Icon.moon} {useStore.getState().theme === 'dark' ? 'Light mode' : 'Dark mode'}
           </button>
           <button
-            className="menu-item compact"
-            onClick={() => {
-              shareLink();
-              setOpen(false);
-            }}
-          >
-            {Icon.share} Copy a share link
-          </button>
-          <button className="menu-item compact" onClick={save}>
-            {Icon.download} Save to a file
-          </button>
-          <button
-            className="menu-item compact"
-            onClick={() => {
-              file.current?.click();
-              setOpen(false);
-            }}
-          >
-            {Icon.folder} Open a file…
-          </button>
-          <button
             className="menu-item compact danger"
             onClick={() => {
               stop(true);
@@ -363,13 +319,6 @@ function ProjectMenu() {
           </button>
         </div>
       )}
-      {/* outside the popup, so closing the menu doesn't unmount it while the file picker is open */}
-      <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = ''; // lets the same file be opened again
-          if (f) open_(f);
-        }}
-      />
     </div>
   );
 }

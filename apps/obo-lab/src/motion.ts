@@ -1,6 +1,4 @@
 // Motion vocabulary shared by the UI (CSS custom properties in styles.css) and the 3D scene.
-// Curves and spring presets come from the Opus Motion Library (src/opus-motion/core/ease.ts),
-// so parts dropping onto the breadboard move with the same feel as the celebration overlays.
 
 export const EASE = {
   /** standard UI settle: fast start, long soft landing */
