@@ -7,6 +7,7 @@ import { WorkspaceLayout, WorkspaceColumn } from "@nexus-tools/design-system/com
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { WorkspaceSidebar } from "@nexus-tools/design-system/components/workspace-sidebar";
 import { useDevice } from "@nexus-tools/design-system/hooks/use-device";
+import { withLibraries } from "@nexus-tools/design-system/lib/board-libraries";
 import { useProjects } from "@nexus-tools/projects/use-projects";
 import { usePythonRunner } from "@nexus-tools/skulpt-executor";
 import { useState } from "react";
@@ -15,8 +16,6 @@ import { toast } from "sonner";
 import { LibrariesPanel } from "@/components/libraries-panel";
 import { TurtleWorkspace } from "@/components/turtle-workspace";
 import { useLibraries } from "@/libraries/use-libraries";
-
-import type { ProgramFile } from "@nexus-tools/design-system/hooks/use-save-project";
 
 const FOLDERS = { library: "libraries" }; // in a project
 
@@ -71,24 +70,6 @@ export default function Home() {
     if (modules) void runCode(code, modules);
   };
 
-  // A program on the board finds only the libraries that are there too.
-  const { serialPort } = device.filesProps;
-  const withLibraries = async (code: string, then: () => Promise<void>) => {
-    if (!serialPort || (await libraries.copyToBoard(code, serialPort))) await then();
-  };
-  const deviceWithLibraries = {
-    ...device,
-    run: (code: string) => withLibraries(code, () => device.run(code)),
-    editorProps: {
-      ...device.editorProps,
-      onSaveToDevice: async (files: ProgramFile[]) => {
-        const programs = files.filter(libraries.canSave);
-        if (programs.length || !files.length) await device.saveProject(programs, libraries.copyToBoard);
-      },
-      onSaveDeviceFile: (name: string, code: string) => withLibraries(code, () => device.save(name, code)),
-    },
-  };
-
   const handleStop = () => {
     if (!isRunning) return toast.info("No code is running");
     stopCode();
@@ -124,7 +105,7 @@ export default function Home() {
       <WorkspaceColumn grow={3} minWidth={512}>
         <CodeAndOutput
           main
-          device={deviceWithLibraries}
+          device={withLibraries(device, libraries.copyToBoard, libraries.canSave)} // a program on the board finds only the libraries that are there too
           actions={
             <>
               <SaveAsProjectButton projects={projects} />

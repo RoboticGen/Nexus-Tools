@@ -1,19 +1,18 @@
-import { serialStreamManager, sha256, type SerialPort } from "@nexus-tools/esp32-uploader";
+import { copyLibraries, importsOf, type LibraryFile } from "@nexus-tools/design-system/lib/board-libraries";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { LIBRARIES, type Library, type Place, type Version } from "./catalog";
-import { importsOf } from "./imports";
 
+import type { SerialPort } from "@nexus-tools/esp32-uploader";
 import type { EditorFile, SavedFile } from "@nexus-tools/projects/use-projects";
 
 const TIMEOUT = 20_000;
 const MAX_SIZE = 200_000; // characters; the biggest is about 23,000
-const BOARD_FOLDER = "/lib"; // where MicroPython looks for libraries
 
 /** A library as saved in a project. */
 interface Content {
-  files: { path: string; code: string }[];
+  files: LibraryFile[];
   /** Not known for libraries installed before it was saved. */
   version?: Version;
 }
@@ -112,26 +111,7 @@ export function useLibraries() {
     copyToBoard: async (code: string, serialPort: SerialPort) => {
       const used = usedBy(code, "esp32");
       if (!used?.length) return !!used;
-      const files = used.flatMap(filesOf);
-      const paths = files.map(({ path }) => `${BOARD_FOLDER}/${path}`);
-      const notice = toast.loading("Checking the libraries on the board…");
-      try {
-        await serialStreamManager.initialize(serialPort);
-        const { error } = await serialStreamManager.executeRawREPL(`import os\ntry: os.mkdir('${BOARD_FOLDER}')\nexcept OSError: pass`);
-        if (error) throw new Error(error);
-        const onBoard = await serialStreamManager.hashFiles(paths);
-        for (const [i, file] of files.entries()) {
-          if (onBoard[i] === (await sha256(file.code))) continue;
-          toast.loading(`Copying ${file.path} to the board…`, { id: notice });
-          await serialStreamManager.writeFile(paths[i], file.code);
-        }
-        return true;
-      } catch (error) {
-        toast.error(`Couldn't copy the libraries to the board: ${error instanceof Error ? error.message : String(error)}`);
-        return false;
-      } finally {
-        toast.dismiss(notice);
-      }
+      return copyLibraries(used.flatMap(filesOf), serialPort);
     },
   };
 }

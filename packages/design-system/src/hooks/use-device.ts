@@ -96,7 +96,7 @@ export function useDevice({ noun = "device", initialFileName, onShowOutput, onSh
     editorProps: {
       ref: editorRef,
       isConnected,
-      onActiveTabChange: setActiveFileName,
+      onActiveTabChange: (name: string) => setActiveFileName(name),
       onSaveToDevice: (files: ProgramFile[]) => saveProject(files),
       onSaveDeviceFile: save,
     },

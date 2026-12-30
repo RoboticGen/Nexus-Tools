@@ -68,7 +68,7 @@ export function useESP32Serial() {
           throw new Error("ESP32 device not found. Please check your USB connection and try again.");
         }
       } else if (error.name === "NetworkError") {
-        throw new Error("Failed to open connection to ESP32. Device may be in use by another application.");
+        throw new Error("Your board is in use in another tab. Disconnect it there first.");
       } else if (error.name === "InvalidStateError") {
         throw new Error("ESP32 device is already connected or in an invalid state.");
       } else if (error.name === "NotSupportedError") {
