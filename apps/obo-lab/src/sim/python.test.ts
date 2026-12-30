@@ -3,6 +3,7 @@ import {describe, expect, it} from 'vitest';
 
 import runnerPy from './python/_runner.py?raw';
 import asyncioPy from './python/asyncio.py?raw';
+import bootPy from './python/boot.py?raw';
 import dhtPy from './python/dht.py?raw';
 import machinePy from './python/machine.py?raw';
 import neopixelPy from './python/neopixel.py?raw';
@@ -18,13 +19,15 @@ const LIB: Record<string, string> = {
   'dht.py': dhtPy,
 };
 
-type Board = {typed?: string[]; dht?: Record<number, string>};
+type Board = {typed?: string[]; dht?: Record<number, string>; boot?: boolean};
 
 /** run main.py through the real runner, with a stand-in board whose sleep really blocks */
 async function run(code: string, board: Board = {}) {
   let out = '';
   const writes: [number, number][] = [];
   const pixels: {pin: number; hex: string; bpp: number}[] = [];
+  const vars: string[] = [];
+  let screen = '';
   const typed = [...(board.typed ?? [])];
   let asks = 0;
   const nap = new Int32Array(new SharedArrayBuffer(4));
@@ -33,7 +36,9 @@ async function run(code: string, board: Board = {}) {
     write: (pin: number, v: number) => writes.push([pin, v]),
     read: () => 0,
     sleep: (ms: number) => (Atomics.wait(nap, 0, 0, Math.max(0, ms)), 0),
-    line() {},
+    line: (n: number) => (board.boot && n === 3 ? 1 : 0),
+    paused: (_n: number, v: string) => vars.push(v),
+    i2c: (_addr: number, hex: string) => (hex.length > 1000 && (screen = hex), 1),
     tracing: () => true,
     watch() {},
     // the first ask finds nothing typed yet, like a student who hasn't answered
@@ -44,17 +49,28 @@ async function run(code: string, board: Board = {}) {
   const mp = await loadMicroPython({url: wasm, stdout: (s: string) => (out += s + '\n'), stderr: (s: string) => (out += s + '\n')});
   mp.FS.mkdirTree('/lib');
   for (const [f, src] of Object.entries(LIB)) mp.FS.writeFile(`/lib/${f}`, src);
+  mp.FS.writeFile('/boot.py', bootPy);
   mp.FS.writeFile('/main.py', code);
   let error = '';
   try {
-    mp.runPython('import sys\nsys.path.insert(0, "/lib")\nimport _runner\n_runner._run()');
+    mp.runPython(`import sys\nsys.path.insert(0, "/lib")\nimport _runner\n${board.boot ? '_runner._boot()\n' : ''}_runner._run()`);
   } catch (e) {
     error = String((e as Error).message).trim().split('\n').pop() ?? '';
   }
-  return {out: out.trim(), writes, pixels, error};
+  return {out: out.trim(), writes, pixels, error, vars, screen};
 }
 
 const num = (out: string, key: string) => Number(new RegExp(`${key} (-?\\d+)`).exec(out)?.[1]);
+
+describe('boot.py', () => {
+  it('leaves the OLED ready for main.py, and out of the debugger', async () => {
+    const {out, error, vars, screen} = await run('led = 5\nOLED.fill(0)\nOLED.text("hi", 0, 0)\nOLED.show()\nprint(oled["scl"])\n', {boot: true});
+    expect({out, error, vars}).toEqual({out: '22', error: '', vars: ['led\t5']});
+    // the register byte, then "hi" in the first of eight rows and nothing below it
+    expect(screen.slice(2, 258)).toMatch(/[1-9a-f]/);
+    expect(screen.slice(258)).toMatch(/^0+$/);
+  });
+});
 
 describe('machine.Timer', () => {
   it('fires a periodic callback on schedule while main sleeps', async () => {

@@ -38,6 +38,7 @@ pnpm build:obo-lab
   a student uses a part they explain (and live in the *Learn* menu). Obo in the corner gives tips,
   explains errors and cheers the first time a circuit comes alive.
 - **Light and dark mode.**
+- **Start like the kit.** The kit's own `boot.py` runs first, so `OLED` is ready and the logos show.
 - **Learn from mistakes.** The simulator warns about an LED with no resistor, an LED in backwards,
   a short circuit, an overloaded pin or a sensor without 5 V. Python errors highlight the failing
   line and add a plain-English tip.
@@ -85,5 +86,6 @@ into this project.
 
 ## Licences
 
+- `src/sim/python/boot.py` is the kit's own, unchanged, from `RoboticGen/obo-play-sdk`.
 - `src/sim/python/ssd1306.py` comes from micropython-lib (MIT). The MicroPython WebAssembly port is
   MIT.

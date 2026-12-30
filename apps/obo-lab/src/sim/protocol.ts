@@ -67,6 +67,8 @@ export type ToWorker = {t: 'run'; code: string; trace: boolean; buffers: SharedA
 export type FromWorker =
   | {t: 'ready'}
   | {t: 'started'}
+  /** boot.py is done; main.py is next */
+  | {t: 'booted'}
   | {t: 'stdout'; text: string}
   | {t: 'pins'; seq: number; updates: PinUpdate[]}
   | {t: 'oled'; fb: Uint8Array; on: boolean; invert: boolean; contrast: number}

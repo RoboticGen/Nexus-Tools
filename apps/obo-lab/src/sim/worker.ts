@@ -8,6 +8,7 @@ import {loadMicroPython} from '@micropython/micropython-webassembly-pyscript/mic
 import {CTRL, viewShared, type FromWorker, type PinUpdate, type Shared, type ToWorker} from './protocol';
 import runnerPy from './python/_runner.py?raw';
 import asyncioPy from './python/asyncio.py?raw';
+import bootPy from './python/boot.py?raw'; // the kit's own, from RoboticGen/obo-play-sdk
 import dhtPy from './python/dht.py?raw';
 import machinePy from './python/machine.py?raw';
 import neopixelPy from './python/neopixel.py?raw';
@@ -301,10 +302,14 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
   mp.FS.writeFile('/lib/neopixel.py', neopixelPy);
   mp.FS.writeFile('/lib/dht.py', dhtPy);
   mp.FS.writeFile('/lib/uasyncio.py', 'from asyncio import *\n');
+  mp.FS.writeFile('/boot.py', bootPy);
   mp.FS.writeFile('/main.py', msg.code);
   post({t: 'started'});
   try {
-    mp.runPython('import sys\nsys.path.insert(0, "/lib")\nimport _runner\n_runner._run()');
+    mp.runPython('import sys\nsys.path.insert(0, "/lib")\nimport _runner\n_runner._boot()');
+    flushPins();
+    post({t: 'booted'});
+    mp.runPython('_runner._run()');
     flushPins();
     flushOut();
     post({t: 'done'});

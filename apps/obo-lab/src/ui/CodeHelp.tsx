@@ -21,6 +21,7 @@ const SUGGESTIONS: Suggestion[] = [
   {label: 'ADC.ATTN_11DB', kind: 'constant', info: 'read the full 0-3.3 V range'},
   {label: 'SoftI2C', kind: 'class', info: 'SoftI2C(scl=Pin(22), sda=Pin(21))'},
   {label: 'time_pulse_us', kind: 'function', info: 'time_pulse_us(pin, 1, 30000): length of a pulse in µs'},
+  {label: 'OLED', kind: 'constant', info: 'the kit’s screen, ready to use: OLED.text("hi", 0, 0), then OLED.show()'},
   {label: 'ssd1306', kind: 'module', info: 'OLED driver'},
   {label: 'SSD1306_I2C', kind: 'class', info: 'ssd1306.SSD1306_I2C(128, 64, i2c)'},
   {label: 'sleep', kind: 'function', info: 'time.sleep(seconds)'},

@@ -169,6 +169,8 @@ function applyPins(updates: PinUpdate[]) {
 }
 
 let celebrated = false;
+let booted = false;
+let drew = false; // main.py has a picture on the OLED: boot.py's logos don't count
 /** the first time a run makes something happen (a light, a sound, a move, a picture), cheer */
 function maybeCelebrate() {
   if (celebrated) return;
@@ -177,7 +179,7 @@ function maybeCelebrate() {
     Object.values(out.rgb).some((c) => Math.max(...c) > 0.2) ||
     Object.values(out.buzzers).some((f) => f > 0) ||
     Object.values(out.servos).some((a) => a != null && a > 5) ||
-    (out.oled.on && out.oled.fb.some((b) => b !== 0));
+    drew;
   if (!alive) return;
   celebrated = true;
   useStore.setState((s) => ({celebrate: s.celebrate + 1}));
@@ -186,6 +188,9 @@ function onMessage(m: FromWorker) {
   switch (m.t) {
     case 'started':
       useStore.setState({run: 'running'});
+      break;
+    case 'booted':
+      booted = true;
       break;
     case 'stdout':
       actions.print('out', m.text);
@@ -212,6 +217,7 @@ function onMessage(m: FromWorker) {
       break;
     case 'oled':
       out.oled = {fb: m.fb, on: m.on, invert: m.invert, contrast: m.contrast, version: out.oled.version + 1};
+      drew = booted && m.on && m.fb.some((b) => b !== 0);
       maybeCelebrate();
       invalidate();
       break;
@@ -320,6 +326,7 @@ export function run(stepping = false, force = false) {
   ensureAudio();
   useStore.setState({run: 'booting', errorLine: null, currentLine: null, console: [], tip: null, ranCode: st.code});
   actions.print('sys', `▶ Running ${st.projectName}…`);
+  booted = drew = false;
   worker = spare ?? spawn();
   spare = null;
   worker.onmessage = (e: MessageEvent<FromWorker>) => onMessage(e.data);

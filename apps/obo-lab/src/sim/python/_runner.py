@@ -60,16 +60,17 @@ for _m in ("time", "utime"):
         pass
 
 
-_G = {}
+_G = {"__name__": "__main__"}
+_booted = {}  # what boot.py left in it
 
 
 def _vars():
     # MicroPython frames only expose globals, so the debugger shows main.py's top-level names
     out = []
     for k in sorted(_G):
-        if k.startswith("_"):
-            continue
         v = _G[k]
+        if k.startswith("_") or _booted.get(k) is v:
+            continue
         t = type(v).__name__
         if t in ("module", "function", "type", "bound_method", "closure", "generator"):
             continue
@@ -111,16 +112,21 @@ def _idle_passes(src):
     return "\n".join(out)
 
 
+def _boot():
+    # as on the kit, boot.py runs first and main.py finds what it made, like OLED
+    with open("/boot.py") as f:
+        exec(compile(f.read(), "boot.py", "exec"), _G)
+    _booted.update(_G)
+
+
 def _run():
     src = _idle_passes(open("/main.py").read())
     code = compile(src, "main.py", "exec")
-    g = {"__name__": "__main__", "_idle": _idle}
-    global _G
-    _G = g
+    _G["_idle"] = _idle
     if _hw.tracing():
         sys.settrace(_trace)
     try:
-        exec(code, g)
+        exec(code, _G)
         # as on the real board, timers and pin interrupts keep running after main.py ends
         while machine._timers or machine._irqs:
             _sleep_ms(1000)
