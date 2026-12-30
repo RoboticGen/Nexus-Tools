@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { LIBRARIES, type Library, type Place } from "./catalog";
+import { importsOf } from "./imports";
 
 import type { EditorFile, SavedFile } from "@nexus-tools/projects/use-projects";
 
@@ -27,13 +28,6 @@ async function download(library: Library, commit: string): Promise<Content> {
     return { path: as ?? source.slice(source.lastIndexOf("/") + 1), code };
   });
   return { files: await Promise.all(files) };
-}
-
-/** The modules a program imports, by their first name: `a` for `import a.b`. */
-function importsOf(code: string) {
-  const lines = [...code.matchAll(/^[ \t]*(?:from[ \t]+([\w.]+)|import[ \t]+([^#\n]+))/gm)];
-  const names = lines.flatMap(([, from, list]) => (from ? [from] : list.split(",").map((name) => name.trim().split(/\s/)[0])));
-  return new Set(names.map((name) => name.split(".")[0]));
 }
 
 /** The libraries installed in the open project, and getting them to where a program runs. */
