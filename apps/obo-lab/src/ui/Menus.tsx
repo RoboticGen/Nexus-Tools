@@ -16,7 +16,7 @@ export function ExamplesMenu({onPick}: {onPick: (example: Example | null) => voi
           <span className="hidden sm:inline">Examples</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align="end" className="scrollbar-thin max-h-[min(22rem,var(--radix-dropdown-menu-content-available-height))] w-72">
         <DropdownMenuItem onSelect={() => onPick(null)}>
           <FilePlus aria-hidden="true" />
           Empty board
