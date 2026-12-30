@@ -1,7 +1,9 @@
-import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
-import {useStore as useZustand} from 'zustand';
+import {Alert} from '@nexus-tools/design-system/components/ui/alert';
+import {Button} from '@nexus-tools/design-system/components/ui/button';
+import {RotateCw, Spline, Trash2, X} from 'lucide-react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 
-import {BATTERY_ICON, Icon, METER_ICON, PART_ICONS} from './icons';
+import {BATTERY_ICON, METER_ICON, PART_ICONS} from './icons';
 import {GPIO_INFO} from '../board/layout';
 import {BOARD_SPECS, type BoardSize} from '../circuit/boards';
 import {BEEP_OHMS, measureOhms, measureVolts, type MeterMode} from '../circuit/meter';
@@ -9,8 +11,8 @@ import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_GROU
 import {boardRails, packVolts, type Battery} from '../circuit/power';
 import {SOCKET_BY_ID} from '../circuit/sockets';
 import {ix} from '../scene/ix';
-import {beep, out, sendInput} from '../sim/engine';
-import {actions, toast, useStore, type State} from '../store';
+import {beep, out} from '../sim/engine';
+import {actions, useStore, type State} from '../store';
 
 // ---------------------------------------------------------------------------------- parts tray
 
@@ -65,127 +67,122 @@ function pick(type: PartType) {
   useStore.setState({placing: {type, props: {}, rot: 0}, placingBoard: null, selection: null, wiringFrom: null, meter: null});
 }
 
+function Section({title, children}: {title: string; children: React.ReactNode}) {
+  return (
+    <section className="bg-muted/40 rounded-2xl p-2" aria-label={title}>
+      <h3 className="mb-1.5 px-1 text-xs font-bold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** something to take from the tray: pressing it picks it up, so it can be dragged onto the board */
+function Item({icon, name, hint, on, onPick}: {icon: React.ReactNode; name: string; hint: string; on: boolean; onPick: () => void}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      title={hint}
+      onPointerDown={(e) => e.button === 0 && onPick()}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onPick()}
+      className={`focus-ring bg-paper flex min-h-18 touch-none flex-col items-center justify-center gap-1 rounded-xl border p-1.5 text-center text-[11px] leading-tight font-medium select-none [&_svg]:size-7.5 ${on ? 'border-brand-gold ring-brand-gold/30 ring-3' : 'hover:border-brand-teal'}`}
+    >
+      {icon}
+      {name}
+    </button>
+  );
+}
+
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-1.5';
+
 export function Tray() {
-  const placing = useStore((s) => s.placing);
+  const placing = useStore((s) => s.placing?.type);
   const wireColor = useStore((s) => s.wireColor);
   const battery = useStore((s) => s.battery);
   const placingBoard = useStore((s) => s.placingBoard);
-  const [open, setOpen] = useState(true);
   const meterOn = useStore((s) => !!s.meter);
-  let order = 0;
-  if (!open)
-    return (
-      <button className="tray-open" onClick={() => setOpen(true)} title="Show parts">
-        {PART_ICONS.led}
-        Parts
-      </button>
-    );
   return (
-    <aside
-      className="tray"
-      aria-label="Parts"
-      onWheel={(e) => {
-        // laid out as a strip on narrow screens: let a plain mouse wheel move it sideways
-        const el = e.currentTarget;
-        const strip = el.scrollWidth > el.clientWidth && el.scrollHeight <= el.clientHeight;
-        if (!strip || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-        // Firefox counts wheel steps in lines or pages, not pixels
-        el.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
-      }}
-    >
-      <div className="tray-head">
-        <span className="tray-title">Parts</span>
-        <button className="icon-btn tray-hide" onClick={() => setOpen(false)} title="Hide parts" aria-label="Hide parts">
-          {Icon.chevron}
-        </button>
-      </div>
+    <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2" aria-label="Parts">
       {TRAY_GROUPS.map((g) => (
-        <Fragment key={g.title}>
-          <div className="tray-title">{g.title}</div>
-          <div className="tray-grid" role="group" aria-label={g.title}>
+        <Section key={g.title} title={g.title}>
+          <div className={GRID}>
             {g.types.map((t) => (
-              <button
-                key={t}
-                className={`tray-item ${placing?.type === t ? 'on' : ''}`}
-                style={{animationDelay: `${120 + order++ * 35}ms`}}
-                onPointerDown={(e) => {
-                  if (e.button === 0) pick(t);
-                }}
-                title={PARTS[t].blurb}
-              >
-                {PART_ICONS[t]}
-                <span>{PARTS[t].name}</span>
-              </button>
+              <Item key={t} icon={PART_ICONS[t]} name={PARTS[t].name} hint={PARTS[t].blurb} on={placing === t} onPick={() => pick(t)} />
             ))}
             {g.battery && (
-              <button
-                className={`tray-item ${battery ? 'on' : ''}`}
-                style={{animationDelay: `${120 + order++ * 35}ms`}}
-                onPointerDown={(e) => {
-                  if (e.button !== 0) return;
+              <Item
+                icon={BATTERY_ICON}
+                name="Battery"
+                hint="A 2×18650 battery holder (7.4 V). Its lead plugs into the board's BAT connector."
+                on={!!battery}
+                onPick={() => {
                   ix.ghost = null;
                   actions.plugBattery();
                 }}
-                title="A 2×18650 battery holder (7.4 V). Its lead plugs into the board's BAT connector."
-              >
-                {BATTERY_ICON}
-                <span>Battery</span>
-              </button>
+              />
             )}
           </div>
-        </Fragment>
+        </Section>
       ))}
-      <div className="tray-title">Breadboards</div>
-      <div className="tray-grid">
-        {BOARD_ITEMS.map((b) => (
-          <button
-            key={b.size}
-            className={`tray-item ${placingBoard === b.size ? 'on' : ''}`}
-            style={{animationDelay: `${120 + order++ * 35}ms`}}
-            onPointerDown={(e) => {
-              if (e.button === 0) pickBoard(b.size);
+      <Section title="Breadboards">
+        <div className={GRID}>
+          {BOARD_ITEMS.map((b) => (
+            <Item
+              key={b.size}
+              icon={<BoardIcon size={b.size} />}
+              name={`${b.label} board`}
+              hint={`${BOARD_SPECS[b.size].name}: ${BOARD_SPECS[b.size].holes} holes. Put it on the desk next to the OBO PLAY.`}
+              on={placingBoard === b.size}
+              onPick={() => pickBoard(b.size)}
+            />
+          ))}
+        </div>
+      </Section>
+      <Section title="Tools">
+        <div className={GRID}>
+          <Item
+            icon={METER_ICON}
+            name="Multimeter"
+            hint="Put the red and black probes in two free holes or pins to test continuity, volts or resistance."
+            on={meterOn}
+            onPick={() => {
+              ix.ghost = null;
+              useStore.setState({meter: meterOn ? null : {mode: 'cont', red: null, black: null, next: 'red'}, placing: null, wiringFrom: null, selection: null});
             }}
-            title={`${BOARD_SPECS[b.size].name}: ${BOARD_SPECS[b.size].holes} holes. Put it on the desk next to the OBO PLAY.`}
-          >
-            <BoardIcon size={b.size} />
-            <span>{b.label} board</span>
-          </button>
-        ))}
-      </div>
-      <div className="tray-title">Tools</div>
-      <div className="tray-grid">
-        <button
-          className={`tray-item ${meterOn ? 'on' : ''}`}
-          style={{animationDelay: `${120 + order++ * 35}ms`}}
-          onPointerDown={(e) => {
-            if (e.button !== 0) return;
-            ix.ghost = null;
-            useStore.setState({meter: meterOn ? null : {mode: 'cont', red: null, black: null, next: 'red'}, placing: null, wiringFrom: null, selection: null});
-          }}
-          title="Put the red and black probes in two free holes or pins to test continuity, volts or resistance."
-        >
-          {METER_ICON}
-          <span>Multimeter</span>
-        </button>
-      </div>
-      <div className="tray-title">Wire</div>
-      <div className="swatches" role="radiogroup" aria-label="Wire colour">
-        {WIRE_COLORS.map((c) => (
-          <button
-            key={c}
-            role="radio"
-            aria-checked={wireColor === c}
-            className={`swatch ${wireColor === c ? 'on' : ''} ${c === 'auto' ? 'auto' : ''}`}
-            style={c === 'auto' ? undefined : {background: c}}
-            onClick={() => useStore.setState({wireColor: c})}
-            title={c === 'auto' ? 'Automatic: black for GND, red for power' : c}
-          >
-            {c === 'auto' ? 'A' : ''}
-          </button>
-        ))}
-      </div>
-    </aside>
+          />
+        </div>
+      </Section>
+      <Section title="Wire">
+        <div className="flex flex-wrap gap-2 px-1 pb-1" role="radiogroup" aria-label="Wire colour">
+          {WIRE_COLORS.map((c) => (
+            <Swatch key={c} color={c} on={wireColor === c} onPick={() => useStore.setState({wireColor: c})} />
+          ))}
+        </div>
+      </Section>
+    </div>
   );
+}
+
+function Swatch({color, name = color, on, onPick}: {color: string; name?: string; on: boolean; onPick: () => void}) {
+  const auto = color === 'auto';
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      aria-label={name}
+      title={auto ? 'Automatic: black for GND, red for power' : name}
+      className={`focus-ring size-6 rounded-full border text-[10px] font-extrabold text-white ${on ? 'ring-brand-teal ring-offset-card ring-2 ring-offset-1' : ''}`}
+      style={{background: auto ? 'conic-gradient(#ff3b30, #ffcc00, #34c759, #0a84ff, #bf5af2, #ff3b30)' : color}}
+      onClick={onPick}
+    >
+      {auto && 'A'}
+    </button>
+  );
+}
+
+function Chip({on, ...props}: {on: boolean} & React.ComponentProps<'button'>) {
+  return <Button size="xs" variant={on ? 'default' : 'outline'} aria-pressed={on} {...props} />;
 }
 
 // ---------------------------------------------------------------------------------- inspector
@@ -196,12 +193,12 @@ function DhtSliders({id, props}: {id: string; props: PartProps}) {
   const h = props.humidity ?? 55;
   return (
     <>
-      <label className="slider">
-        <span className="slider-value">🌡 {formatDht(props, t)} °C</span>
+      <label className="flex items-center gap-2 text-xs font-medium">
+        <span className="min-w-14 tabular-nums">🌡 {formatDht(props, t)} °C</span>
         <input type="range" min={r.t[0]} max={r.t[1]} step={r.step} value={t} aria-label="Temperature (°C)" onChange={(e) => actions.setProps(id, {tempC: +e.target.value}, false)} />
       </label>
-      <label className="slider">
-        <span className="slider-value">💧 {formatDht(props, h)} %</span>
+      <label className="flex items-center gap-2 text-xs font-medium">
+        <span className="min-w-14 tabular-nums">💧 {formatDht(props, h)} %</span>
         <input type="range" min={r.h[0]} max={r.h[1]} step={r.step} value={h} aria-label="Humidity (%)" onChange={(e) => actions.setProps(id, {humidity: +e.target.value}, false)} />
       </label>
     </>
@@ -214,6 +211,10 @@ function dhtModelProps(props: PartProps, dhtModel: 'dht11' | 'dht22'): PartProps
   const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
   return {dhtModel, tempC: clamp(props.tempC ?? 24, r.t), humidity: clamp(props.humidity ?? 55, r.h)};
 }
+
+const HINT = 'bg-card/90 pop-in rounded-xl border px-4 py-2 text-xs shadow-sm backdrop-blur';
+const KEY = 'bg-paper rounded border px-1.5 py-px text-[11px] font-semibold';
+const INSPECTOR = 'bg-card/90 pop-in flex max-w-190 flex-wrap items-center gap-3 rounded-2xl border px-3 py-2.5 shadow-sm backdrop-blur';
 
 export function Inspector() {
   const sel = useStore((s) => s.selection);
@@ -229,45 +230,46 @@ export function Inspector() {
   if (meter) return <Meter meter={meter} />;
   if (placingBoard)
     return (
-      <div className="hint" key="placing-board">
-        <span className="kbd">Click</span> a free spot on the desk to put the {BOARD_SPECS[placingBoard].name.toLowerCase()} · <span className="kbd">Esc</span> cancel
+      <div className={HINT} key="placing-board">
+        <kbd className={KEY}>Click</kbd> a free spot on the desk to put the {BOARD_SPECS[placingBoard].name.toLowerCase()} · <kbd className={KEY}>Esc</kbd> cancel
       </div>
     );
   if (board)
     return (
-      <div className="inspector" key={board.id}>
-        <div className="insp-icon">
+      <div className={INSPECTOR} key={board.id}>
+        <div className="bg-paper grid size-11 place-items-center rounded-xl">
           <BoardIcon size={board.size} />
         </div>
-        <div className="insp-body">
-          <div className="insp-title">{BOARD_SPECS[board.size].name}</div>
-          <div className="insp-blurb">{BOARD_SPECS[board.size].holes} holes. To move it, drag it by the groove down its middle: its parts and wires come along.</div>
+        <div className="max-w-75">
+          <div className="text-sm font-semibold">{BOARD_SPECS[board.size].name}</div>
+          <div className="text-muted-foreground text-xs">{BOARD_SPECS[board.size].holes} holes. To move it, drag it by the groove down its middle: its parts and wires come along.</div>
         </div>
-        <div className="insp-actions">
-          <button className="icon-btn danger" onClick={() => actions.remove(sel)} title="Delete (Del)">
-            {Icon.trash}
-          </button>
+        <div className="ml-auto flex gap-0.5">
+          <Button size="icon-sm" variant="ghost" className="text-tone-danger" onClick={() => actions.remove(sel)} title="Delete (Del)">
+            <Trash2 aria-hidden="true" />
+          </Button>
         </div>
       </div>
     );
   if (placing)
     return (
-      <div className="hint" key="placing">
-        <span className="kbd">Click</span> a spot on the breadboard to drop the {/[A-Z]{2}/.test(PARTS[placing.type].name) ? PARTS[placing.type].name : PARTS[placing.type].name.toLowerCase()} · <span className="kbd">R</span> rotate ·{' '}
-        <span className="kbd">Esc</span> cancel
+      <div className={HINT} key="placing">
+        <kbd className={KEY}>Click</kbd> a spot on the breadboard to drop the {/[A-Z]{2}/.test(PARTS[placing.type].name) ? PARTS[placing.type].name : PARTS[placing.type].name.toLowerCase()} · <kbd className={KEY}>R</kbd> rotate ·{' '}
+        <kbd className={KEY}>Esc</kbd> cancel
       </div>
     );
   if (wiring)
     return (
-      <div className="hint" key="wiring">
-        Now click the hole where the wire should end · <span className="kbd">Esc</span> cancel
+      <div className={HINT} key="wiring">
+        Now click the hole where the wire should end · <kbd className={KEY}>Esc</kbd> cancel
       </div>
     );
   if (sel?.kind === 'battery' && battery) return <BatteryInspector battery={battery} />;
   if (!sel || (!part && !wire))
     return (
-      <div className="hint" key="idle">
-        {Icon.wire} Click any hole to start a wire · pick a part on the left · drag to orbit, scroll to zoom
+      <div className={HINT} key="idle">
+        <Spline aria-hidden="true" className="text-brand-teal mr-1.5 inline size-4" />
+        Click any hole to start a wire, or pick a part · drag to orbit, scroll to zoom
       </div>
     );
 
@@ -275,18 +277,18 @@ export function Inspector() {
     const a = SOCKET_BY_ID.get(wire.a)!;
     const b = SOCKET_BY_ID.get(wire.b)!;
     return (
-      <div className="inspector" key={wire.id}>
-        <div className="insp-title">
-          Wire <span className="muted">{a.label} → {b.label}</span>
+      <div className={INSPECTOR} key={wire.id}>
+        <div className="text-sm font-semibold">
+          Wire <span className="text-muted-foreground font-normal">{a.label} → {b.label}</span>
         </div>
-        <div className="swatches">
+        <div className="flex flex-wrap items-center gap-1.5">
           {WIRE_COLORS.slice(1).map((c) => (
-            <button key={c} className={`swatch ${wire.color === c ? 'on' : ''}`} style={{background: c}} onClick={() => actions.setWireColor(wire.id, c)} aria-label={`Colour ${c}`} />
+            <Swatch key={c} color={c} on={wire.color === c} onPick={() => actions.setWireColor(wire.id, c)} />
           ))}
         </div>
-        <button className="icon-btn danger" onClick={() => actions.remove(sel)} title="Delete (Del)">
-          {Icon.trash}
-        </button>
+        <Button size="icon-sm" variant="ghost" className="text-tone-danger" onClick={() => actions.remove(sel)} title="Delete (Del)">
+          <Trash2 aria-hidden="true" />
+        </Button>
       </div>
     );
   }
@@ -294,90 +296,84 @@ export function Inspector() {
   const def = PARTS[part!.type];
   const p = part!;
   return (
-    <div className="inspector" key={p.id}>
-      <div className="insp-icon">{PART_ICONS[p.type]}</div>
-      <div className="insp-body">
-        <div className="insp-title">{def.name}</div>
-        <div className="insp-blurb">{def.blurb}</div>
+    <div className={INSPECTOR} key={p.id}>
+      <div className="bg-paper grid size-11 place-items-center rounded-xl">{PART_ICONS[p.type]}</div>
+      <div className="max-w-75">
+        <div className="text-sm font-semibold">{def.name}</div>
+        <div className="text-muted-foreground text-xs">{def.blurb}</div>
         <LegList part={p} />
       </div>
       {p.type === 'led' && (
-        <div className="chips">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(Object.keys(LED_COLORS) as LedColor[]).map((c) => (
-            <button
-              key={c}
-              className={`swatch ${p.props.color === c ? 'on' : ''}`}
-              style={{background: LED_COLORS[c].hex}}
-              onClick={() => actions.setProps(p.id, {color: c})}
-              aria-label={c}
-            />
+            <Swatch key={c} color={LED_COLORS[c].hex} name={c} on={p.props.color === c} onPick={() => actions.setProps(p.id, {color: c})} />
           ))}
         </div>
       )}
       {p.type === 'resistor' && (
-        <div className="chips">
+        <div className="flex flex-wrap items-center gap-1.5">
           {RESISTOR_VALUES.map((r) => (
-            <button key={r} className={`chip ${p.props.ohms === r ? 'on' : ''}`} onClick={() => actions.setProps(p.id, {ohms: r})}>
+            <Chip key={r} on={p.props.ohms === r} onClick={() => actions.setProps(p.id, {ohms: r})}>
               {formatOhms(r)}
-            </button>
+            </Chip>
           ))}
         </div>
       )}
       {p.type === 'neopixel' && (
-        <div className="chips">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(Object.entries(NEOPIXEL_SIZES) as [string, string][]).map(([n, label]) => (
-            <button key={n} className={`chip ${pixelCount(p.props) === +n ? 'on' : ''}`} onClick={() => actions.setProps(p.id, {pixels: +n as NeopixelSize})}>
+            <Chip key={n} on={pixelCount(p.props) === +n} onClick={() => actions.setProps(p.id, {pixels: +n as NeopixelSize})}>
               {label}
-            </button>
+            </Chip>
           ))}
         </div>
       )}
       {p.type === 'rgbled' && (
-        <div className="chips">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(['cathode', 'anode'] as const).map((c) => (
-            <button key={c} className={`chip ${(p.props.common ?? 'cathode') === c ? 'on' : ''}`} onClick={() => actions.setProps(p.id, {common: c})}>
+            <Chip key={c} on={(p.props.common ?? 'cathode') === c} onClick={() => actions.setProps(p.id, {common: c})}>
               Common {c} ({c === 'anode' ? '+' : '−'})
-            </button>
+            </Chip>
           ))}
         </div>
       )}
       {p.type === 'dht' && (
         <>
-          <div className="chips">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(['dht11', 'dht22'] as const).map((m) => (
-              <button key={m} className={`chip ${(p.props.dhtModel ?? 'dht11') === m ? 'on' : ''}`} onClick={() => actions.setProps(p.id, dhtModelProps(p.props, m))}>
+              <Chip key={m} on={(p.props.dhtModel ?? 'dht11') === m} onClick={() => actions.setProps(p.id, dhtModelProps(p.props, m))}>
                 {m.toUpperCase()}
-              </button>
+              </Chip>
             ))}
           </div>
           <DhtSliders id={p.id} props={p.props} />
         </>
       )}
       {p.type === 'pot' && (
-        <label className="slider">
+        <label className="flex items-center gap-2 text-xs font-medium">
           <span>Knob</span>
           <input type="range" min={0} max={1} step={0.01} value={p.props.pos ?? 0.5} onChange={(e) => actions.setProps(p.id, {pos: +e.target.value}, false)} />
         </label>
       )}
       {(p.type === 'ldr' || p.type === 'solar') && (
-        <label className="slider">
+        <label className="flex items-center gap-2 text-xs font-medium">
           <span>Light</span>
           <input type="range" min={0} max={1} step={0.01} value={p.props.light ?? 0.5} onChange={(e) => actions.setProps(p.id, {light: +e.target.value}, false)} />
         </label>
       )}
       {p.type === 'ultrasonic' && (
-        <label className="slider">
+        <label className="flex items-center gap-2 text-xs font-medium">
           <span>{Math.round(p.props.cm ?? 30)} cm</span>
           <input type="range" min={2} max={200} value={p.props.cm ?? 30} onChange={(e) => actions.setProps(p.id, {cm: +e.target.value}, false)} />
         </label>
       )}
-      <div className="insp-actions">
-        <button className="icon-btn" onClick={() => actions.rotatePart(p.id)} title="Rotate (R)">
-          {Icon.rotate}
-        </button>
-        <button className="icon-btn danger" onClick={() => actions.remove(sel)} title="Delete (Del)">
-          {Icon.trash}
-        </button>
+      <div className="ml-auto flex gap-0.5">
+        <Button size="icon-sm" variant="ghost" onClick={() => actions.rotatePart(p.id)} title="Rotate (R)">
+          <RotateCw aria-hidden="true" />
+        </Button>
+        <Button size="icon-sm" variant="ghost" className="text-tone-danger" onClick={() => actions.remove(sel)} title="Delete (Del)">
+          <Trash2 aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );
@@ -387,11 +383,11 @@ export function Inspector() {
 function LegList({part}: {part: Part}) {
   const socks = legSockets(part);
   return (
-    <div className="insp-legs">
+    <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] [&_b]:text-foreground [&_b]:font-mono">
       {PARTS[part.type].legs.map((l, i) => {
         const {text, sign} = legLabel(part.type, l.name, part.props);
         return (
-          <span key={l.name} className={`insp-leg ${sign === '+' ? 'plus' : sign === '-' ? 'minus' : ''}`}>
+          <span key={l.name} className={sign === '+' ? 'text-tone-danger-contrast' : sign === '-' ? 'text-foreground' : undefined}>
             {text} <b>{socks[i]?.label ?? 'not in a hole'}</b>
           </span>
         );
@@ -403,28 +399,28 @@ function LegList({part}: {part: Part}) {
 function BatteryInspector({battery}: {battery: Battery}) {
   const rails = boardRails(battery);
   return (
-    <div className="inspector" key="battery">
-      <div className="insp-icon">{BATTERY_ICON}</div>
-      <div className="insp-body">
-        <div className="insp-title">Battery holder (2 × 18650)</div>
-        <div className="insp-blurb">
+    <div className={INSPECTOR} key="battery">
+      <div className="bg-paper grid size-11 place-items-center rounded-xl">{BATTERY_ICON}</div>
+      <div className="max-w-75">
+        <div className="text-sm font-semibold">Battery holder (2 × 18650)</div>
+        <div className="text-muted-foreground text-xs">
           {packVolts(battery).toFixed(1)} V into BAT → {rails.v5.toFixed(1)} V rail → {rails.v33.toFixed(1)} V for the ESP32
           {rails.on ? '' : ': too low, it browns out'}
         </div>
       </div>
-      <label className="slider">
+      <label className="flex items-center gap-2 text-xs font-medium">
         <span>{Math.round(battery.charge * 100)}%</span>
         <input type="range" min={0} max={1} step={0.01} value={battery.charge} onChange={(e) => actions.setBattery({charge: +e.target.value})} aria-label="Charge" />
       </label>
-      <div className="chips">
-        <button className={`chip ${battery.usb ? 'on' : ''}`} onClick={() => actions.setBattery({usb: !battery.usb})}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Chip on={battery.usb} onClick={() => actions.setBattery({usb: !battery.usb})}>
           USB {battery.usb ? 'plugged in' : 'unplugged'}
-        </button>
+        </Chip>
       </div>
-      <div className="insp-actions">
-        <button className="icon-btn danger" onClick={() => actions.remove({kind: 'battery', id: 'battery'})} title="Unplug (Del)">
-          {Icon.trash}
-        </button>
+      <div className="ml-auto flex gap-0.5">
+        <Button size="icon-sm" variant="ghost" className="text-tone-danger" onClick={() => actions.remove({kind: 'battery', id: 'battery'})} title="Unplug (Del)">
+          <Trash2 aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );
@@ -475,37 +471,37 @@ function Meter({meter}: {meter: NonNullable<State['meter']>}) {
   }
   const set = (m: Partial<NonNullable<State['meter']>>) => useStore.setState({meter: {...meter, ...m}});
   const probe = (which: 'red' | 'black', at: string | null) => (
-    <button className={`chip probe-chip ${next === which ? 'on' : ''}`} onClick={() => set({next: which})} title={`Next tap places the ${which} probe`}>
-      <i className={`probe-dot ${which}`} />
+    <Chip on={next === which} onClick={() => set({next: which})} title={`Next tap places the ${which} probe`}>
+      <i className="size-2.5 rounded-full border" style={{background: which === 'red' ? '#e5322b' : '#26272b'}} />
       {at ? SOCKET_BY_ID.get(at)!.label : which === 'red' ? 'Red' : 'Black'}
-    </button>
+    </Chip>
   );
   return (
-    <div className="inspector meter" key="meter">
-      <div className="insp-icon">{METER_ICON}</div>
-      <div className="meter-main">
+    <div className={INSPECTOR} key="meter">
+      <div className="bg-paper grid size-11 place-items-center rounded-xl">{METER_ICON}</div>
+      <div className="flex w-36 flex-col gap-1">
         <div className={`meter-lcd ${connected ? 'ok' : ''}`} aria-live="polite">
           {reading}
         </div>
-        <div className="insp-blurb">{note}</div>
+        <div className="text-muted-foreground text-xs">{note}</div>
       </div>
-      <div className="meter-ctl">
-        <div className="chips" role="radiogroup" aria-label="Meter mode">
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Meter mode">
           {METER_MODES.map((m) => (
-            <button key={m.id} role="radio" aria-checked={mode === m.id} className={`chip ${mode === m.id ? 'on' : ''}`} onClick={() => set({mode: m.id})}>
+            <Chip key={m.id} on={mode === m.id} onClick={() => set({mode: m.id})}>
               {m.label}
-            </button>
+            </Chip>
           ))}
         </div>
-        <div className="chips">
+        <div className="flex flex-wrap items-center gap-1.5">
           {probe('red', red)}
           {probe('black', black)}
         </div>
       </div>
-      <div className="insp-actions">
-        <button className="icon-btn" onClick={() => useStore.setState({meter: null})} title="Put the meter away (Esc)" aria-label="Put the meter away">
-          {Icon.close}
-        </button>
+      <div className="ml-auto flex gap-0.5">
+        <Button size="icon-sm" variant="ghost" onClick={() => useStore.setState({meter: null})} title="Put the meter away (Esc)" aria-label="Put the meter away">
+          <X aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );
@@ -552,165 +548,35 @@ export function SocketTooltip() {
   );
 }
 
-// ---------------------------------------------------------------------------------- warnings + toast
+// ---------------------------------------------------------------------------------- warnings
+
+const TONE = {danger: 'danger', warn: 'warning', info: 'info'} as const;
 
 export function Warnings() {
   const warnings = useStore((s) => s.warnings);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const shown = warnings.filter((w) => !hidden.has(w.key)).slice(0, 3);
   return (
-    <div className="warnings" aria-live="polite">
+    <div className="pointer-events-none absolute top-2 right-13 left-24 z-15 flex flex-col items-center gap-2" aria-live="polite">
       {shown.map((w) => (
-        <div key={w.key} className={`warn warn-${w.level}`} onClick={() => w.partId && useStore.setState({selection: {kind: 'part', id: w.partId}})}>
-          <span className="warn-dot" />
-          <span>{w.text}</span>
-          <button
-            className="warn-x"
-            aria-label="Dismiss"
-            onClick={(e) => {
-              e.stopPropagation();
-              setHidden(new Set(hidden).add(w.key));
-            }}
-          >
-            {Icon.close}
-          </button>
-        </div>
+        <Alert key={w.key} tone={TONE[w.level]} role={undefined} className="bg-card! pop-in pointer-events-auto max-w-140 cursor-pointer py-2 pr-2 text-xs shadow-sm" onClick={() => w.partId && useStore.setState({selection: {kind: 'part', id: w.partId}})}>
+          <span className="flex items-start gap-2">
+            <span className="flex-1">{w.text}</span>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              className="-my-0.5"
+              aria-label="Dismiss"
+              onClick={(e) => {
+                e.stopPropagation();
+                setHidden(new Set(hidden).add(w.key));
+              }}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </span>
+        </Alert>
       ))}
     </div>
-  );
-}
-
-export function BoardControls() {
-  const view = useStore((s) => s.view.name);
-  const canUndo = useZustand(useStore.temporal, (s) => s.pastStates.length > 0);
-  const canRedo = useZustand(useStore.temporal, (s) => s.futureStates.length > 0);
-  return (
-    <div className="view-ctl" role="toolbar" aria-label="Board" data-preview-side="left">
-      <button className="icon-btn" data-preview="undo" onClick={actions.undo} disabled={!canUndo} title="Undo (⌘/Ctrl + Z)">
-        {Icon.undo}
-      </button>
-      <button className="icon-btn" data-preview="redo" onClick={actions.redo} disabled={!canRedo} title="Redo (⌘/Ctrl + Shift + Z)">
-        {Icon.redo}
-      </button>
-      <i className="view-ctl-sep" />
-      <button className={`icon-btn ${view === 'angle' ? 'on' : ''}`} data-preview="angle" onClick={() => actions.setView('angle')} title="3D view (1)">
-        {Icon.cube}
-      </button>
-      <button className={`icon-btn ${view === 'top' ? 'on' : ''}`} data-preview="top" onClick={() => actions.setView('top')} title="Top view (2)">
-        {Icon.top}
-      </button>
-    </div>
-  );
-}
-
-export function CopyCode() {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(t);
-  }, [copied]);
-  return (
-    <button
-      className="copy-btn"
-      onClick={() =>
-        navigator.clipboard.writeText(useStore.getState().code).then(
-          () => setCopied(true),
-          () => toast('Couldn’t copy. Select the code and press ⌘/Ctrl + C.'),
-        )
-      }
-    >
-      {copied ? Icon.check : Icon.copy}
-      {copied ? 'Copied' : 'Copy'}
-    </button>
-  );
-}
-
-export function Toast() {
-  const toast = useStore((s) => s.toast);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    let hide: ReturnType<typeof setTimeout>;
-    const unsubscribe = useStore.subscribe((s, p) => {
-      if (s.toast === p.toast) return;
-      clearTimeout(hide);
-      setVisible(true);
-      hide = setTimeout(() => setVisible(false), 2400);
-    });
-    return () => {
-      unsubscribe();
-      clearTimeout(hide);
-    };
-  }, []);
-  if (!toast) return null;
-  return (
-    <div className={`toast ${visible ? 'in' : ''}`} role="status">
-      {toast.text}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------------- console
-
-export function Console() {
-  const lines = useStore((s) => s.console);
-  const run = useStore((s) => s.run);
-  const waiting = useStore((s) => s.awaitingInput);
-  const [open, setOpen] = useState(true);
-  const [draft, setDraft] = useState('');
-  const box = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const live = run === 'running' || run === 'booting';
-  useEffect(() => {
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [lines, open]);
-  useEffect(() => useStore.subscribe((s, p) => s.awaitingInput && !p.awaitingInput && setOpen(true)), []);
-  useEffect(() => {
-    if (waiting && open) field.current?.focus({preventScroll: true});
-  }, [waiting, open]);
-  return (
-    <section className={`console ${open ? 'open' : ''}`}>
-      <div className="console-head">
-        <button className="console-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <span className="chev" />
-          <span>Serial monitor</span>
-        </button>
-        <span className="muted">{lines.length ? `${lines.length} lines` : ''}</span>
-        <button className="console-clear" onClick={() => useStore.setState({console: []})} disabled={!lines.length}>
-          Clear
-        </button>
-      </div>
-      <div className="console-body" ref={box}>
-        {lines.length === 0 && <div className="muted">Output from print() shows up here.</div>}
-        {lines.map((l, i) => (
-          <div key={i} className={`ln ln-${l.kind}`}>
-            {l.text}
-          </div>
-        ))}
-      </div>
-      {open && (
-        <form
-          className={`console-input ${waiting ? 'is-waiting' : ''}`}
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendInput(draft);
-            setDraft('');
-          }}
-        >
-          <span aria-hidden>›</span>
-          <input
-            ref={field}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            disabled={!live}
-            aria-label="Send a line to your program"
-            placeholder={waiting ? 'Your program is waiting: type and press Enter' : live ? 'Type a line for input()' : 'Run a program to type here'}
-            spellCheck={false}
-            autoComplete="off"
-            enterKeyHint="send"
-          />
-        </form>
-      )}
-    </section>
   );
 }

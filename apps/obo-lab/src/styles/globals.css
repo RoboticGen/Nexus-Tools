@@ -1,0 +1,13 @@
+@import 'tailwindcss';
+@import '@nexus-tools/design-system/styles/theme.css';
+@import './board.css';
+
+/*
+  Tailwind v4 finds class names by scanning source files, and it only scans the
+  app by default — so the design-system package has to be named explicitly or
+  every utility used inside its components is dropped from the build.
+
+  `@source` paths resolve relative to THIS file, which is why the scan lives
+  here and not in the package's own theme.css.
+*/
+@source '../../../../packages/design-system/src/**/*.{ts,tsx}';

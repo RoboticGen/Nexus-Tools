@@ -2,10 +2,11 @@
 // One pops up next to Obo the first time a student uses a part it explains; the Learn menu
 // replays any of them. Easy to mute or close, and never shown twice on its own.
 
+import {Button} from '@nexus-tools/design-system/components/ui/button';
+import {Volume2, VolumeX, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 
 import {useStore} from '../store';
-import {Icon} from './icons';
 
 import type {PartType} from '../circuit/parts';
 
@@ -61,21 +62,20 @@ export function VideoCard() {
   }, [v?.id]);
   if (!v) return null;
   return (
-    <div className="video-card" role="dialog" aria-label={v.title} key={v.id}>
-      <div className="video-head">
-        <span className="video-kicker">Learn with Obo</span>
-        <strong>{v.title}</strong>
-        <button className="icon-btn" onClick={() => setMuted(!muted)} aria-label={muted ? 'Unmute' : 'Mute'}>
-          {muted ? Icon.mute : Icon.sound}
-        </button>
-        <button className="icon-btn" onClick={close} aria-label="Close video">
-          {Icon.close}
-        </button>
+    <div className="bg-card pop-in absolute right-2 bottom-26 z-18 w-[min(420px,calc(100%-1rem))] rounded-2xl border p-2.5 shadow-lg" role="dialog" aria-label={v.title} key={v.id}>
+      <div className="flex items-center gap-1 pb-2 pl-1.5">
+        <strong className="flex-1 text-sm">{v.title}</strong>
+        <Button size="icon-sm" variant="ghost" onClick={() => setMuted(!muted)} aria-label={muted ? 'Unmute' : 'Mute'}>
+          {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+        </Button>
+        <Button size="icon-sm" variant="ghost" onClick={close} aria-label="Close video">
+          <X aria-hidden="true" />
+        </Button>
       </div>
-      <video ref={el} src={`/videos/${v.id}.mp4`} poster={`/videos/${v.id}.jpg`} muted={muted} playsInline controls onEnded={close} crossOrigin="anonymous">
+      <video ref={el} src={`/videos/${v.id}.mp4`} poster={`/videos/${v.id}.jpg`} muted={muted} playsInline controls onEnded={close} crossOrigin="anonymous" className="aspect-video w-full rounded-xl bg-black">
         <track kind="captions" src={`/videos/${v.id}.vtt`} srcLang="en" label="English" default />
       </video>
-      <p>{v.caption}</p>
+      <p className="text-muted-foreground mx-1.5 mt-2 text-xs">{v.caption}</p>
     </div>
   );
 }

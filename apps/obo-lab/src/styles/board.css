@@ -1,0 +1,680 @@
+/* What no other tool has: the board's surroundings, Obo and his moves, and the circuit diagram.
+   Everything else is styled with the design system; the colours here are its colours too. */
+
+:root {
+  --dia-ink: var(--foreground);
+  --dia-ink-soft: #8a98a6;
+  --dia-fill: var(--card);
+  --dia-grid: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --ease-soft: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-back: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.pop-in {
+  animation: pop-in 420ms var(--ease-back) both;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* the board */
+.stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--muted);
+}
+.stage canvas {
+  touch-action: none;
+}
+.dock {
+  position: absolute;
+  left: 12px;
+  right: 112px; /* Obo's corner */
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.dock > * {
+  pointer-events: auto;
+}
+input[type='range'] {
+  accent-color: var(--brand-teal);
+  width: 140px;
+}
+.tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--pane);
+  color: #fff;
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  box-shadow: 0 8px 22px rgba(2, 47, 73, 0.3);
+  animation: fade 160ms var(--ease-soft);
+  will-change: transform;
+}
+.tip span {
+  color: #a9d9e6;
+}
+.tip em {
+  font-style: normal;
+  font-family: ui-monospace, monospace;
+  color: #7ee2a8;
+  font-weight: 600;
+}
+.sensor-chips {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+.sensor-chip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  will-change: transform;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--card) 88%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 14px rgba(2, 47, 73, 0.18);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--foreground);
+  white-space: nowrap;
+  user-select: none;
+}
+.sensor-chip input[type='range'] {
+  width: 90px;
+}
+.sensor-chip button {
+  border: 0;
+  background: var(--muted);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-weight: 700;
+  font-size: 11.5px;
+  transition: background 160ms, color 160ms;
+  cursor: pointer;
+}
+.sensor-chip button.chip-on {
+  background: var(--brand-gold);
+  color: var(--brand-navy);
+}
+
+/* Obo in the corner */
+.guide {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  z-index: 16;
+  pointer-events: none;
+  /* entrance lives here, not on the button, so the cheer swapping the button's animation can't replay it */
+  animation: slide-up 700ms var(--ease-back) 400ms both;
+}
+.guide-obo {
+  pointer-events: auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  filter: drop-shadow(0 8px 14px rgba(2, 47, 73, 0.25));
+  transition: transform 260ms var(--ease-back);
+}
+.guide-obo:hover {
+  transform: scale(1.08) rotate(-3deg);
+}
+.guide-bubble {
+  pointer-events: auto;
+  position: relative;
+  max-width: 300px;
+  margin-bottom: 64px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 6px 10px 14px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--card);
+  border: 2px solid var(--brand-gold);
+  box-shadow: 0 8px 28px rgb(2 47 73 / 0.14);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+  line-height: 1.4;
+  animation: bubble-in 420ms var(--ease-back) both;
+}
+.guide-bubble.is-oops {
+  border-color: var(--brand-coral);
+}
+.guide-bubble.is-cheer {
+  padding: 8px 18px;
+  border-color: var(--brand-navy);
+  border-radius: 999px;
+  background: var(--brand-navy);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+}
+.dark .guide-bubble.is-cheer {
+  border-color: var(--brand-teal);
+  background: var(--brand-teal);
+}
+.guide-obo.is-cheering {
+  transform-origin: 50% 100%;
+  animation: guide-pop 520ms var(--ease-back);
+}
+@keyframes guide-pop {
+  40% {
+    transform: translateY(-14px) scale(1.1);
+  }
+}
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translate(16px, 10px) scale(0.85);
+  }
+}
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+
+/* Obo Junior's moves */
+.obo {
+  overflow: visible;
+  display: block;
+}
+.obo g {
+  transform-box: view-box;
+}
+.obo-arm-l {
+  transform-origin: 540px 840px;
+}
+.obo-arm-r {
+  transform-origin: 1040px 840px;
+}
+.obo-head {
+  transform-origin: 790px 820px;
+}
+.obo-eyes {
+  transform-origin: 790px 590px;
+  animation: obo-blink 4.2s infinite;
+}
+.obo-all {
+  transform-origin: 790px 1200px;
+}
+.obo-idle .obo-all,
+.obo-wave .obo-all {
+  animation: obo-float 3.2s var(--ease-inout) infinite;
+}
+.obo-wave .obo-arm-r {
+  animation: obo-wave 0.9s var(--ease-inout) infinite;
+}
+.obo-cheer .obo-arm-l {
+  animation: obo-cheer-l 0.6s var(--ease-inout) infinite alternate;
+}
+.obo-cheer .obo-arm-r {
+  animation: obo-cheer-r 0.6s var(--ease-inout) infinite alternate;
+}
+.obo-cheer .obo-all {
+  animation: obo-hop 0.6s var(--ease-soft) infinite alternate;
+}
+.obo-think .obo-head {
+  animation: obo-tilt 2.4s var(--ease-inout) infinite;
+}
+.obo-oops .obo-head {
+  transform: rotate(-8deg);
+  transition: transform 400ms var(--ease-back);
+}
+.obo-oops .obo-arm-l {
+  transform: rotate(18deg);
+}
+.obo-oops .obo-arm-r {
+  transform: rotate(-18deg);
+}
+.obo-oops .obo-all {
+  animation: obo-shake 0.5s var(--ease-soft) 1;
+}
+@keyframes obo-blink {
+  0%,
+  46%,
+  50%,
+  100% {
+    transform: scaleY(1);
+  }
+  48% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes obo-float {
+  50% {
+    transform: translateY(-26px);
+  }
+}
+@keyframes obo-wave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-28deg);
+  }
+}
+@keyframes obo-cheer-l {
+  from {
+    transform: rotate(10deg);
+  }
+  to {
+    transform: rotate(38deg);
+  }
+}
+@keyframes obo-cheer-r {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(-38deg);
+  }
+}
+@keyframes obo-hop {
+  from {
+    transform: translateY(0) scale(1.03, 0.97);
+  }
+  to {
+    transform: translateY(-90px) scale(0.98, 1.02);
+  }
+}
+@keyframes obo-tilt {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+@keyframes obo-shake {
+  25% {
+    transform: translateX(-24px);
+  }
+  50% {
+    transform: translateX(20px);
+  }
+  75% {
+    transform: translateX(-10px);
+  }
+}
+
+/* circuit diagram */
+.stage.show-diagram .dock,
+.stage.show-diagram .sensor-chips {
+  display: none;
+}
+.diagram {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--dia-grid) 1px, transparent 1px), linear-gradient(90deg, var(--dia-grid) 1px, transparent 1px);
+  background-size: 22px 22px;
+  animation: dia-in 320ms var(--ease-soft);
+}
+@keyframes dia-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+.diagram-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 22px 6px;
+}
+.diagram-head .dia-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.diagram-head strong {
+  font-size: 17px;
+  color: var(--foreground);
+}
+.diagram-head span {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.diagram-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 10px 22px 120px;
+}
+.diagram-scroll svg {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  overflow: visible;
+  font-family: inherit;
+}
+.diagram-empty {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.diagram-empty svg {
+  width: 54px;
+  height: 54px;
+}
+.dia-line {
+  stroke: var(--wire);
+  fill: var(--wire);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: opacity 160ms, stroke-width 160ms;
+}
+.dia-line path:not(.dia-hitline) {
+  fill: none;
+}
+.dia-line .dia-hitline {
+  stroke: transparent;
+  stroke-width: 14;
+}
+.dia-lines.dim .dia-line:not(.hot) {
+  opacity: 0.22;
+}
+.dia-line.hot {
+  stroke-width: 4.5;
+}
+.dia-line path:not(.dia-hitline),
+.dia-line circle {
+  paint-order: stroke;
+  filter: drop-shadow(0 0 0.6px var(--dia-ink-soft));
+}
+.dia-part .dia-hit {
+  fill: transparent;
+  transition: fill 160ms;
+}
+.dia-part.hot .dia-hit,
+.dia-part.hot .dia-box {
+  fill: color-mix(in oklab, var(--brand-teal) 15%, transparent);
+}
+.dia-box {
+  fill: var(--dia-fill);
+  stroke: var(--dia-ink);
+  stroke-width: 2;
+  transition: fill 160ms;
+}
+.dia-name {
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--foreground);
+}
+.dia-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  fill: var(--muted-foreground);
+}
+.dia-pol {
+  font-size: 13px;
+  font-weight: 800;
+  fill: var(--muted-foreground);
+}
+.dia-pin {
+  fill: var(--dia-ink);
+}
+.dia-pinlabel {
+  font-size: 11px;
+  font-weight: 650;
+  fill: var(--muted-foreground);
+}
+.dia-volt {
+  font-size: 10.5px;
+  font-weight: 800;
+  fill: var(--tone-danger);
+}
+.dia-open {
+  stroke: var(--tone-danger);
+  stroke-width: 2;
+  fill: none;
+}
+.dia-open circle {
+  fill: rgba(255, 69, 58, 0.12);
+  animation: dia-pulse 1.6s var(--ease-inout) infinite;
+}
+.dia-open text {
+  stroke: none;
+  fill: var(--tone-danger);
+  font-size: 12px;
+  font-weight: 800;
+}
+@keyframes dia-pulse {
+  50% {
+    fill: rgba(255, 69, 58, 0.3);
+  }
+}
+.dia-glow {
+  filter: blur(5px);
+}
+.dia-switch {
+  transition: transform 140ms var(--ease-back);
+}
+.dia-wave {
+  animation: dia-wave 0.6s ease-in-out infinite alternate;
+}
+@keyframes dia-wave {
+  to {
+    opacity: 0.35;
+  }
+}
+.dia-board {
+  fill: var(--brand-navy);
+  stroke: #0d4a6e;
+  stroke-width: 2;
+}
+.dia-board-title {
+  font-size: 18px;
+  font-weight: 800;
+  fill: #fff;
+}
+.dia-board-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  fill: #9fc4d8;
+}
+.dia-board-pin {
+  fill: #0d4a6e;
+  stroke: #2a6f93;
+  transition: fill 200ms;
+}
+.dia-board-pin.high {
+  fill: var(--brand-gold);
+  stroke: var(--brand-gold);
+}
+.dia-board-pinlabel {
+  font-size: 11.5px;
+  font-weight: 800;
+  fill: #fff;
+  font-family: ui-monospace, monospace;
+}
+.dia-board-pin.high + .dia-board-pinlabel {
+  fill: var(--brand-navy);
+}
+.diagram-hint {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  max-width: min(560px, 80%);
+  transform: translate(-50%, -6px);
+  opacity: 0;
+  pointer-events: none;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--pane);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  transition: opacity 160ms, transform 200ms var(--ease-soft);
+}
+.diagram-hint.in {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.diagram-legend {
+  /* sits on Obo's baseline at Obo's height, ending just before him */
+  position: absolute;
+  left: 18px;
+  right: 124px;
+  bottom: 12px;
+  min-height: 81px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  align-content: center;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 8px 16px;
+  list-style: none;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--card) 88%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 28px rgb(2 47 73 / 0.14);
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.diagram-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.diagram-scroll svg.zoomed {
+  overflow: hidden;
+}
+.diagram-scroll svg:active {
+  cursor: grabbing;
+}
+.dia-line .dia-flow {
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-dasharray: 1.5 9;
+  stroke-linecap: round;
+  filter: none;
+  opacity: 0.9;
+  animation: dia-flow 0.7s linear infinite;
+  pointer-events: none;
+}
+@keyframes dia-flow {
+  to {
+    stroke-dashoffset: -10.5;
+  }
+}
+
+/* multimeter */
+.meter-lcd {
+  font-family: ui-monospace, monospace;
+  font-size: 22px;
+  font-weight: 650;
+  text-align: right;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #1f2a1f;
+  color: #7ee2a8;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+.meter-lcd.ok {
+  color: #c9ffdf;
+  text-shadow: 0 0 8px rgba(48, 209, 88, 0.8);
+}
+.sensor-chip button.chip-reading {
+  background: transparent;
+  padding: 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the card by a hovered, focused or long-pressed button, showing what it does */
+.btn-preview {
+  position: fixed;
+  z-index: 60;
+  width: 184px;
+  padding: 8px 8px 10px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 18px 50px rgb(2 47 73 / 0.22), 0 0 0 1px var(--border);
+  pointer-events: none;
+  animation: btn-preview-in 0.12s ease-out;
+}
+.btn-preview svg {
+  display: block;
+  border-radius: 10px;
+  background: var(--muted);
+}
+.btn-preview strong {
+  display: block;
+  margin: 8px 4px 2px;
+  font-size: 14px;
+  color: var(--foreground);
+}
+.btn-preview span {
+  display: block;
+  margin: 0 4px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+@keyframes btn-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+button[data-preview] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

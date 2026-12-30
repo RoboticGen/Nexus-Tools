@@ -18,7 +18,7 @@ pnpm build:obo-lab
 - **Load a lesson** from *Examples*. Basics: Blink, LED fade, Push button, Potentiometer, Hello OLED.
   Projects: Traffic light, Knight Rider, Mood lamp, Buzzer melody, Night light, Smart bin, Motion
   alarm. Each one is already wired, so students can press Run first and take it apart afterwards.
-- **Build circuits.** Pick a part in the tray and click the breadboard to drop it. A part only
+- **Build circuits.** Pick a part in the *Parts* tab and click the breadboard to drop it. A part only
   drops where every leg lands in a free hole. Click a hole, then another hole, to add a jumper.
   Hovering a hole lights up every hole connected to it and shows its voltage. Wires connected to
   GND are coloured black and wires connected to power are red automatically.
@@ -28,7 +28,7 @@ pnpm build:obo-lab
   KiCad 10 library models; the HC-SR04 is obo-pcbs' own model; the knob and PIR modules and the
   SG90 servo match the kit. Big parts block the holes under them, parts can't be dropped on top
   of each other or on wires, and wires arch over parts in their way.
-- **Circuit diagram** (top bar, or key 4). The same circuit as a friendly 2D diagram: the DevKit
+- **Circuit diagram** (above the board, or key 4). The same circuit as a friendly 2D diagram: the DevKit
   with the pins in use, simple symbols for every part, and one line per connection in the colour
   of its wire, so students can check their wiring and learn how diagrams work. Legs that aren't
   connected show a red “?”. While the code runs, LEDs glow and the button can be pressed there.
@@ -44,6 +44,8 @@ pnpm build:obo-lab
 - **Run on batteries.** *Battery* plugs a 2×18650 holder into the board's BAT connector. Unplug USB
   and run the charge down: BAT goes through a diode and a 5 V regulator, so the 5 V rail sags first
   (the ultrasonic sensor stops working), then the ESP32 browns out.
+- **Use a real OBO PLAY** over USB, with the same buttons as the other Nexus Tools: run, save, device
+  files, REPL and flasher. The OLED driver is copied to the board if the program needs it.
 - Undo and redo, rotate (R), delete (Del), and the camera views (1 = 3D, 2 = top). Work is saved in
   the browser automatically.
 
@@ -60,7 +62,7 @@ pnpm build:obo-lab
 | Power | `src/circuit/power.ts` | The board's power path from the PCB: BAT → SS34 diode → AMS1117-5.0 → 5 V rail → the DevKit's AMS1117-3.3. Gives the solver its rail voltages from USB or the 2×18650 pack's charge. |
 | MicroPython | `src/sim/worker.ts`, `src/sim/python/*` | The official MicroPython WebAssembly port runs in a Web Worker, using the `settrace` build so the running line can be shown. `machine` (Pin, PWM, ADC, SoftI2C/I2C, `time_pulse_us`) talks to the page through a `SharedArrayBuffer`, and `time.sleep` blocks with `Atomics.wait`. The OLED is emulated at the SSD1306 command level, so both the standard `ssd1306` driver and the SDK's own `boot.py` driver work unchanged. |
 | 3D | `src/scene/*` | three.js through React Three Fiber, with every model built from primitives (no model downloads). The scene renders only when something changes (`frameloop="demand"`). Simulation output is read inside `useFrame` rather than through React state, and LED glow uses additive sprites instead of post-processing. |
-| UI | `src/ui/*`, `src/styles.css` | The editor is the shared `@nexus-tools/monaco-editor`. Colours come from the RoboticGen brand hub (navy `#022F49`, cyan `#219CBC`). Easing curves and springs are in `src/motion.ts`. |
+| UI | `src/App.tsx`, `src/ui/*`, `src/styles/board.css` | The header, panels, code editor, output and USB are `@nexus-tools/design-system`, styled with Tailwind. `board.css` holds only what no other tool has: Obo's moves, the labels over the board and the circuit diagram. Easing curves and springs are in `src/motion.ts`. |
 | Branding | `src/brand/`, `public/brand/` | RoboticGen Academy logo and palette (Obo Yellow `#FDB713`, Cyan `#219CBC`, Navy `#022F49`) and Obo Junior from `RoboticGen/rgen-brand-hub`. Obo's official SVG is split into arms, head, eyes and body so he can wave, blink, cheer and look worried (`src/brand/Obo.tsx`). |
 | Obo | `src/ui/OboGuide.tsx`, `src/ui/Splash.tsx` | Obo welcomes students on the loading screen, sits in the corner with tips (click him), explains errors, and cheers "It works!" the first time a circuit comes alive. |
 

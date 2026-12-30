@@ -1,3 +1,4 @@
+import {toast as notify} from 'sonner';
 import {temporal} from 'zundo';
 import {create} from 'zustand';
 
@@ -10,14 +11,11 @@ import type {Problem} from './circuit/check';
 import type {MeterMode} from './circuit/meter';
 import type {Battery} from './circuit/power';
 import type {Warning, Wire} from './circuit/solve';
-import type {KitState} from './device/kit';
-
 
 export type Selection = {kind: 'part' | 'wire' | 'board' | 'battery'; id: string} | null;
 export type RunState = 'idle' | 'booting' | 'running' | 'done' | 'error';
-/** `open`: the program printed this line without a newline yet, so more text joins it; `dev`:
- *  printed by a real OBO PLAY on the USB cable */
-export type ConsoleLine = {kind: 'out' | 'err' | 'sys' | 'dev'; text: string; open?: boolean};
+/** `open`: the program printed this line without a newline yet, so more text joins it */
+export type ConsoleLine = {kind: 'out' | 'err' | 'sys'; text: string; open?: boolean};
 export type CameraView = 'angle' | 'top' | 'front' | 'code';
 
 type Circuit = {parts: Part[]; wires: Wire[]; boards: Breadboard[]};
@@ -47,7 +45,6 @@ export type State = Circuit & {
   currentLine: number | null;
   warnings: Warning[];
   view: {name: CameraView; nonce: number};
-  toast: {text: string; nonce: number} | null;
   celebrate: number;
   /** what Obo is saying in the corner */
   tip: {text: string; mood: 'wave' | 'oops' | 'think' | 'cheer'} | null;
@@ -56,7 +53,6 @@ export type State = Circuit & {
   /** the code the current run started with */
   ranCode: string | null;
   paused: {line: number; vars: [string, string][]} | null;
-  theme: 'light' | 'dark';
   /** a how-to video to show (topic id), and which ones the student has already seen */
   video: string | null;
   seenVideos: string[];
@@ -64,8 +60,6 @@ export type State = Circuit & {
   diagram: boolean;
   /** wiring problems found when Run was pressed, waiting for "fix it" or "run anyway" */
   preflight: {problems: Problem[]; stepping: boolean} | null;
-  /** the real OBO PLAY on a USB cable (device/kit.ts) */
-  kit: KitState;
 };
 
 const SAVE_KEY = 'obo-play-sim:v1';
@@ -125,18 +119,15 @@ export const useStore = create<State>()(
     currentLine: null,
     warnings: [],
     view: {name: 'angle', nonce: 0},
-    toast: null,
     celebrate: 0,
     tip: null,
     breakpoints: [],
     ranCode: null,
     paused: null,
-    theme: initialTheme(),
     video: null,
     seenVideos: readJSON('obo-play-sim:seen', [] as string[]),
     diagram: false,
     preflight: null,
-    kit: {status: 'off'},
     }),
     // undo and redo are for the circuit only
     {
@@ -156,15 +147,8 @@ function readJSON<T>(key: string, fallback: T): T {
   }
 }
 
-function initialTheme(): 'light' | 'dark' {
-  const saved = readJSON<string | null>('obo-play-sim:theme', null);
-  if (saved === 'light' || saved === 'dark') return saved;
-  return typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
 useStore.subscribe((s, p) => {
   try {
-    if (s.theme !== p.theme) localStorage.setItem('obo-play-sim:theme', JSON.stringify(s.theme));
     if (s.seenVideos !== p.seenVideos) localStorage.setItem('obo-play-sim:seen', JSON.stringify(s.seenVideos));
   } catch {
     /* storage blocked: preferences last for this visit only */
@@ -337,9 +321,9 @@ export const actions = {
       parts: parts.map((p) => (legSockets(p)[0]?.board === id ? {...p, x: p.x + dx, z: p.z + dz} : p)),
     });
   },
-  clearBoard() {
-    set({parts: [], wires: [], boards: []});
-    set({selection: null});
+  /** an empty board and program */
+  clearAll() {
+    set({parts: [], wires: [], boards: [], battery: null, code: 'from machine import Pin\nimport time\n\n', projectName: 'My project', selection: null, errorLine: null, console: []});
   },
   loadExample(id: string) {
     const ex = EXAMPLES.find((e) => e.id === id);
@@ -379,7 +363,7 @@ export const actions = {
 };
 
 export function toast(text: string) {
-  set({toast: {text, nonce: (get().toast?.nonce ?? 0) + 1}});
+  notify.info(text);
 }
 
 /** wire colour picked automatically from what it connects, like a tidy student would */

@@ -169,14 +169,14 @@ print("Timers running. main.py is done, but the LEDs keep blinking.")
     id: 'guess',
     title: 'Guess the number',
     group: 'Basics',
-    summary: 'input() reads your guesses from the serial monitor. Win to light the LED.',
+    summary: 'input() reads the guesses you type under the output. Win to light the LED.',
     ...circuit((c) => {
       c.power();
       c.led('h1:D2', 3, 'green');
     }),
     code: `"""
 Guess the number.
-Type your guesses in the serial monitor and press Enter.
+Type your guesses under the output and press Enter.
 The green LED lights up when you get it right.
 """
 import random

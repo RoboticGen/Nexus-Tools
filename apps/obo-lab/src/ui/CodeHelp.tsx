@@ -1,10 +1,13 @@
-// The MicroPython editor, with the lines the program is on or failed at, breakpoints, and suggestions
-// for the OBO PLAY API so students discover Pin, PWM, ADC and the OLED methods.
+// What the code editor knows about a program: the lines it is on or failed at, breakpoints, and
+// suggestions for the OBO PLAY API so students discover Pin, PWM, ADC and the OLED methods.
 
-import {MonacoCodeEditor, type Suggestion} from '@nexus-tools/monaco-editor';
+import {Button} from '@nexus-tools/design-system/components/ui/button';
+import {Pause, Play, StepForward} from 'lucide-react';
 
 import {debug} from '../sim/engine';
 import {useStore} from '../store';
+
+import type {ProgramHelp, Suggestion} from '@nexus-tools/monaco-editor';
 
 const SUGGESTIONS: Suggestion[] = [
   {label: 'machine', kind: 'module', info: 'ESP32 hardware: Pin, PWM, ADC, SoftI2C'},
@@ -36,72 +39,54 @@ const SUGGESTIONS: Suggestion[] = [
   {label: 'pixel', kind: 'method', info: 'oled.pixel(x, y, 1)'},
 ];
 
-export function CodePanel() {
-  const code = useStore((s) => s.code);
-  const dark = useStore((s) => s.theme === 'dark');
+export function useCodeHelp(): ProgramHelp {
   const breakpoints = useStore((s) => s.breakpoints);
   const running = useStore((s) => s.currentLine);
   const paused = useStore((s) => s.paused?.line);
   const error = useStore((s) => s.errorLine);
-  return (
-    <div className="editor">
-      <MonacoCodeEditor
-        code={code}
-        onChange={(code) => useStore.setState({code, errorLine: null})}
-        theme={dark ? 'vs-dark' : 'vs-light'}
-        showMinimap={false}
-        lines={{running, paused, error}}
-        breakpoints={breakpoints}
-        onToggleBreakpoint={debug.toggleBreakpoint}
-        suggestions={SUGGESTIONS}
-      />
-    </div>
-  );
+  // the lines belong to the code that was run, not to one edited or opened since
+  const ran = useStore((s) => s.code === s.ranCode);
+  return {lines: ran ? {running, paused, error} : undefined, breakpoints, onToggleBreakpoint: debug.toggleBreakpoint, suggestions: SUGGESTIONS};
 }
 
-/** step / continue / pause, and the program's variables while it is stopped */
+/** step / continue / pause, and what every variable holds while the program is stopped */
 export function DebugBar() {
-  const run = useStore((s) => s.run);
+  const running = useStore((s) => s.run === 'running' || s.run === 'booting');
   const paused = useStore((s) => s.paused);
-  const bps = useStore((s) => s.breakpoints.length);
-  const running = run === 'running' || run === 'booting';
+  const count = useStore((s) => s.breakpoints.length);
   return (
-    <div className={`debugbar ${paused ? 'is-paused' : ''}`}>
-      <div className="debug-actions">
-        {paused ? (
-          <>
-            <button className="dbg-btn primary" onClick={debug.continue} title="Continue (F8)">
-              ▶ Continue
-            </button>
-            <button className="dbg-btn" onClick={debug.step} title="Run one line (F10)">
-              ⤵ Step
-            </button>
-            <span className="dbg-status">Stopped on line {paused.line}</span>
-          </>
-        ) : (
-          <>
-            <button className="dbg-btn" onClick={debug.step} title="Run one line at a time (F10)">
-              ⤵ Step
-            </button>
-            {running && (
-              <button className="dbg-btn" onClick={debug.pause} title="Stop at the next line (F8)">
-                ⏸ Pause
-              </button>
-            )}
-            <span className="dbg-status muted">{bps ? `${bps} breakpoint${bps > 1 ? 's' : ''}` : 'Click left of a line number to add a breakpoint'}</span>
-          </>
+    <div className={`border-t ${paused ? 'bg-brand-gold/20' : ''}`}>
+      <div className="flex items-center gap-1.5 px-2 py-1.5">
+        {paused && (
+          <Button size="xs" variant="secondary" onClick={debug.continue} title="Continue (F8)">
+            <Play aria-hidden="true" />
+            Continue
+          </Button>
         )}
+        <Button size="xs" variant="outline" onClick={debug.step} title={paused ? 'Run one line (F10)' : 'Run one line at a time (F10)'}>
+          <StepForward aria-hidden="true" />
+          Step
+        </Button>
+        {running && !paused && (
+          <Button size="xs" variant="outline" onClick={debug.pause} title="Stop at the next line (F8)">
+            <Pause aria-hidden="true" />
+            Pause
+          </Button>
+        )}
+        <span className={`truncate text-xs ${paused ? 'font-medium' : 'text-muted-foreground'}`}>
+          {paused ? `Stopped on line ${paused.line}` : count ? `${count} breakpoint${count > 1 ? 's' : ''}` : 'Click left of a line number to add a breakpoint'}
+        </span>
       </div>
       {paused && (
-        <div className="vars" role="table" aria-label="Variables">
-          {paused.vars.length === 0 && <div className="muted">No variables yet.</div>}
-          {paused.vars.map(([k, v]) => (
-            <div className="var" role="row" key={k}>
-              <span className="var-k">{k}</span>
-              <span className="var-v">{v}</span>
+        <dl className="scrollbar-thin grid max-h-36 grid-cols-[minmax(70px,34%)_1fr] gap-x-2.5 gap-y-1 overflow-y-auto px-3 pb-2 font-mono text-xs" aria-label="Variables">
+          {paused.vars.length === 0 && <div className="text-muted-foreground col-span-2">No variables yet.</div>}
+          {paused.vars.map(([name, value]) => (
+            <div className="contents" key={name}>
+              <dt className="truncate font-semibold">{name}</dt>
+              <dd className="text-tone-success-contrast break-all">{value}</dd>
             </div>
           ))}
-        </div>
+        </dl>
       )}
     </div>
   );

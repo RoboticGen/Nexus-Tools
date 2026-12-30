@@ -2,11 +2,12 @@
 // starts, cheers when the circuit first lights up, looks worried and explains when something breaks,
 // and shares a tip when clicked.
 
+import {Button} from '@nexus-tools/design-system/components/ui/button';
+import {X} from 'lucide-react';
 import {useEffect, useState} from 'react';
 
 import {Obo, type OboMood} from '../brand/Obo';
 import {useStore} from '../store';
-import {Icon} from './icons';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
 
@@ -60,9 +61,9 @@ export function OboGuide() {
       ) : tip && (
         <div className={`guide-bubble ${tip.mood === 'oops' ? 'is-oops' : ''}`} key={tip.text}>
           <span>{tip.text}</span>
-          <button className="warn-x" aria-label="Close" onClick={() => useStore.setState({tip: null})}>
-            {Icon.close}
-          </button>
+          <Button size="icon-xs" variant="ghost" aria-label="Close" onClick={() => useStore.setState({tip: null})}>
+            <X aria-hidden="true" />
+          </Button>
         </div>
       )}
       <button

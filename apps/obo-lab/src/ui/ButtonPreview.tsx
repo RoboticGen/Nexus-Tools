@@ -166,25 +166,6 @@ export const PREVIEWS: Record<string, {desc: string; art: JSX.Element}> = {
       </>
     ),
   },
-  code: {
-    desc: 'Show or hide your Python code.',
-    art: (
-      <>
-        <g transform="translate(-22 0)">
-          <FlatKit />
-        </g>
-        <g>
-          <animateTransform attributeName="transform" type="translate" values="70 0;70 0;0 0;0 0" keyTimes={k(0, 0.12, 0.3, 1)} dur={LOOP} repeatCount="indefinite" />
-          <rect x={102} y={10} width={54} height={80} rx={6} fill="#fbfdfe" stroke={NAVY} strokeOpacity={0.2} />
-          <Draw d="M110 24h20" from={0.34} to={0.42} stroke="#7a3bd1" strokeWidth={4} />
-          <Draw d="M110 36h36" from={0.42} to={0.52} stroke={NAVY} strokeWidth={4} />
-          <Draw d="M116 48h28" from={0.52} to={0.6} stroke="#0f8a5f" strokeWidth={4} />
-          <Draw d="M116 60h18" from={0.6} to={0.66} stroke="#c2410c" strokeWidth={4} />
-          <Draw d="M110 72h30" from={0.66} to={0.74} stroke={NAVY} strokeWidth={4} />
-        </g>
-      </>
-    ),
-  },
   sound: {
     desc: 'Turn the buzzer’s sound on or off.',
     art: (
@@ -200,45 +181,6 @@ export const PREVIEWS: Record<string, {desc: string; art: JSX.Element}> = {
           <Show at={0.62} />
         </path>
       </g>
-    ),
-  },
-  theme: {
-    desc: 'Switch between light and dark colours.',
-    art: (
-      <>
-        <rect x={14} y={10} width={132} height={80} rx={8} fill="#f0f7fa" stroke={NAVY} strokeOpacity={0.15} />
-        <rect x={14} y={10} width={0} height={80} rx={8} fill="#0d1b24">
-          <Ani a="width" v="0;0;132;132" t={k(0, 0.25, 0.55, 1)} />
-        </rect>
-        <rect x={14} y={10} width={132} height={14} rx={8} fill="#fff" opacity={0.85}>
-          <Ani a="fill" v="#fff;#fff;#1b2a35;#1b2a35" t={k(0, 0.25, 0.55, 1)} />
-        </rect>
-        <FlatKit />
-      </>
-    ),
-  },
-  kit: {
-    desc: 'Send your code to a real OBO PLAY over USB.',
-    art: (
-      <>
-        <rect x={10} y={24} width={52} height={36} rx={4} fill="#fbfdfe" stroke={NAVY} strokeWidth={2.5} />
-        <path d="M17 33h22M17 41h30M17 49h16" stroke={CYAN} strokeWidth={3} strokeLinecap="round" />
-        <path d="M4 66h64l-4 6H8z" fill={NAVY} />
-        <Draw d="M68 62c18 0 16 14 38 12" from={0.1} to={0.32} stroke="#3b4652" strokeWidth={3} />
-        <rect x={104} y={34} width={46} height={46} rx={5} fill={BOARD} />
-        <rect x={110} y={40} width={26} height={9} rx={2} fill={CHIP} />
-        <circle cx={140} cy={66} r={5} fill="#5c3a00">
-          <Ani a="fill" v={`#5c3a00;#5c3a00;${YELLOW};${YELLOW}`} t={k(0, 0.64, 0.66, 1)} />
-        </circle>
-        {[0.36, 0.44].map((s) => (
-          <g key={s}>
-            <Ani a="opacity" v="0;1;0" t={k(0, s, s + 0.16)} discrete />
-            <Tip path="M68 62c18 0 16 14 38 12" t={k(0, s, s + 0.16, 1)}>
-              <circle r={3.5} fill={YELLOW} />
-            </Tip>
-          </g>
-        ))}
-      </>
     ),
   },
   examples: {

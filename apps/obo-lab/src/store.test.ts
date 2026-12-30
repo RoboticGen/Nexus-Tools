@@ -6,7 +6,7 @@ vi.stubGlobal('window', globalThis); // autosave's timer
 const parts = () => useStore.getState().parts.map((p) => p.type);
 
 test('undo and redo follow the circuit, not the code or a sensor being played with', () => {
-  actions.clearBoard();
+  actions.clearAll();
   useStore.temporal.getState().clear();
 
   const id = actions.addPart('ldr', 0, 0, 0, {});

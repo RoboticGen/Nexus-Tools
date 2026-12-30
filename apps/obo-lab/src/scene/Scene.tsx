@@ -1,3 +1,4 @@
+import {useTheme} from '@nexus-tools/design-system/hooks/use-theme';
 import {CameraControls, ContactShadows, Environment, Lightformer, PerformanceMonitor} from '@react-three/drei';
 import {Canvas, useFrame, useThree} from '@react-three/fiber';
 import {Suspense, useEffect, useMemo, useRef, useState} from 'react';
@@ -24,21 +25,14 @@ const VIEWS: Record<CameraView, [number, number, number, number, number, number]
 
 const FOV = 32;
 
-/** the part of the stage nothing covers: right of the parts tray (or above it on phones) and
- *  above the hint dock, in pixels */
+/** the part of the stage nothing covers: above the hint dock, in pixels */
 function freeArea(canvas: HTMLCanvasElement) {
   const stage = canvas.closest('.stage')?.getBoundingClientRect();
   if (!stage || !stage.width) return null;
-  let left = 0;
   let bottom = 0;
-  const tray = document.querySelector('.stage:not(.show-diagram) .tray')?.getBoundingClientRect();
-  if (tray && tray.width) {
-    if (tray.height > stage.height / 2) left = tray.right - stage.left;
-    else bottom = stage.bottom - tray.top;
-  }
   const dock = document.querySelector('.dock')?.getBoundingClientRect();
   if (dock && dock.height) bottom = Math.max(bottom, stage.bottom - dock.top);
-  return {left, bottom, w: stage.width - left, h: stage.height - bottom, H: stage.height};
+  return {bottom, w: stage.width, h: stage.height - bottom, H: stage.height};
 }
 
 /** a view preset, moved in or out so the whole board fills the free area */
@@ -81,7 +75,7 @@ function centreInFreeArea(c: CameraControls, canvas: HTMLCanvasElement, distance
   const free = freeArea(canvas);
   if (!free) return;
   const perPx = (2 * distance * Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / free.H;
-  c.setFocalOffset((-free.left / 2) * perPx, (-free.bottom / 2) * perPx, 0, false);
+  c.setFocalOffset(0, (-free.bottom / 2) * perPx, 0, false);
 }
 
 function CameraRig() {
@@ -220,7 +214,7 @@ function ChipMover() {
 
 export function Scene() {
   const [dpr, setDpr] = useState(Math.min(2, window.devicePixelRatio));
-  const dark = useStore((s) => s.theme === 'dark');
+  const dark = useTheme().resolvedTheme === 'dark';
   const shadowKey = useStore((s) => `${s.parts.length}:${s.wires.length}:${!!s.battery}:${s.boards.map((b) => `${b.x},${b.z}`).join(';')}`);
   return (
     <Canvas

@@ -2,9 +2,12 @@
 // Built from the same nets the simulator solves, so what it shows is what will run; while the
 // code runs, LEDs glow, the buzzer sings and the button can be pressed right here.
 
+import {Badge} from '@nexus-tools/design-system/components/ui/badge';
+import {Button} from '@nexus-tools/design-system/components/ui/button';
+import {CircleHelp, Maximize, Minus, Plus} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 
-import {Icon, PART_ICONS} from './icons';
+import {PART_ICONS} from './icons';
 import {checkCircuit} from '../circuit/check';
 import {TWO_LEG, layoutDiagram, type DNode, type Term} from '../circuit/diagram';
 import {LED_COLORS, PARTS, formatOhms, type Part} from '../circuit/parts';
@@ -55,7 +58,7 @@ function Power({t}: {t: Term}) {
   const v = t.net === '5V' ? '5V' : '3.3V';
   return (
     <g className="dia-sym">
-      <path d={`M${t.x} ${t.y}H${x}V${t.y - 10}M${x - 8} ${t.y - 10}h16`} stroke="var(--danger)" strokeWidth={2} strokeLinecap="round" fill="none" />
+      <path d={`M${t.x} ${t.y}H${x}V${t.y - 10}M${x - 8} ${t.y - 10}h16`} stroke="var(--tone-danger)" strokeWidth={2} strokeLinecap="round" fill="none" />
       <text x={x} y={t.y - 15} textAnchor="middle" className="dia-volt">
         {v}
       </text>
@@ -128,7 +131,7 @@ function TwoLeg({node, part, hot}: {node: DNode; part: Part; hot: boolean}) {
         <Lead x0={l.x} x1={cx - 16} y={y} />
         <circle cx={cx} cy={y} r={17} fill="var(--dia-fill)" stroke={INK} strokeWidth={2} />
         <rect x={cx - 12} y={y - 5} width={24} height={10} rx={2} fill="none" stroke={INK} strokeWidth={2} />
-        <path d={`M${cx - 34} ${y - 18}l9 6m-4 1h4l-1-4M${cx - 34} ${y - 6}l9 3m-4 2h4l-2-4`} stroke="var(--yellow)" strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={`M${cx - 34} ${y - 18}l9 6m-4 1h4l-1-4M${cx - 34} ${y - 6}l9 3m-4 2h4l-2-4`} stroke="var(--brand-gold)" strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
         <Lead x0={cx + 16} x1={r.x} y={y} />
       </>
     );
@@ -140,7 +143,7 @@ function TwoLeg({node, part, hot}: {node: DNode; part: Part; hot: boolean}) {
       <>
         <Lead x0={l.x} x1={r.x} y={y} />
         <path d={`M${cx - 14} ${y - 8}h8l10 -9v34l-10 -9h-8z`} transform={`translate(0 ${-8})`} fill="var(--dia-fill)" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
-        {singing && <path d={`M${cx + 10} ${y - 14}q6 6 0 12M${cx + 15} ${y - 19}q10 11 0 22`} stroke="var(--cyan)" strokeWidth={2} fill="none" strokeLinecap="round" className="dia-wave" />}
+        {singing && <path d={`M${cx + 10} ${y - 14}q6 6 0 12M${cx + 15} ${y - 19}q10 11 0 22`} stroke="var(--brand-teal)" strokeWidth={2} fill="none" strokeLinecap="round" className="dia-wave" />}
         <text x={plus.x + (plus.side === 'l' ? 10 : -16)} y={y - 6} className="dia-pol">
           +
         </text>
@@ -270,16 +273,15 @@ function Board({node}: {node: DNode}) {
 // ---------------------------------------------------------------------------------- the view
 
 const LEGEND: {key: string; label: string; sym: ReactNode}[] = [
-  {key: 'line', label: 'Line: one connection', sym: <path d="M2 12h30" stroke="var(--cyan)" strokeWidth={2.6} strokeLinecap="round" />},
+  {key: 'line', label: 'Line: one connection', sym: <path d="M2 12h30" stroke="var(--brand-teal)" strokeWidth={2.6} strokeLinecap="round" />},
   {key: 'dot', label: 'Dot: lines joined here', sym: <><path d="M2 12h30M17 12v10" stroke={INK} strokeWidth={2} /><circle cx={17} cy={12} r={3.6} fill={INK} /></>},
   {key: 'gnd', label: 'GND: electricity goes back', sym: <path d="M17 2v8M8 10h18M11 15h12M14 20h6" stroke={INK} strokeWidth={2} strokeLinecap="round" />},
-  {key: 'pwr', label: 'Power: 3.3 V or 5 V', sym: <path d="M17 22V8M9 8h16" stroke="var(--danger)" strokeWidth={2} strokeLinecap="round" />},
+  {key: 'pwr', label: 'Power: 3.3 V or 5 V', sym: <path d="M17 22V8M9 8h16" stroke="var(--tone-danger)" strokeWidth={2} strokeLinecap="round" />},
   {key: 'res', label: 'Resistor: slows current', sym: <path d="M2 12h6l2-4 4 8 4-8 4 8 4-8 2 4h6" stroke={INK} strokeWidth={2} fill="none" strokeLinejoin="round" />},
   {key: 'led', label: 'LED: lights up from + to −', sym: <><path d="M2 12h30" stroke={INK} strokeWidth={2} /><path d="M11 4l10 8-10 8z" fill="var(--dia-fill)" stroke={INK} strokeWidth={2} strokeLinejoin="round" /><path d="M21 4v16" stroke={INK} strokeWidth={2.4} /></>},
   {key: 'sw', label: 'Switch: joins when pressed', sym: <><path d="M2 14h9M23 14h9M9 8h16" stroke={INK} strokeWidth={2} strokeLinecap="round" /><circle cx={11} cy={14} r={2.6} fill={INK} /><circle cx={23} cy={14} r={2.6} fill={INK} /></>},
 ];
 
-/** a one-line verdict on the wiring, from the diagram and the simulator's own warnings */
 /** a one-line verdict on the wiring: the same checks Run does, then the simulator's own warnings */
 function WiringCheck({parts, wires}: {parts: Part[]; wires: Wire[]}) {
   const problems = useMemo(() => checkCircuit(parts, wires), [parts, wires]);
@@ -287,14 +289,14 @@ function WiringCheck({parts, wires}: {parts: Part[]; wires: Wire[]}) {
   if (first) {
     const text = problems.length > 1 ? `${problems.length} problems · ${first.text}` : first.text;
     return (
-      <span className={`dia-check ${first.level === 'danger' ? 'bad' : 'warn'}`} title={problems.map((p) => p.text).join('\n')}>
+      <Badge tone={first.level === 'danger' ? 'danger' : 'warning'} title={problems.map((p) => p.text).join('\n')}>
         ⚠ {text}
-      </span>
+      </Badge>
     );
   }
   const warn = out.result?.warnings.find((w) => w.level !== 'info');
-  if (warn) return <span className="dia-check bad">⚠ {warn.text}</span>;
-  return <span className="dia-check ok">✓ Every leg is connected and nothing is backwards</span>;
+  if (warn) return <Badge tone="danger">⚠ {warn.text}</Badge>;
+  return <Badge tone="success">✓ Every leg is connected and nothing is backwards</Badge>;
 }
 
 type View = {k: number; x: number; y: number};
@@ -379,20 +381,21 @@ export default function DiagramView() {
           <span>Each line is one connection. Its colour matches your wire, so you can check them one by one.</span>
           {!d.empty && <WiringCheck parts={parts} wires={wires} />}
         </div>
-        <div className="dia-zoom" role="group" aria-label="Zoom">
-          <button className="icon-btn" onClick={() => pz.zoomAt(1 / 1.25)} aria-label="Zoom out">
-            −
-          </button>
-          <button className="icon-btn" onClick={() => pz.setView({k: 1, x: 0, y: 0})} aria-label="Fit to screen" disabled={!pz.moved}>
-            {Icon.fit}
-          </button>
-          <button className="icon-btn" onClick={() => pz.zoomAt(1.25)} aria-label="Zoom in">
-            +
-          </button>
+        <div className="flex shrink-0 gap-0.5" role="group" aria-label="Zoom">
+          <Button size="icon-sm" variant="ghost" onClick={() => pz.zoomAt(1 / 1.25)} aria-label="Zoom out">
+            <Minus aria-hidden="true" />
+          </Button>
+          <Button size="icon-sm" variant="ghost" onClick={() => pz.setView({k: 1, x: 0, y: 0})} aria-label="Fit to screen" disabled={!pz.moved}>
+            <Maximize aria-hidden="true" />
+          </Button>
+          <Button size="icon-sm" variant="ghost" onClick={() => pz.zoomAt(1.25)} aria-label="Zoom in">
+            <Plus aria-hidden="true" />
+          </Button>
         </div>
-        <button className={`chip ${legend ? 'on' : ''}`} onClick={() => setLegend(!legend)}>
-          {Icon.learn} Symbols
-        </button>
+        <Button size="sm" variant={legend ? 'default' : 'outline'} aria-pressed={legend} onClick={() => setLegend(!legend)}>
+          <CircleHelp aria-hidden="true" />
+          Symbols
+        </Button>
       </div>
       {d.empty ? (
         <div className="diagram-empty">
