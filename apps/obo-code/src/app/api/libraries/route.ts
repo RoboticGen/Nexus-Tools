@@ -21,13 +21,13 @@ async function github<T>(path: string): Promise<T> {
 export async function GET() {
   const info: Record<string, LibraryInfo> = {};
   await Promise.all(
-    LIBRARIES.map(async ({ repo }) => {
+    LIBRARIES.map(async ({ repo, commit = "HEAD" }) => {
       try {
-        const [about, latest] = await Promise.all([
+        const [about, version] = await Promise.all([
           github<{ description: string | null; topics?: string[] }>(repo),
-          github<{ sha: string; commit: { committer: { date: string } } }>(`${repo}/commits/HEAD`),
+          github<{ sha: string; commit: { committer: { date: string } } }>(`${repo}/commits/${commit}`),
         ]);
-        info[repo] = { description: about.description, topics: about.topics ?? [], commit: latest.sha, updated: latest.commit.committer.date };
+        info[repo] = { description: about.description, topics: about.topics ?? [], version: { commit: version.sha, updated: version.commit.committer.date } };
       } catch (error) {
         console.error(`No library details for ${repo}:`, error instanceof Error ? error.message : error);
       }
