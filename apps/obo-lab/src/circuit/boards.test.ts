@@ -1,9 +1,10 @@
 import {afterEach, describe, expect, it} from 'vitest';
+
 import {BOARD_SPECS, boardBlocked, boardSockets, type Breadboard} from './boards';
 import {checkCircuit} from './check';
 import {legSockets, type Part} from './parts';
-import {buildNets} from './solve';
 import {SOCKETS, SOCKET_BY_ID, setExtraSockets} from './sockets';
+import {buildNets} from './solve';
 
 const mini: Breadboard = {id: 'brd1', size: 'mini', x: -90, z: 0};
 afterEach(() => setExtraSockets([]));

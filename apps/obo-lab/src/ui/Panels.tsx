@@ -1,14 +1,15 @@
 import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
+
+import {BATTERY_ICON, Icon, METER_ICON, PART_ICONS} from './icons';
 import {GPIO_INFO} from '../board/layout';
-import {BEEP_OHMS, measureOhms, measureVolts, type MeterMode} from '../circuit/meter';
-import {boardRails, packVolts, type Battery} from '../circuit/power';
-import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_GROUPS, formatDht, formatOhms, legLabel, legSockets, pixelCount, type LedColor, type NeopixelSize, type Part, type PartProps, type PartType} from '../circuit/parts';
 import {BOARD_SPECS, type BoardSize} from '../circuit/boards';
+import {BEEP_OHMS, measureOhms, measureVolts, type MeterMode} from '../circuit/meter';
+import {DHT_RANGE, LED_COLORS, NEOPIXEL_SIZES, PARTS, RESISTOR_VALUES, TRAY_GROUPS, formatDht, formatOhms, legLabel, legSockets, pixelCount, type LedColor, type NeopixelSize, type Part, type PartProps, type PartType} from '../circuit/parts';
+import {boardRails, packVolts, type Battery} from '../circuit/power';
 import {SOCKET_BY_ID} from '../circuit/sockets';
+import {ix} from '../scene/ix';
 import {beep, out, sendInput} from '../sim/engine';
 import {actions, toast, useStore, type State} from '../store';
-import {ix} from '../scene/ix';
-import {BATTERY_ICON, Icon, METER_ICON, PART_ICONS} from './icons';
 
 // ---------------------------------------------------------------------------------- parts tray
 

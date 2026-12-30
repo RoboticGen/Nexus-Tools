@@ -4,10 +4,11 @@
 // asks for a frame with invalidate(). That keeps a blinking LED from touching the React tree.
 
 import {invalidate} from '@react-three/fiber';
+
+import {checkCircuit} from '../circuit/check';
 import {pixelColors, pixelCount} from '../circuit/parts';
 import {boardRails, packVolts} from '../circuit/power';
 import {solve, type PinState, type SolveResult} from '../circuit/solve';
-import {checkCircuit} from '../circuit/check';
 import {actions, useStore} from '../store';
 import {CTRL, STDIN_BYTES, makeShared, type FromWorker, type PinUpdate} from './protocol';
 

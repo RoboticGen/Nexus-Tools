@@ -1,8 +1,11 @@
 import {describe, expect, it} from 'vitest';
-import {EXAMPLES} from '../examples';
+
 import {SOCKET_BY_ID} from '../circuit/sockets';
-import type {Wire} from '../circuit/solve';
+import {EXAMPLES} from '../examples';
 import {MAX_RISE, PLUG_H, layWires, obstacles} from './wireRoute';
+
+import type {Wire} from '../circuit/solve';
+
 
 const rise = (w: Wire, pts: {y: number}[]) => Math.max(...pts.map((p) => p.y)) - (Math.max(SOCKET_BY_ID.get(w.a)!.y, SOCKET_BY_ID.get(w.b)!.y) + PLUG_H);
 

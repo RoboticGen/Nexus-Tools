@@ -2,6 +2,7 @@
 
 import {useMemo} from 'react';
 import * as THREE from 'three';
+
 import {P} from '../board/layout';
 import {PARTS, type PartType} from '../circuit/parts';
 

@@ -4,12 +4,14 @@
 
 import {useLayoutEffect, useRef} from 'react';
 import * as THREE from 'three';
+import {useShallow} from 'zustand/react/shallow';
+
 import {P} from '../board/layout';
-import type {Part} from '../circuit/parts';
 import {ix} from '../scene/ix';
 import {deskBodyAt} from '../scene/PartModels';
-import {useShallow} from 'zustand/react/shallow';
 import {actions, useStore} from '../store';
+
+import type {Part} from '../circuit/parts';
 
 /** where each sensor's chip floats, relative to its leg 0 before rotation (mm) */
 const ANCHOR: Partial<Record<Part['type'], [number, number, number]>> = {

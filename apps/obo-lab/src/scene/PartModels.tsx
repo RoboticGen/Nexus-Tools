@@ -8,17 +8,18 @@ import {useGLTF} from '@react-three/drei';
 import {useFrame, type ThreeEvent} from '@react-three/fiber';
 import {useEffect, useMemo, useRef, type ReactNode} from 'react';
 import * as THREE from 'three';
+
+import {ix} from './ix';
+import {Leg, PolarityBadges, SOCKET_Y} from './partKit';
+import {resistorBands} from './textures';
+import {PLUG_H, obstacles} from './wireRoute';
 import {BB, BB_TOP, P} from '../board/layout';
+import {boardRect} from '../circuit/boards';
 import {keepoutWorld, legPositions, type Part, type PartProps, type PartType} from '../circuit/parts';
 import {SOCKET_BY_ID, socketAt} from '../circuit/sockets';
-import {boardRect} from '../circuit/boards';
 import {Spring} from '../motion';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
-import {ix} from './ix';
-import {Leg, PolarityBadges, SOCKET_Y} from './partKit';
-import {PLUG_H, obstacles} from './wireRoute';
-import {resistorBands} from './textures';
 
 export const PARTS_MODEL = '/models/parts.glb';
 const BOARD_TOP = 1.595; // kicad-cli puts components on a 1.6 mm board

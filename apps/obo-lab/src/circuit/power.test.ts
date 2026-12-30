@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+
 import {boardRails, cellVolts} from './power';
 
 describe('power', () => {

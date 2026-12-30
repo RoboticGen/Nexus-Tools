@@ -1,8 +1,10 @@
 import {describe, expect, it} from 'vitest';
+
 import {BEEP_OHMS, measureOhms, measureVolts} from './meter';
-import type {Part} from './parts';
 import {SOCKET_BY_ID} from './sockets';
 import {solve, type Wire} from './solve';
+
+import type {Part} from './parts';
 
 const at = (id: string) => {
   const s = SOCKET_BY_ID.get(id)!;

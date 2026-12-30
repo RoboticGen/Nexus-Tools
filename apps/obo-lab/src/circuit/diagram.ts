@@ -4,10 +4,10 @@
 // its wire. GND and power use their usual symbols at each part instead of long lines, so the
 // drawing stays small enough to follow with a finger.
 
-import {LABEL_NET} from '../board/layout';
 import {PARTS, type Part, type PartType} from './parts';
-import {buildNets, type Wire} from './solve';
 import {SOCKET_BY_ID} from './sockets';
+import {buildNets, type Wire} from './solve';
+import {LABEL_NET} from '../board/layout';
 
 export type NetKind = 'gnd' | 'power' | 'signal' | 'open';
 export type Term = {part: string; leg: string; hint: string; x: number; y: number; side: 'l' | 'r'; net: string; kind: NetKind};

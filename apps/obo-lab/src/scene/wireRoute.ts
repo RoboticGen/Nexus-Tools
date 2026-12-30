@@ -2,9 +2,11 @@
 // way and the cables already laid, without ever shooting up into the air.
 
 import * as THREE from 'three';
+
 import {PARTS, keepoutWorld, legPositions, type Part} from '../circuit/parts';
-import type {Wire} from '../circuit/solve';
 import {SOCKET_BY_ID} from '../circuit/sockets';
+
+import type {Wire} from '../circuit/solve';
 
 /** breadboard surface height (the same as partKit's SOCKET_Y, kept here so this stays pure) */
 const SOCKET_Y = 10.1;

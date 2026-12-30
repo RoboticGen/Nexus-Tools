@@ -3,8 +3,8 @@
 // They read the wiring alone (no code has to run), so Run can warn before anything starts.
 
 import {legLabel, legSockets, PARTS, type Part, type PartType} from './parts';
-import {buildNets, type Wire} from './solve';
 import {SOCKET_BY_ID} from './sockets';
+import {buildNets, type Wire} from './solve';
 
 export type Problem = {key: string; level: 'warn' | 'danger'; partId?: string; text: string};
 

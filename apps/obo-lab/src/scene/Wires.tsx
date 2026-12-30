@@ -4,12 +4,14 @@
 import {useFrame, type ThreeEvent} from '@react-three/fiber';
 import {memo, useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
-import type {Wire} from '../circuit/solve';
-import {SOCKET_BY_ID} from '../circuit/sockets';
+
 import {PLUG_H, RADIUS, layWires} from './wireRoute';
+import {SOCKET_BY_ID} from '../circuit/sockets';
 import {prefersReducedMotion} from '../motion';
 import {occupancy, useStore} from '../store';
 import {ix} from './ix';
+
+import type {Wire} from '../circuit/solve';
 
 const RADIAL = 10;
 /** enough tube rings for a smooth bend: about one every 1.2 mm of cable */

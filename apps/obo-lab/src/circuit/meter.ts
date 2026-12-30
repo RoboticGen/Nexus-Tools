@@ -1,8 +1,9 @@
 // Multimeter readings between the red and black probes (each a socket id).
 
-import type {Part} from './parts';
-import {analyse, buildNets, passiveEls, type El, type SolveResult, type Wire} from './solve';
 import {SOCKET_BY_ID} from './sockets';
+import {analyse, buildNets, passiveEls, type El, type SolveResult, type Wire} from './solve';
+
+import type {Part} from './parts';
 
 export type MeterMode = 'cont' | 'volts' | 'ohms';
 

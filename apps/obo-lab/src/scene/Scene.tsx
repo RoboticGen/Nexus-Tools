@@ -2,17 +2,18 @@ import {CameraControls, ContactShadows, Environment, Lightformer, PerformanceMon
 import {Canvas, useFrame, useThree} from '@react-three/fiber';
 import {Suspense, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
-import {useStore, type CameraView} from '../store';
+
 import {prefersReducedMotion} from '../motion';
+import {useStore, type CameraView} from '../store';
 import {BatteryPack} from './Battery';
 import {Board} from './Board';
+import {Breadboards} from './Breadboards';
 import {Interaction} from './Interaction';
 import {ix} from './ix';
 import {DESK_BODY, deskBodyAt} from './PartModels';
-import {boardRect} from '../circuit/boards';
 import {Parts} from './Parts';
-import {Breadboards} from './Breadboards';
 import {Wires} from './Wires';
+import {boardRect} from '../circuit/boards';
 
 const VIEWS: Record<CameraView, [number, number, number, number, number, number]> = {
   angle: [0, 150, 168, 0, 0, 14],

@@ -3,13 +3,15 @@
 // code runs, LEDs glow, the buzzer sings and the button can be pressed right here.
 
 import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {LED_COLORS, PARTS, formatOhms, type Part} from '../circuit/parts';
+
+import {Icon, PART_ICONS} from './icons';
 import {checkCircuit} from '../circuit/check';
-import type {Wire} from '../circuit/solve';
 import {TWO_LEG, layoutDiagram, type DNode, type Term} from '../circuit/diagram';
+import {LED_COLORS, PARTS, formatOhms, type Part} from '../circuit/parts';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
-import {Icon, PART_ICONS} from './icons';
+
+import type {Wire} from '../circuit/solve';
 
 /** re-render whenever the simulation publishes new outputs */
 function useLive() {

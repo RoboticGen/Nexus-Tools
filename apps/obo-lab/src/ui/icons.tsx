@@ -1,7 +1,7 @@
 // Small hand-drawn icons for the parts tray and toolbar (inline SVG, no icon font).
 
-import type {ReactElement} from 'react';
 import type {PartType} from '../circuit/parts';
+import type {ReactElement} from 'react';
 
 const S = {width: 34, height: 34, viewBox: '0 0 34 34', fill: 'none', 'aria-hidden': true} as const;
 const leg = '#9aa3ad';

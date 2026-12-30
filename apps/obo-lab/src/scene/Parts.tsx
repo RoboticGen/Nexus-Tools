@@ -6,13 +6,14 @@ import {Html} from '@react-three/drei';
 import {invalidate, useFrame, type ThreeEvent} from '@react-three/fiber';
 import {memo, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
+
+import {dragTo, planePoint} from './drag';
 import {BOARD, P} from '../board/layout';
 import {LED_COLORS, PARTS, formatDht, legCentre, legOffset, pixelCount, type Part, type PartProps, type PartType} from '../circuit/parts';
 import {Spring, prefersReducedMotion} from '../motion';
 import {out} from '../sim/engine';
 import {actions, useStore} from '../store';
 import {Glow} from './Glow';
-import {dragTo, planePoint} from './drag';
 import {ix} from './ix';
 import {Lead, Leg, PolarityBadges, SOCKET_Y, legsOf, metal} from './partKit';
 import {Buzzer, KnobModule, Ldr, PirModule, Resistor, DESK_BODY, ServoBody, ServoPlug, SolarBody, SolarPlug, Ultrasonic} from './PartModels';

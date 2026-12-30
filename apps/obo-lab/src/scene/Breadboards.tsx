@@ -5,6 +5,7 @@
 import {useFrame} from '@react-three/fiber';
 import {useMemo, useRef} from 'react';
 import * as THREE from 'three';
+
 import {RAILS, ROWS, rowModelY} from '../board/layout';
 import {BOARD_H, BOARD_SPECS, colOffset, railOffset, type BoardSize, type Breadboard} from '../circuit/boards';
 import {useStore} from '../store';

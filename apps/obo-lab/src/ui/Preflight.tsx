@@ -2,6 +2,7 @@
 // part out on the board, and the choice to fix it first or run anyway.
 
 import {useEffect} from 'react';
+
 import {PARTS} from '../circuit/parts';
 import {run} from '../sim/engine';
 import {useStore} from '../store';

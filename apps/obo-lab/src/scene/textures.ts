@@ -1,6 +1,7 @@
 // Procedural textures, drawn once on canvases.
 
 import * as THREE from 'three';
+
 import {BB, ROWS, holeX, holeZ} from '../board/layout';
 
 const FONT = '"Public Sans Variable", "Public Sans", system-ui, sans-serif';

@@ -1,11 +1,13 @@
 // The open 2×18650 holder beside the board with its two cells, the red and black lead, and the
 // JST-XH plug sitting in the board's BAT connector.
 
-import type {ThreeEvent} from '@react-three/fiber';
 import {useMemo} from 'react';
 import * as THREE from 'three';
+
 import {BAT, TOP} from '../board/layout';
 import {actions, useStore} from '../store';
+
+import type {ThreeEvent} from '@react-three/fiber';
 
 // a common 2×18650 holder is about 77 × 41 × 20 mm; 18650 = 18 mm across, 65 mm long
 const BOX = {w: 41, d: 77, h: 20};

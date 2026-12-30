@@ -5,18 +5,19 @@ import {QuadraticBezierLine} from '@react-three/drei';
 import {useFrame, useThree, type ThreeEvent} from '@react-three/fiber';
 import {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
-import {legCentre, PARTS} from '../circuit/parts';
-import {buildNets} from '../circuit/solve';
-import {SOCKETS, SOCKET_BY_ID, socketAt} from '../circuit/sockets';
-import {Spring} from '../motion';
-import {actions, autoColor, blocked, coveringPart, occupancy, toast, useStore} from '../store';
-import {PARTS as PART_DEFS} from '../circuit/parts';
+
 import {PLANE_Y, dragTo, snapPart} from './drag';
 import {ix} from './ix';
-import {boardBlocked, boardRect, snapBoard} from '../circuit/boards';
-import {DESK_BODY, deskBodyAt} from './PartModels';
 import {LegGuides} from './LegGuides';
+import {DESK_BODY, deskBodyAt} from './PartModels';
 import {PartBody} from './Parts';
+import {boardBlocked, boardRect, snapBoard} from '../circuit/boards';
+import {legCentre, PARTS} from '../circuit/parts';
+import {PARTS as PART_DEFS} from '../circuit/parts';
+import {SOCKETS, SOCKET_BY_ID, socketAt} from '../circuit/sockets';
+import {buildNets} from '../circuit/solve';
+import {Spring} from '../motion';
+import {actions, autoColor, blocked, coveringPart, occupancy, toast, useStore} from '../store';
 
 /** the desk around each servo or solar panel at the board's edge, which breadboards must keep clear of */
 function servoRects() {

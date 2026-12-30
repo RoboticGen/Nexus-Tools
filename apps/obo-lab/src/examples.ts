@@ -3,9 +3,10 @@
 // press Run first and take things apart second.
 
 import {RAIL_COUNT, holeX, railX} from './board/layout';
+import {SOCKET_BY_ID} from './circuit/sockets';
+
 import type {Part, PartProps, PartType} from './circuit/parts';
 import type {Wire} from './circuit/solve';
-import {SOCKET_BY_ID} from './circuit/sockets';
 
 export type Example = {
   id: string;

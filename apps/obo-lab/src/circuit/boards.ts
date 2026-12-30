@@ -3,6 +3,7 @@
 // the built-in breadboard's: five per column half, and each power rail along its length.
 
 import {P, RAILS, ROWS, rowModelY} from '../board/layout';
+
 import type {Socket} from './sockets';
 
 export type BoardSize = 'mini' | 'half' | 'full';

@@ -1,10 +1,11 @@
 import {loadMicroPython} from '@micropython/micropython-webassembly-pyscript/micropython.mjs';
 import {describe, expect, it} from 'vitest';
+
+import runnerPy from './python/_runner.py?raw';
 import asyncioPy from './python/asyncio.py?raw';
 import dhtPy from './python/dht.py?raw';
-import neopixelPy from './python/neopixel.py?raw';
 import machinePy from './python/machine.py?raw';
-import runnerPy from './python/_runner.py?raw';
+import neopixelPy from './python/neopixel.py?raw';
 
 // tests run from the project root, where Node's loader resolves this path
 const wasm = 'node_modules/@micropython/micropython-webassembly-pyscript/micropython-settrace.wasm';

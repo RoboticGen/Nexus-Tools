@@ -5,6 +5,7 @@
 import {useFrame} from '@react-three/fiber';
 import {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
+
 import {legLabel, legSockets, PARTS, type Part} from '../circuit/parts';
 import {SOCKETS, type Socket} from '../circuit/sockets';
 import {useStore} from '../store';

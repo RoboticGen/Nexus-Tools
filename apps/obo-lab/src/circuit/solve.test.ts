@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+
 import {inRect, keepoutWorld, legSockets, clearOfHeaders, pixelColors, rectsOverlap, PARTS, TRAY_GROUPS, type Part} from './parts';
 import {SOCKET_BY_ID} from './sockets';
 import {solve, type PinState, type Wire} from './solve';

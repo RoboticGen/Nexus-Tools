@@ -1,17 +1,18 @@
 import {Suspense, lazy, useEffect, useState} from 'react';
-import {Scene} from './scene/Scene';
-import {ix} from './scene/ix';
-import {debug, prewarm, run, stop} from './sim/engine';
+
 import {watchForKit} from './device/kit';
+import {ix} from './scene/ix';
+import {Scene} from './scene/Scene';
+import {debug, prewarm, run, stop} from './sim/engine';
 import {actions, useStore} from './store';
-import {VideoCard} from './ui/Videos';
+import {ButtonPreview} from './ui/ButtonPreview';
+import {OboGuide} from './ui/OboGuide';
+import {BoardControls, Console, CopyCode, Inspector, SocketTooltip, Toast, Tray, Warnings} from './ui/Panels';
 import {Preflight} from './ui/Preflight';
 import {SensorChips} from './ui/SensorChips';
-import {BoardControls, Console, CopyCode, Inspector, SocketTooltip, Toast, Tray, Warnings} from './ui/Panels';
-import {OboGuide} from './ui/OboGuide';
 import {Splash} from './ui/Splash';
-import {ButtonPreview} from './ui/ButtonPreview';
 import {TopBar} from './ui/TopBar';
+import {VideoCard} from './ui/Videos';
 
 if (process.env.NODE_ENV === 'development') {
   // handy for poking at the simulator from the devtools console

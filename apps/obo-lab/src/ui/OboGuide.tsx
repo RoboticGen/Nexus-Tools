@@ -3,6 +3,7 @@
 // and shares a tip when clicked.
 
 import {useEffect, useState} from 'react';
+
 import {Obo, type OboMood} from '../brand/Obo';
 import {useStore} from '../store';
 import {Icon} from './icons';

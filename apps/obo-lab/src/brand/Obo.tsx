@@ -4,6 +4,7 @@
 // can wave, blink and cheer without redrawing him.
 
 import {useMemo} from 'react';
+
 import svg from './obo-junior.svg?raw';
 
 type Part = 'body' | 'head' | 'eyes' | 'leftArm' | 'rightArm';

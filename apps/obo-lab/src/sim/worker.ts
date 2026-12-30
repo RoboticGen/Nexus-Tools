@@ -2,15 +2,16 @@
 // Runs one student program on MicroPython (WebAssembly). The page terminates this worker to
 // stop a program, so nothing here has to cooperate with "stop".
 
-import {loadMicroPython} from '@micropython/micropython-webassembly-pyscript/micropython.mjs';
 import wasmUrl from '@micropython/micropython-webassembly-pyscript/micropython-settrace.wasm?url';
+import {loadMicroPython} from '@micropython/micropython-webassembly-pyscript/micropython.mjs';
+
+import {CTRL, viewShared, type FromWorker, type PinUpdate, type Shared, type ToWorker} from './protocol';
+import runnerPy from './python/_runner.py?raw';
 import asyncioPy from './python/asyncio.py?raw';
 import dhtPy from './python/dht.py?raw';
-import neopixelPy from './python/neopixel.py?raw';
 import machinePy from './python/machine.py?raw';
-import runnerPy from './python/_runner.py?raw';
+import neopixelPy from './python/neopixel.py?raw';
 import ssd1306Py from './python/ssd1306.py?raw';
-import {CTRL, viewShared, type FromWorker, type PinUpdate, type Shared, type ToWorker} from './protocol';
 
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 

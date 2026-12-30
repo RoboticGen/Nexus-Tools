@@ -2,8 +2,8 @@
 // plus the buses that short some of them inside the part) and an electrical model the solver
 // stamps. Offsets are in pitches: `dc` to the right (+x), `dr` toward the student (+z).
 
-import {BB, P} from '../board/layout';
 import {socketAt, type Socket} from './sockets';
+import {BB, P} from '../board/layout';
 
 export type PartType =
   | 'led'

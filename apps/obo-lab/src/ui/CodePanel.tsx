@@ -3,12 +3,13 @@
 
 import {autocompletion, completeFromList, type Completion} from '@codemirror/autocomplete';
 import {python} from '@codemirror/lang-python';
-import {EditorState, RangeSet, StateEffect, StateField, type Extension} from '@codemirror/state';
 import {HighlightStyle, syntaxHighlighting} from '@codemirror/language';
+import {EditorState, RangeSet, StateEffect, StateField, type Extension} from '@codemirror/state';
 import {Decoration, EditorView, GutterMarker, gutter, keymap, type DecorationSet} from '@codemirror/view';
 import {tags as t} from '@lezer/highlight';
 import {basicSetup} from 'codemirror';
 import {useEffect, useRef} from 'react';
+
 import {debug, run} from '../sim/engine';
 import {useStore} from '../store';
 

@@ -1,13 +1,16 @@
 import {create} from 'zustand';
+
+import {boardSockets, type BoardSize, type Breadboard} from './circuit/boards';
 import {inRect, keepoutWorld, legSockets, clearOfHeaders, PARTS, rectsOverlap, type Part, type PartProps, type PartType} from './circuit/parts';
 import {SOCKET_BY_ID, setExtraSockets} from './circuit/sockets';
-import {boardSockets, type BoardSize, type Breadboard} from './circuit/boards';
+import {EXAMPLES} from './examples';
+
+import type {Problem} from './circuit/check';
 import type {MeterMode} from './circuit/meter';
 import type {Battery} from './circuit/power';
 import type {Warning, Wire} from './circuit/solve';
-import type {Problem} from './circuit/check';
 import type {KitState} from './device/kit';
-import {EXAMPLES} from './examples';
+
 
 export type Selection = {kind: 'part' | 'wire' | 'board' | 'battery'; id: string} | null;
 export type RunState = 'idle' | 'booting' | 'running' | 'done' | 'error';

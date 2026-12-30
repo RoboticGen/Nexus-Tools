@@ -1,9 +1,11 @@
 import {describe, expect, it} from 'vitest';
+
 import {EXAMPLES} from '../examples';
 import {checkCircuit} from './check';
+import {SOCKET_BY_ID} from './sockets';
+
 import type {Part, PartType} from './parts';
 import type {Wire} from './solve';
-import {SOCKET_BY_ID} from './sockets';
 
 const at = (id: string, type: PartType, hole: string, props = {}, rot = 0): Part => {
   const s = SOCKET_BY_ID.get(`bb:${hole}`)!;

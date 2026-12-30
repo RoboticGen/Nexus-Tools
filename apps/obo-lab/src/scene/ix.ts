@@ -1,9 +1,9 @@
 // Transient interaction state read inside useFrame. Kept out of React so dragging a part at 120 Hz
 // re-renders nothing.
 
-import type {Vector3} from 'three';
 import type {BoardSize} from '../circuit/boards';
 import type {PartProps, PartType} from '../circuit/parts';
+import type {Vector3} from 'three';
 
 export const ix = {
   /** last pointer position on the work plane (world mm) */

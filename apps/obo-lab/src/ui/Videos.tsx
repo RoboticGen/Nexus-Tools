@@ -3,9 +3,11 @@
 // replays any of them. Easy to mute or close, and never shown twice on its own.
 
 import {useEffect, useRef, useState} from 'react';
-import type {PartType} from '../circuit/parts';
+
 import {useStore} from '../store';
 import {Icon} from './icons';
+
+import type {PartType} from '../circuit/parts';
 
 export type Video = {id: string; topic: string; title: string; caption: string; duration: number};
 
