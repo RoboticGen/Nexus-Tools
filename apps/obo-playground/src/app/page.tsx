@@ -283,7 +283,7 @@ export default function Home() {
       <Button
         size="sm"
         variant="outline"
-        onClick={() => void device.save("main.py", carProgram())}
+        onClick={() => void device.saveProject([{ name: "main.py", content: carProgram() }])}
         disabled={!device.isConnected}
         title={device.isConnected ? "Save your blocks to the car as main.py" : "Connect device first"}
       >
