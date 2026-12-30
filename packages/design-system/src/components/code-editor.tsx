@@ -54,7 +54,8 @@ interface CodeEditorProps {
   onRun?: () => void;
   onRunInESP32?: () => void;
   onCopy: () => void;
-  onExport: () => void;
+  /** Exports only the code shown, for an app whose projects have no Export of their own. */
+  onExport?: () => void;
   onClear?: () => void;
   onSaveToDevice?: (filename: string, content: string) => void;
   isConnected?: boolean;
@@ -323,8 +324,17 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onSaveToDevice?.(activeTab.name, activeTab.code);
     }, [activeTab, onSaveToDevice]);
 
+    // At the end of the row of files, or with the other buttons if there is no such row.
+    const copyButton = (
+      <Button size={singleFile ? "sm" : "xs"} variant={singleFile ? "outline" : "ghost"} onClick={onCopy} title="Copy Code to Clipboard">
+        <Copy aria-hidden="true" />
+        Copy
+      </Button>
+    );
+
     return (
       <CodeEditorPanel
+        tabActions={copyButton}
         title={title}
         groupActions={groupActions}
         toolbarLabel="Editor actions"
@@ -358,14 +368,13 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
               </Button>
             )}
             <ToolbarSeparator />
-            <Button size="sm" variant="outline" onClick={onCopy} title="Copy Code to Clipboard">
-              <Copy aria-hidden="true" />
-              Copy
-            </Button>
-            <Button size="sm" variant="outline" onClick={onExport} title="Export Code">
-              <Download aria-hidden="true" />
-              Export
-            </Button>
+            {singleFile && copyButton}
+            {onExport && (
+              <Button size="sm" variant="outline" onClick={onExport} title="Export Code">
+                <Download aria-hidden="true" />
+                Export
+              </Button>
+            )}
             {onClear && (
               <Button size="sm" variant="outline" onClick={onClear} title="Clear the code">
                 <Eraser aria-hidden="true" />

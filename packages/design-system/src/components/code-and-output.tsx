@@ -1,11 +1,11 @@
 import { CodeEditor } from "@nexus-tools/design-system/components/code-editor";
 import { ESP32OutputPanel } from "@nexus-tools/design-system/components/esp32-output-panel";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@nexus-tools/design-system/components/ui/resizable";
-import { copyCode, exportCode } from "@nexus-tools/design-system/lib/code-files";
+import { copyCode } from "@nexus-tools/design-system/lib/code-files";
 
 import type { useDevice } from "@nexus-tools/design-system/hooks/use-device";
 
-type CodeAndOutputProps = Pick<React.ComponentProps<typeof CodeEditor>, "code" | "onChange" | "isEditing" | "defaultFileName" | "singleFile" | "actions" | "keepClosedFiles" | "onFilesChange"> & {
+type CodeAndOutputProps = Pick<React.ComponentProps<typeof CodeEditor>, "code" | "onChange" | "isEditing" | "defaultFileName" | "singleFile" | "actions" | "keepClosedFiles" | "onFilesChange" | "onExport"> & {
   device: ReturnType<typeof useDevice>;
   /** The program run in the browser. */
   output: string;
@@ -29,7 +29,6 @@ export function CodeAndOutput({ device, output, onRun, onStop, onClear, ...edito
           }}
           onRunInESP32={() => void device.run(code)}
           onCopy={() => void copyCode(code)}
-          onExport={() => exportCode(code)}
           className="h-full"
         />
       </ResizablePanel>

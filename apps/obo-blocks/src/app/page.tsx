@@ -8,6 +8,7 @@ import { WorkspaceLayout, WorkspaceColumn } from "@nexus-tools/design-system/com
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { WorkspaceSidebar } from "@nexus-tools/design-system/components/workspace-sidebar";
 import { useDevice } from "@nexus-tools/design-system/hooks/use-device";
+import { exportCode } from "@nexus-tools/design-system/lib/code-files";
 import { useProjects } from "@nexus-tools/projects/use-projects";
 import { usePyodideRunner } from "@nexus-tools/pyodide-executor";
 import dynamic from "next/dynamic";
@@ -58,6 +59,7 @@ export default function Home() {
           defaultFileName="main.py"
           code={code}
           onChange={setCode}
+          onExport={() => exportCode(code)}
           isEditing={false}
           singleFile
           output={output}
