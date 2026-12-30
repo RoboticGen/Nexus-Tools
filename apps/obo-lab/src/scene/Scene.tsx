@@ -153,7 +153,7 @@ function CameraRig() {
     c.setLookAt(x, y, z, tx, ty, tz, true).then(() => {
       if (ref.current) ref.current.smoothTime = 0.28;
     });
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!view.nonce || !ref.current) return;

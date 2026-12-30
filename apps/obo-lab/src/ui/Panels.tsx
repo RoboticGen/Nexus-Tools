@@ -46,26 +46,30 @@ const BOARD_ITEMS: {size: BoardSize; label: string}[] = [
   {size: 'full', label: 'Full'},
 ];
 
+/** take a breadboard from the tray, or put it back */
+function pickBoard(size: BoardSize) {
+  ix.ghost = null;
+  ix.boardGhost = null;
+  useStore.setState((s) => ({placingBoard: s.placingBoard === size ? null : size, placing: null, selection: null, wiringFrom: null, meter: null}));
+}
+
+/** take a part from the tray, or put it back */
+function pick(type: PartType) {
+  if (useStore.getState().placing?.type === type) {
+    useStore.setState({placing: null});
+    ix.ghost = null;
+    return;
+  }
+  ix.boardGhost = null;
+  useStore.setState({placing: {type, props: {}, rot: 0}, placingBoard: null, selection: null, wiringFrom: null, meter: null});
+}
+
 export function Tray() {
   const placing = useStore((s) => s.placing);
   const wireColor = useStore((s) => s.wireColor);
   const battery = useStore((s) => s.battery);
   const placingBoard = useStore((s) => s.placingBoard);
   const [open, setOpen] = useState(true);
-  const pickBoard = (size: BoardSize) => {
-    ix.ghost = null;
-    ix.boardGhost = null;
-    useStore.setState((s) => ({placingBoard: s.placingBoard === size ? null : size, placing: null, selection: null, wiringFrom: null, meter: null}));
-  };
-  const pick = (type: PartType) => {
-    if (placing?.type === type) {
-      useStore.setState({placing: null});
-      ix.ghost = null;
-      return;
-    }
-    ix.boardGhost = null;
-    useStore.setState({placing: {type, props: {}, rot: 0}, placingBoard: null, selection: null, wiringFrom: null, meter: null});
-  };
   const meterOn = useStore((s) => !!s.meter);
   let order = 0;
   if (!open)
@@ -625,11 +629,18 @@ export function Toast() {
   const toast = useStore((s) => s.toast);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (!toast) return;
-    setVisible(true);
-    const t = setTimeout(() => setVisible(false), 2400);
-    return () => clearTimeout(t);
-  }, [toast]);
+    let hide: ReturnType<typeof setTimeout>;
+    const unsubscribe = useStore.subscribe((s, p) => {
+      if (s.toast === p.toast) return;
+      clearTimeout(hide);
+      setVisible(true);
+      hide = setTimeout(() => setVisible(false), 2400);
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(hide);
+    };
+  }, []);
   if (!toast) return null;
   return (
     <div className={`toast ${visible ? 'in' : ''}`} role="status">
@@ -652,11 +663,10 @@ export function Console() {
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [lines, open]);
+  useEffect(() => useStore.subscribe((s, p) => s.awaitingInput && !p.awaitingInput && setOpen(true)), []);
   useEffect(() => {
-    if (!waiting) return;
-    setOpen(true);
-    field.current?.focus({preventScroll: true});
-  }, [waiting]);
+    if (waiting && open) field.current?.focus({preventScroll: true});
+  }, [waiting, open]);
   return (
     <section className={`console ${open ? 'open' : ''}`}>
       <div className="console-head">

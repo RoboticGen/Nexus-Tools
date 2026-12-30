@@ -350,9 +350,11 @@ export default function DiagramView() {
   const parts = useStore((s) => s.parts);
   const wires = useStore((s) => s.wires);
   const d = useMemo(() => layoutDiagram(parts, wires), [parts, wires]);
-  const [hot, setHot] = useState<{net?: string; part?: string; label: string} | null>(null);
+  // what is picked out belongs to this drawing: a new one starts with nothing
+  const [picked, setPicked] = useState<{of: typeof d; hot: {net?: string; part?: string; label: string}} | null>(null);
+  const hot = picked?.of === d ? picked.hot : null;
+  const setHot = (h: {net?: string; part?: string; label: string} | null) => setPicked(h && {of: d, hot: h});
   const [legend, setLegend] = useState(() => window.innerWidth > 900);
-  useEffect(() => setHot(null), [d]);
   useStore((s) => s.pressed); // redraw switches as they are pressed
   useLive();
   const byId = new Map(parts.map((p) => [p.id, p]));

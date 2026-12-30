@@ -106,13 +106,16 @@ export default function App() {
   const [codeOpen, setCodeOpen] = useState(() => window.innerWidth > 900);
   const diagram = useStore((s) => s.diagram);
   const [editorOn, setEditorOn] = useState(codeOpen);
-  const waiting = useStore((s) => s.awaitingInput);
   // input() needs the serial monitor, which lives in the code panel
-  useEffect(() => {
-    if (!waiting) return;
-    setCodeOpen(true);
-    setEditorOn(true);
-  }, [waiting]);
+  useEffect(
+    () =>
+      useStore.subscribe((s, p) => {
+        if (!s.awaitingInput || p.awaitingInput) return;
+        setCodeOpen(true);
+        setEditorOn(true);
+      }),
+    [],
+  );
   const [width, setWidth] = useState(440);
 
   const drag = (e: React.PointerEvent) => {

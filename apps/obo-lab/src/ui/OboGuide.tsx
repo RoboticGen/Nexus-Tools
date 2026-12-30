@@ -23,25 +23,31 @@ const TIPS = [
 
 export function OboGuide() {
   const tip = useStore((s) => s.tip);
-  const run = useStore((s) => s.run);
   const danger = useStore((s) => s.warnings.some((w) => w.level === 'danger'));
   const [wave, setWave] = useState(false);
   const [n, setN] = useState(0);
-  const celebrate = useStore((s) => s.celebrate);
   const [party, setParty] = useState(0);
   useEffect(() => {
-    if (!celebrate) return;
-    setParty(celebrate);
-    const t = setTimeout(() => setParty(0), 3600);
-    return () => clearTimeout(t);
-  }, [celebrate]);
-
-  useEffect(() => {
-    if (run !== 'running') return;
-    setWave(true);
-    const t = setTimeout(() => setWave(false), 1800);
-    return () => clearTimeout(t);
-  }, [run]);
+    let cheering: ReturnType<typeof setTimeout>;
+    let waving: ReturnType<typeof setTimeout>;
+    const unsubscribe = useStore.subscribe((s, p) => {
+      if (s.celebrate !== p.celebrate) {
+        clearTimeout(cheering);
+        setParty(s.celebrate);
+        cheering = setTimeout(() => setParty(0), 3600);
+      }
+      if (s.run !== p.run && s.run === 'running') {
+        clearTimeout(waving);
+        setWave(true);
+        waving = setTimeout(() => setWave(false), 1800);
+      }
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(cheering);
+      clearTimeout(waving);
+    };
+  }, []);
 
   const mood: OboMood = party ? 'cheer' : tip?.mood === 'oops' ? 'oops' : danger ? 'think' : wave ? 'wave' : tip ? 'wave' : 'idle';
 

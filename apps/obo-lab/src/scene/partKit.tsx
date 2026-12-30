@@ -22,14 +22,15 @@ export function Leg({x, z, top, bottom = -1.2, r = 0.26}: {x: number; z: number;
 }
 
 export function Lead({from, to, r = 0.26}: {from: [number, number, number]; to: [number, number, number]; r?: number}) {
+  const [x1, y1, z1] = from;
+  const [x2, y2, z2] = to;
   const {pos, quat, len} = useMemo(() => {
-    const a = new THREE.Vector3(...from);
-    const b = new THREE.Vector3(...to);
+    const a = new THREE.Vector3(x1, y1, z1);
+    const b = new THREE.Vector3(x2, y2, z2);
     const d = b.clone().sub(a);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
     return {pos: a.add(b).multiplyScalar(0.5), quat: q, len: d.length()};
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...from, ...to]);
+  }, [x1, y1, z1, x2, y2, z2]);
   return (
     <mesh position={pos} quaternion={quat}>
       <cylinderGeometry args={[r, r, len, 6]} />

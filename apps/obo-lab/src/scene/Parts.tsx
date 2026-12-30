@@ -62,17 +62,18 @@ function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean
     [color, ghost],
   );
   useEffect(() => () => mat.dispose(), [mat]);
+  const rim = useRef<THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>>(null);
   const glow = useRef<THREE.Sprite>(null);
   const cur = useRef(0);
   useFrame((state, dt) => {
-    if (!id) return;
+    if (!id || !rim.current) return;
     const target = out.leds[id] ?? 0;
     const hot = (out.result?.warnings ?? []).some((w) => w.key === `hot-${id}`);
     cur.current = THREE.MathUtils.damp(cur.current, target, 28, dt);
     const flicker = hot ? 0.75 + 0.25 * Math.sin(state.clock.elapsedTime * 47) : 1;
     const b = cur.current * flicker;
-    mat.emissiveIntensity = 0.05 + b * 3.2;
-    mat.opacity = (0.78 + b * 0.2) * (useStore.getState().wiringFrom ? 0.36 : 1);
+    rim.current.material.emissiveIntensity = 0.05 + b * 3.2; // the material is the whole LED's
+    rim.current.material.opacity = (0.78 + b * 0.2) * (useStore.getState().wiringFrom ? 0.36 : 1);
     if (glow.current) {
       glow.current.material.opacity = Math.min(1, b * 1.1);
       glow.current.visible = b > 0.01;
@@ -90,7 +91,7 @@ function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean
       <Leg x={P} z={0} top={3.2} bottom={-1.2} />
       <PolarityBadges plus={0} minus={P} />
       <group position={[P / 2, 0, 0]}>
-        <mesh position-y={3.15} material={mat} geometry={LED_RIM} />
+        <mesh ref={rim} position-y={3.15} material={mat} geometry={LED_RIM} />
         <mesh position-y={6.2} material={mat}>
           <cylinderGeometry args={[2.5, 2.5, 4.4, 24]} />
         </mesh>
@@ -110,18 +111,19 @@ function Led({id, props, ghost}: {id?: string; props: PartProps; ghost?: boolean
 function RgbLed({id}: {id?: string}) {
   const mat = useMemo(() => new THREE.MeshStandardMaterial({color: '#b1b9c6', roughness: 0.45}), []);
   useEffect(() => () => mat.dispose(), [mat]);
+  const dome = useRef<THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>>(null);
   const glow = useRef<THREE.Sprite>(null);
   const cur = useRef(new THREE.Color(0, 0, 0));
-  const tmp = useMemo(() => new THREE.Color(), []);
+  const next = useRef(new THREE.Color());
   useFrame((state, dt) => {
-    if (!id) return;
+    if (!id || !dome.current) return;
     const [r, g, b] = out.rgb[id] ?? [0, 0, 0];
-    tmp.setRGB(r, g, b);
+    next.current.setRGB(r, g, b);
     const k = 1 - Math.exp(-28 * dt);
-    cur.current.lerp(tmp, k);
+    cur.current.lerp(next.current, k);
     const c = cur.current;
-    mat.emissive.copy(c);
-    mat.emissiveIntensity = 2.5;
+    dome.current.material.emissive.copy(c);
+    dome.current.material.emissiveIntensity = 2.5;
     const lum = Math.max(c.r, c.g, c.b);
     if (glow.current) {
       glow.current.material.color.copy(c).multiplyScalar(1 / Math.max(lum, 0.05));
@@ -144,7 +146,7 @@ function RgbLed({id}: {id?: string}) {
         <mesh position-y={6.2} material={mat}>
           <cylinderGeometry args={[2.5, 2.5, 4.4, 24]} />
         </mesh>
-        <mesh position-y={8.4} material={mat}>
+        <mesh ref={dome} position-y={8.4} material={mat}>
           <sphereGeometry args={[2.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
         </mesh>
         {id && <Glow ref={glow} position={[0, 7, 0]} color="#ffffff" size={10} opacity={0} />}

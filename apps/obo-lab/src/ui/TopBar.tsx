@@ -235,7 +235,7 @@ function KitMenu() {
                 {libs.length > 0 && (
                   <>
                     {' '}
-                    Needs {libs.map((l) => l.file).join(', ')}: copied over if the board doesn't have it.
+                    Needs {libs.map((l) => l.file).join(', ')}: copied over if the board doesn’t have it.
                   </>
                 )}
               </p>

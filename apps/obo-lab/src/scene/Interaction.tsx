@@ -305,15 +305,14 @@ function NetHighlight() {
 
 function WirePreview() {
   const from = useStore((s) => s.wiringFrom);
-  const line = useRef<any>(null);
-  const a = useMemo(() => new THREE.Vector3(), []);
-  const b = useMemo(() => new THREE.Vector3(), []);
-  const mid = useMemo(() => new THREE.Vector3(), []);
+  const line = useRef<React.ComponentRef<typeof QuadraticBezierLine>>(null);
+  const points = useRef({a: new THREE.Vector3(), b: new THREE.Vector3(), mid: new THREE.Vector3()});
   useFrame(() => {
     if (!from || !line.current) return;
     const s = SOCKET_BY_ID.get(from)!;
     const hov = useStore.getState().hoverSocket;
     const t = hov ? SOCKET_BY_ID.get(hov)! : null;
+    const {a, b, mid} = points.current;
     a.set(s.x, s.y + 6.5, s.z);
     if (t) b.set(t.x, t.y + 6.5, t.z);
     else b.set(ix.pointer.x, PLANE_Y + 6.5, ix.pointer.z);

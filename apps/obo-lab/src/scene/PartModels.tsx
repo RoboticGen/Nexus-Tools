@@ -85,8 +85,12 @@ function moduleTex(key: string, labels: string[], title: string) {
       [10, 22, 10, 12],
       [15.5, 22, 15.5, 15],
       [4.5, 15, 7, 12],
-    ])
-      g.beginPath(), g.moveTo(x1 * S, y1 * S), g.lineTo(x2 * S, y2 * S), g.stroke();
+    ]) {
+      g.beginPath();
+      g.moveTo(x1 * S, y1 * S);
+      g.lineTo(x2 * S, y2 * S);
+      g.stroke();
+    }
     for (const [x, y] of [
       [2.2, 2.2],
       [17.8, 2.2],
@@ -672,7 +676,7 @@ function useDeskLead(part: Part, body: THREE.Vector3, colors: string[], top: num
       const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
       return {c, geo: new THREE.TubeGeometry(curve, 120, 0.48, 6)};
     });
-  }, [part.x, part.z, part.rot, body.x, body.z, parts, wires, colors, top, face, endY]);
+  }, [part, body.x, parts, wires, colors, top, face, endY]);
   useEffect(() => () => cable.forEach(({geo}) => geo.dispose()), [cable]);
   return cable.map(({c, geo}) => (
     <mesh key={c} geometry={geo} castShadow>

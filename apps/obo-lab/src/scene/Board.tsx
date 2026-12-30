@@ -62,12 +62,14 @@ function OledScreen() {
     t.flipY = false;
     return t;
   }, []);
+  const mat = useRef<THREE.MeshBasicMaterial>(null);
   const seen = useRef(-1);
   useFrame(() => {
     const o = out.oled;
-    if (o.version === seen.current) return;
+    const map = mat.current?.map as THREE.DataTexture | null | undefined;
+    if (!map || o.version === seen.current) return;
     seen.current = o.version;
-    const px = tex.image.data as Uint8Array;
+    const px = map.image.data as Uint8Array;
     const k = 0.35 + (o.contrast / 255) * 0.65;
     for (let y = 0; y < 64; y++) {
       for (let x = 0; x < 128; x++) {
@@ -80,12 +82,12 @@ function OledScreen() {
         px[i + 3] = 255;
       }
     }
-    tex.needsUpdate = true;
+    map.needsUpdate = true;
   });
   return (
     <mesh position={[OLED.cx, OLED.y + 0.02, OLED.cz]} rotation-x={-Math.PI / 2}>
       <planeGeometry args={[OLED.screen.w, OLED.screen.d]} />
-      <meshBasicMaterial map={tex} toneMapped={false} />
+      <meshBasicMaterial ref={mat} map={tex} toneMapped={false} />
     </mesh>
   );
 }
