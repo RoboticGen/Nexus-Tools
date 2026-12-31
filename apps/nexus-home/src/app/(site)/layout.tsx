@@ -1,4 +1,5 @@
-import { FloatingToys } from "@/components/floating-toys";
+import { FloatingToys } from "@nexus-tools/design-system/components/floating-toys";
+
 import { SiteHeader } from "@/components/site-header";
 
 /** The header and the toys stay while the page changes. */
