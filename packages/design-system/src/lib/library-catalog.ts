@@ -1,8 +1,8 @@
 // The libraries students can find. Only where they are, how to use them and which version we approved is
-// kept here: what they do is read from GitHub when the Libraries tab opens (app/api/libraries), and the
+// kept here: what they do is read from GitHub when the Libraries tab opens (library-details.ts), and the
 // code itself when a student presses Install. To update a library, read what changed and set its `commit`.
 
-/** "browser" means the Run button (Skulpt, which lacks some of Python), "esp32" Run in ESP32 (MicroPython). */
+/** "browser" means the Run button (Skulpt in Obo Code, which lacks some of Python; Pyodide in Obo Playground), "esp32" Run in ESP32 (MicroPython). */
 export type Place = "browser" | "esp32";
 
 export interface Library {

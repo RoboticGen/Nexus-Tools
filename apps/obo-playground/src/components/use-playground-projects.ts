@@ -12,6 +12,7 @@ import type { BlocksHandle } from "./blocks-editor";
 import type { Example } from "./world-menu";
 import type { Track } from "@/sim/track";
 import type { CodeEditorHandle } from "@nexus-tools/design-system/components/code-editor";
+import type { useLibraries } from "@nexus-tools/design-system/hooks/use-libraries";
 
 const UPLOAD = "upload:";
 
@@ -39,6 +40,7 @@ const newKey = (type: string) => `${type}-${Date.now()}`;
 interface Options {
   blocks: BlocksHandle | null;
   editorRef: RefObject<CodeEditorHandle | null>;
+  libraries: ReturnType<typeof useLibraries>;
   /** Python that isn't the student's work: what the editor starts with. */
   blankPython: string;
   showEditor: (editor: "blocks" | "python") => void;
@@ -52,8 +54,8 @@ interface Options {
   showPreset: (preset: { key: string; track: Track }) => void;
 }
 
-/** A Playground project: any number of blocks files, Python files and worlds. One blocks file is on the canvas and at most one world in the builder. */
-export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEditor, runWorld, buildWorld, leaveWorld, preset, showPreset }: Options) {
+/** A Playground project: any number of blocks files, Python files and worlds, and the installed libraries. One blocks file is on the canvas and at most one world in the builder. */
+export function usePlaygroundProjects({ blocks, editorRef, libraries, blankPython, showEditor, runWorld, buildWorld, leaveWorld, preset, showPreset }: Options) {
   const own = useRef<OwnFile[]>([{ key: "blocks", type: "blocks", name: "blocks", content: {}, first: true }]);
   const canvas = useRef("blocks"); // the blocks file on the canvas
   const world = useRef<string | null>(null); // the saved world in the builder
@@ -122,6 +124,7 @@ export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEdit
         type: "python" as const,
         untouched: file.untouched && [PYTHON_EXAMPLE, blankPython].includes(file.content),
       })),
+      ...libraries.getFiles(),
     ],
     loadFiles: (files: SavedFile[] | null, show?: string) => {
       if (files?.some((file) => file.type === "world" && !isWorld(file.content))) return false;
@@ -135,6 +138,7 @@ export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEdit
       canvas.current = program.key;
       const python = (files ?? []).filter((file) => file.type === "python");
       editorRef.current?.setFiles(python.map((file) => ({ ...file, content: String(file.content) })), show);
+      libraries.load(files);
       if (world.current) {
         showInBuilder(null);
         leaveWorld();
@@ -153,6 +157,7 @@ export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEdit
     },
     tabs: {
       show: (key) => {
+        if (libraries.show(key)) return;
         const file = find(key);
         if (file?.type === "world") return void showWorld(key);
         if (file && key !== canvas.current) showOnCanvas(file);
@@ -165,6 +170,7 @@ export function usePlaygroundProjects({ blocks, editorRef, blankPython, showEdit
         if (key === world.current) builder.getState().rename(name);
       },
       remove: (key) => {
+        if (libraries.remove(key)) return;
         if (!find(key)) return editorRef.current?.removeFile(key);
         own.current = own.current.filter((file) => file.key !== key);
         if (key === world.current) {

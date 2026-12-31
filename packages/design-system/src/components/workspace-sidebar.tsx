@@ -30,11 +30,10 @@ export function WorkspaceSidebar({
   filesProps: React.ComponentProps<typeof DeviceFileManager>;
 }) {
   const [expanded, setExpanded] = useState(true);
-  const [librariesOpened, setLibrariesOpened] = useState(false); // it reads from GitHub, so not before it is needed
   const tabs = [
     ...(first ? [first] : []),
     { id: "projects", label: "Projects", content: <ProjectsPanel projects={projects} folders={folders} /> },
-    ...(libraries ? [{ id: "libraries", label: "Libraries", content: librariesOpened && libraries }] : []),
+    ...(libraries ? [{ id: "libraries", label: "Libraries", content: libraries }] : []),
     { id: "files", label: "Device Files", content: <DeviceFileManager {...filesProps} className="min-h-0 flex-1" /> },
   ];
   return (
@@ -44,7 +43,7 @@ export function WorkspaceSidebar({
         expanded ? "w-80" : "w-12"
       )}
     >
-      <Tabs defaultValue={tabs[0].id} onValueChange={(id) => id === "libraries" && setLibrariesOpened(true)} className="min-h-0 flex-1 gap-0">
+      <Tabs defaultValue={tabs[0].id} className="min-h-0 flex-1 gap-0">
         <div className="flex h-12 shrink-0 items-center gap-1 px-2">
           <Button
             variant="ghost"

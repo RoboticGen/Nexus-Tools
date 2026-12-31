@@ -60,8 +60,8 @@ export class PythonBridge {
     });
   }
 
-  /** A per-tick program for PlaygroundSim.run that runs `code` in the Python worker. */
-  program(code: string): Program {
+  /** A per-tick program for PlaygroundSim.run that runs `code`, which can import `libraries`, in the Python worker. */
+  program(code: string, libraries?: Record<string, string>): Program {
     const id = this.nextId++;
     let started = false;
     const program: Program = (api: RobotApi) => {
@@ -73,7 +73,7 @@ export class PythonBridge {
         this.active = id;
         this.robot.clearMotors();
         this.clock.begin(); // clears an earlier Stop before Python can see this program
-        this.send({ type: "start", id, code });
+        this.send({ type: "start", id, code, libraries });
       }
       const [left, right] = this.robot.motors();
       api.setMotors(left, right);

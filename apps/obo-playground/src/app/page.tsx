@@ -4,6 +4,7 @@ import { BlocklyDialogs } from "@nexus-tools/design-system/components/blockly-di
 import { CodeEditor } from "@nexus-tools/design-system/components/code-editor";
 import { DeviceFileManager } from "@nexus-tools/design-system/components/device-file-manager";
 import { ESP32OutputPanel } from "@nexus-tools/design-system/components/esp32-output-panel";
+import { LibrariesPanel } from "@nexus-tools/design-system/components/libraries-panel";
 import { ProjectFileButtons, ProjectsPanel, SaveAsProjectButton } from "@nexus-tools/design-system/components/projects-panel";
 import { useSnowfall } from "@nexus-tools/design-system/components/snowfall";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
@@ -13,7 +14,9 @@ import { Label } from "@nexus-tools/design-system/components/ui/label";
 import { TabbedPanel } from "@nexus-tools/design-system/components/ui/tabbed-panel";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { useDevice } from "@nexus-tools/design-system/hooks/use-device";
+import { useLibraries } from "@nexus-tools/design-system/hooks/use-libraries";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
+import { withLibraries } from "@nexus-tools/design-system/lib/board-libraries";
 import { copyCode } from "@nexus-tools/design-system/lib/code-files";
 import { Code, Puzzle, Save, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -53,7 +56,8 @@ declare global {
 }
 
 const PYTHON_START = "from obocar import OBOCar\nimport time\n\ncar = OBOCar()\n";
-const FOLDERS = { python: "python", world: "worlds" }; // in a project
+const FOLDERS = { python: "python", world: "worlds", library: "libraries" }; // in a project
+const BUILT_IN = ["obocar"]; // the simulated car has it, and the real one gets it with InstallSdkButton
 const PYTHON_KEY = "obo-playground.python";
 
 // Storage can throw (blocked site data, sandboxed iframes); the editor must still work.
@@ -111,6 +115,8 @@ export default function Home() {
     },
     onShowEditor: () => setEditor("python"),
   });
+  const libraries = useLibraries();
+  const car = withLibraries(device, libraries.copyToBoard, libraries.canSave); // a program on the car finds only the libraries that are there too
   const { editorRef } = device;
   const snowfall = useSnowfall(); // the snow, and its on/off button for the header
 
@@ -223,6 +229,7 @@ export default function Home() {
   const { projects, worlds, pickWorld, addExample, saving, checkWorldName, askWorld } = usePlaygroundProjects({
     blocks,
     editorRef,
+    libraries,
     blankPython: PYTHON_START,
     showEditor: setEditor,
     runWorld: () => {
@@ -254,14 +261,16 @@ export default function Home() {
     if (running) return simulation.stop();
     try {
       const code = editor === "python" ? pyCode : getCodeRef.current?.() ?? "";
+      const imported = editor === "python" ? libraries.forBrowser(code) : {};
+      if (!imported) return;
       setRanProgram(editor);
       device.runner.hide();
       if (editor === "python" && code.trim()) setPyOutput("");
-      simulation.run(editor, code);
+      simulation.run(editor, code, imported);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't run that program.");
     }
-  }, [simulation, editor, pyCode, device]);
+  }, [simulation, editor, pyCode, device, libraries]);
 
   const carProgram = useCallback(
     () => (editor === "python" ? pyCode : (getPythonRef.current?.() ?? "")),
@@ -273,7 +282,7 @@ export default function Home() {
       <Button
         size="sm"
         variant="outline"
-        onClick={() => void device.run(carProgram())}
+        onClick={() => void car.run(carProgram())}
         disabled={!device.isConnected}
         title={device.isConnected ? "Run your blocks on the car (output in the Output tab)" : "Connect device first"}
       >
@@ -376,7 +385,7 @@ export default function Home() {
             />
           </div>
           <CodeEditor
-            {...device.editorProps}
+            {...car.editorProps}
             className={editor === "python" ? "h-full" : "hidden"}
             title={modeSwitch}
             actions={
@@ -393,7 +402,7 @@ export default function Home() {
             onChange={setPyCode}
             onCopy={() => void copyCode(pyCode)}
             onClear={() => setConfirmClear(true)}
-            onRunInESP32={() => void device.run(carProgram())}
+            onRunInESP32={() => void car.run(carProgram())}
           />
         </>
       }
@@ -422,7 +431,7 @@ export default function Home() {
       }
       right={
         <TabbedPanel
-          className="min-h-0"
+          className="min-h-0 [&_[role=tab]]:px-1.5" // four tabs, and the world needs the room
           defaultValue="sensors"
           keepMounted
           keepTabsTogether
@@ -437,6 +446,7 @@ export default function Home() {
               ),
             },
             { id: "projects", label: "Projects", content: <ProjectsPanel projects={projects} folders={FOLDERS} /> },
+            { id: "libraries", label: "Libraries", content: <LibrariesPanel libraries={libraries} projects={projects} builtIn={BUILT_IN} /> },
             {
               id: "files",
               label: "Device files",

@@ -1,8 +1,8 @@
-import { copyLibraries, importsOf, type LibraryFile } from "@nexus-tools/design-system/lib/board-libraries";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { LIBRARIES, type Library, type Place, type Version } from "./catalog";
+import { copyLibraries, importsOf, type LibraryFile } from "@nexus-tools/design-system/lib/board-libraries";
+import { LIBRARIES, type Library, type Place, type Version } from "@nexus-tools/design-system/lib/library-catalog";
 
 import type { SerialPort } from "@nexus-tools/esp32-uploader";
 import type { EditorFile, SavedFile } from "@nexus-tools/projects/use-projects";

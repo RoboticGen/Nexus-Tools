@@ -1,21 +1,21 @@
 "use client";
 
 import { CodeAndOutput } from "@nexus-tools/design-system/components/code-and-output";
+import { LibrariesPanel } from "@nexus-tools/design-system/components/libraries-panel";
 import { ProjectFileButtons, SaveAsProjectButton } from "@nexus-tools/design-system/components/projects-panel";
 import { useSnowfall } from "@nexus-tools/design-system/components/snowfall";
 import { WorkspaceLayout, WorkspaceColumn } from "@nexus-tools/design-system/components/ui/workspace-layout";
 import { WorkspaceNavbar } from "@nexus-tools/design-system/components/workspace-navbar";
 import { WorkspaceSidebar } from "@nexus-tools/design-system/components/workspace-sidebar";
 import { useDevice } from "@nexus-tools/design-system/hooks/use-device";
+import { useLibraries } from "@nexus-tools/design-system/hooks/use-libraries";
 import { withLibraries } from "@nexus-tools/design-system/lib/board-libraries";
 import { useProjects } from "@nexus-tools/projects/use-projects";
 import { usePythonRunner } from "@nexus-tools/skulpt-executor";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { LibrariesPanel } from "@/components/libraries-panel";
 import { TurtleWorkspace } from "@/components/turtle-workspace";
-import { useLibraries } from "@/libraries/use-libraries";
 
 const FOLDERS = { library: "libraries" }; // in a project
 

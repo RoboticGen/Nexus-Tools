@@ -1,14 +1,14 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+
 import { Badge } from "@nexus-tools/design-system/components/ui/badge";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { Input } from "@nexus-tools/design-system/components/ui/input";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { LIBRARIES, type Library, type LibraryInfo, type Version } from "@nexus-tools/design-system/lib/library-catalog";
 
-import { LIBRARIES, type Library, type LibraryInfo, type Version } from "@/libraries/catalog";
-
-import type { useLibraries } from "@/libraries/use-libraries";
+import type { useLibraries } from "@nexus-tools/design-system/hooks/use-libraries";
 import type { useProjects } from "@nexus-tools/projects/use-projects";
 
 const dateOf = (version?: Version) => (version?.updated ? new Date(version.updated).toLocaleDateString(undefined, { dateStyle: "medium" }) : "unknown");
@@ -16,19 +16,35 @@ const dateOf = (version?: Version) => (version?.updated ? new Date(version.updat
 const PLACES = { browser: "Browser", esp32: "ESP32" };
 
 /** Search the libraries, and install, update or remove them in the open project. Reads their details from GitHub when it is first shown. */
-export function LibrariesPanel({ libraries, projects }: { libraries: ReturnType<typeof useLibraries>; projects: ReturnType<typeof useProjects> }) {
+export function LibrariesPanel({
+  libraries,
+  projects,
+  builtIn = [],
+}: {
+  libraries: ReturnType<typeof useLibraries>;
+  projects: ReturnType<typeof useProjects>;
+  /** The names of libraries the app already has, which are left out. */
+  builtIn?: string[];
+}) {
+  const ref = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [info, setInfo] = useState<Record<string, LibraryInfo> | null>(null); // null while loading
 
   useEffect(() => {
-    fetch("/api/libraries")
-      .then((response) => (response.ok ? (response.json() as Promise<Record<string, LibraryInfo>>) : {}))
-      .catch(() => ({}))
-      .then((details) => {
-        setInfo(details);
-        if (!Object.keys(details).length) toast.error("Couldn't get the libraries' details from GitHub. You can still install them.");
-      });
+    const view = new IntersectionObserver(([{ isIntersecting }]) => {
+      if (!isIntersecting) return;
+      view.disconnect();
+      fetch("/api/libraries")
+        .then((response) => (response.ok ? (response.json() as Promise<Record<string, LibraryInfo>>) : {}))
+        .catch(() => ({}))
+        .then((details) => {
+          setInfo(details);
+          if (!Object.keys(details).length) toast.error("Couldn't get the libraries' details from GitHub. You can still install them.");
+        });
+    });
+    view.observe(ref.current!);
+    return () => view.disconnect();
   }, []);
 
   /** The version to install. Without details from GitHub, HEAD is the latest. */
@@ -37,7 +53,7 @@ export function LibrariesPanel({ libraries, projects }: { libraries: ReturnType<
   const words = search.toLowerCase().split(/\s+/);
   const found = LIBRARIES.filter(({ name, title, repo, runsOn }) => {
     const text = [name, title, repo, info?.[repo]?.description, ...(info?.[repo]?.topics ?? []), ...runsOn].join(" ").toLowerCase();
-    return words.every((word) => text.includes(word));
+    return !builtIn.includes(name) && words.every((word) => text.includes(word));
   });
 
   const install = async (library: Library) => {
@@ -58,7 +74,7 @@ export function LibrariesPanel({ libraries, projects }: { libraries: ReturnType<
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={ref} className="flex min-h-0 flex-1 flex-col">
       <div className="border-border border-b p-3">
         <Input type="search" aria-label="Search libraries" placeholder="Search libraries" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
