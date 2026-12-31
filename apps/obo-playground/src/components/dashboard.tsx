@@ -47,11 +47,13 @@ function Fill({ fraction, className }: { fraction: number; className: string }) 
   );
 }
 
-// The panel (a size container) has a fixed height, and all the cards should be seen at once. When they don't
-// fit, they get smaller text and spacing. With the line sensors they need more room, so that starts earlier.
-const SIZES = "[--gap:0.125rem] [--line:1.25rem] [--text:0.875rem]";
-const SHORT = "[@container_(max-height:18rem)]:[--gap:0.04rem] [@container_(max-height:18rem)]:[--line:0.9375rem] [@container_(max-height:18rem)]:[--text:0.75rem]";
-const SHORT_WITH_LINE = "[@container_(max-height:20.5rem)]:[--gap:0.04rem] [@container_(max-height:20.5rem)]:[--line:0.9375rem] [@container_(max-height:20.5rem)]:[--text:0.75rem]";
+// The panel (a size container) has a fixed height, and all the cards should be seen at once. The height that
+// their lines of text leave is shared out as space (--gap); when there is little, the text gets smaller too.
+// With the line sensors they have one more line and more gaps, so that starts earlier.
+const SIZES = "[--gap:clamp(2px,(100cqh-210px)/43,4px)] [--line:1.25rem] [--text:0.875rem]";
+const SHORT = "[@container_(max-height:18rem)]:[--gap:clamp(0.6px,(100cqh-161px)/43,4px)] [@container_(max-height:18rem)]:[--line:0.9375rem] [@container_(max-height:18rem)]:[--text:0.75rem]";
+const SIZES_WITH_LINE = "[--gap:clamp(2px,(100cqh-230px)/53,4px)] [--line:1.25rem] [--text:0.875rem]";
+const SHORT_WITH_LINE = "[@container_(max-height:20.5rem)]:[--gap:clamp(0.6px,(100cqh-176px)/53,4px)] [@container_(max-height:20.5rem)]:[--line:0.9375rem] [@container_(max-height:20.5rem)]:[--text:0.75rem]";
 const TITLE = "text-(length:--text) leading-(--line) group-data-[size=sm]/card:text-(length:--text)";
 
 export function Dashboard({
@@ -65,7 +67,7 @@ export function Dashboard({
   const sensors = snap?.sensors ?? { front: SENSOR_RANGE, left: SENSOR_RANGE, right: SENSOR_RANGE };
   const hasLine = !!(track.line || track.tape);
   return (
-    <div className={cn(SIZES, hasLine ? SHORT_WITH_LINE : SHORT, "@container flex flex-col gap-[max(calc(var(--gap)*4),0.1875rem)] p-px [&>*]:gap-[calc(var(--gap)*3)] [&>*]:py-[calc(var(--gap)*3)] [&>*]:text-(length:--text) [&>*]:leading-(--line)")}>
+    <div className={cn(hasLine ? [SIZES_WITH_LINE, SHORT_WITH_LINE] : [SIZES, SHORT], "@container flex flex-col gap-[max(calc(var(--gap)*4),0.1875rem)] p-px [&>*]:gap-[calc(var(--gap)*3)] [&>*]:py-[calc(var(--gap)*3)] [&>*]:text-(length:--text) [&>*]:leading-(--line)")}>
       <Card size="sm">
         <CardHeader>
           <CardTitle className={TITLE}>Distance sensors</CardTitle>
@@ -85,13 +87,14 @@ export function Dashboard({
       {hasLine && (
         <Card size="sm">
           <CardContent className="flex grow items-center justify-between gap-2">
-            <CardTitle className={TITLE}>Line sensors</CardTitle>
-            <ol aria-label="Line sensors, left to right" className="flex gap-1.5">
+            <CardTitle className={cn(TITLE, "whitespace-nowrap")}>Line sensors</CardTitle>
+            {/* In a narrow panel the circles shrink; the title stays on one line. */}
+            <ol aria-label="Line sensors, left to right" className="flex min-w-0 flex-1 justify-end gap-1">
               {(snap?.lineSensors ?? LINE_SITES.map(() => 0)).map((on, i) => (
                 <li
                   key={i}
                   className={cn(
-                    "flex size-(--line) items-center justify-center rounded-full border font-mono text-[0.625rem] leading-none",
+                    "flex aspect-square max-w-(--line) flex-1 items-center justify-center rounded-full border font-mono text-[0.625rem] leading-none",
                     on ? "bg-foreground border-foreground text-background" : "border-muted-foreground/50 text-muted-foreground"
                   )}
                 >
