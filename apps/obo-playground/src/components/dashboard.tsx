@@ -16,7 +16,7 @@ const BAR_FULL_SCALE_M = 1; // bars fill at 1 m; the number shows the real readi
 // the label and number instead of disappearing.
 function Row({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className="text-muted-foreground w-14 shrink-0">{label}</span>
       <div className="bg-muted relative order-last h-2 w-full overflow-hidden rounded-full @[15rem]:order-none @[15rem]:w-auto @[15rem]:flex-1">{children}</div>
       <span className="ml-auto shrink-0 text-right font-mono text-xs whitespace-nowrap tabular-nums @[15rem]:w-24">{value}</span>
@@ -47,6 +47,13 @@ function Fill({ fraction, className }: { fraction: number; className: string }) 
   );
 }
 
+// The panel (a size container) has a fixed height, and all the cards should be seen at once. When they don't
+// fit, they get smaller text and spacing. With the line sensors they need more room, so that starts earlier.
+const SIZES = "[--gap:0.125rem] [--line:1.25rem] [--text:0.875rem]";
+const SHORT = "[@container_(max-height:18rem)]:[--gap:0.04rem] [@container_(max-height:18rem)]:[--line:0.9375rem] [@container_(max-height:18rem)]:[--text:0.75rem]";
+const SHORT_WITH_LINE = "[@container_(max-height:20.5rem)]:[--gap:0.04rem] [@container_(max-height:20.5rem)]:[--line:0.9375rem] [@container_(max-height:20.5rem)]:[--text:0.75rem]";
+const TITLE = "text-(length:--text) leading-(--line) group-data-[size=sm]/card:text-(length:--text)";
+
 export function Dashboard({
   simulation,
   track,
@@ -56,13 +63,14 @@ export function Dashboard({
 }) {
   const snap = useSimulationSnapshot(simulation);
   const sensors = snap?.sensors ?? { front: SENSOR_RANGE, left: SENSOR_RANGE, right: SENSOR_RANGE };
+  const hasLine = !!(track.line || track.tape);
   return (
-    <div className="@container flex flex-col gap-2 p-px [&>*]:gap-1.5 [&>*]:py-1.5">
+    <div className={cn(SIZES, hasLine ? SHORT_WITH_LINE : SHORT, "@container flex flex-col gap-[max(calc(var(--gap)*4),0.1875rem)] p-px [&>*]:gap-[calc(var(--gap)*3)] [&>*]:py-[calc(var(--gap)*3)] [&>*]:text-(length:--text) [&>*]:leading-(--line)")}>
       <Card size="sm">
         <CardHeader>
-          <CardTitle>Distance sensors</CardTitle>
+          <CardTitle className={TITLE}>Distance sensors</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-1">
+        <CardContent className="flex flex-col gap-[calc(var(--gap)*2)]">
           {(["front", "left", "right"] as const).map((dir) => {
             const d = sensors[dir];
             return (
@@ -74,17 +82,20 @@ export function Dashboard({
         </CardContent>
       </Card>
 
-      {(track.line || track.tape) && (
+      {hasLine && (
         <Card size="sm">
-          <CardHeader>
-            <CardTitle>Line sensors</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ol aria-label="Line sensors, left to right" className="flex justify-between">
+          <CardContent className="flex grow items-center justify-between gap-2">
+            <CardTitle className={TITLE}>Line sensors</CardTitle>
+            <ol aria-label="Line sensors, left to right" className="flex gap-1.5">
               {(snap?.lineSensors ?? LINE_SITES.map(() => 0)).map((on, i) => (
-                <li key={i} className="flex flex-col items-center gap-1">
-                  <span className={cn("size-4 rounded-full border-2", on ? "bg-foreground border-foreground" : "border-border")} />
-                  <span className="text-muted-foreground font-mono text-xs">{i}</span>
+                <li
+                  key={i}
+                  className={cn(
+                    "flex size-(--line) items-center justify-center rounded-full border font-mono text-[0.625rem] leading-none",
+                    on ? "bg-foreground border-foreground text-background" : "border-muted-foreground/50 text-muted-foreground"
+                  )}
+                >
+                  {i}
                   <span className="sr-only">{on ? "on the line" : "off the line"}</span>
                 </li>
               ))}
@@ -95,9 +106,9 @@ export function Dashboard({
 
       <Card size="sm">
         <CardHeader>
-          <CardTitle>Motion</CardTitle>
+          <CardTitle className={TITLE}>Motion</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-1">
+        <CardContent className="flex flex-col gap-[calc(var(--gap)*2)]">
           <Row label="Speed" value={`${((snap?.speed ?? 0) * 100).toFixed(1)} cm/s`}>
             <Fill fraction={(snap?.speed ?? 0) / TOP_SPEED} className="bg-tone-brand" />
           </Row>
@@ -110,9 +121,9 @@ export function Dashboard({
 
       <Card size="sm">
         <CardHeader>
-          <CardTitle>Motors</CardTitle>
+          <CardTitle className={TITLE}>Motors</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-1">
+        <CardContent className="flex flex-col gap-[calc(var(--gap)*2)]">
           <Row label="Left" value={(snap?.motorL ?? 0).toFixed(2)}>
             <SignedBar value={snap?.motorL ?? 0} />
           </Row>

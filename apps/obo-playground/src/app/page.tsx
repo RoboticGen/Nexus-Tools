@@ -430,7 +430,7 @@ export default function Home() {
               id: "sensors",
               label: "Sensors",
               content: (
-                <div className="scrollbar-thin min-h-0 overflow-y-auto p-2">
+                <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-2 [container-type:size]">
                   <Dashboard simulation={simulation} track={track} />
                 </div>
               ),
