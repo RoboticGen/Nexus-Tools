@@ -47,7 +47,7 @@ export default async function Home() {
             What will you <Boxed>build</Boxed> today?
           </h1>
           <Lead>
-            <Key>Write</Key> Python, <Key>snap</Key> blocks together or <Key>drive</Key> a robot car in 3D. You don&apos;t need an account to start.
+            <Key>Write</Key> Python, <Key>snap</Key> blocks together, <Key>drive</Key> a robot car or <Key>wire</Key> a circuit in 3D. You don&apos;t need an account to start.
           </Lead>
           <div className="mt-6 flex w-fit flex-wrap gap-2">
             <Button asChild variant="secondary" size="lg">

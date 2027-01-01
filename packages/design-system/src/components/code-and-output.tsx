@@ -6,11 +6,14 @@ import { copyCode } from "@nexus-tools/design-system/lib/code-files";
 
 import type { useDevice } from "@nexus-tools/design-system/hooks/use-device";
 
-type CodeAndOutputProps = Pick<React.ComponentProps<typeof CodeEditor>, "main" | "code" | "onChange" | "isEditing" | "defaultFileName" | "singleFile" | "actions" | "keepClosedFiles" | "onFilesChange" | "onExport"> & {
+type CodeAndOutputProps = Pick<React.ComponentProps<typeof CodeEditor>, "main" | "code" | "onChange" | "isEditing" | "defaultFileName" | "singleFile" | "actions" | "keepClosedFiles" | "onFilesChange" | "help" | "footer"> & {
   device: ReturnType<typeof useDevice>;
   /** The program run in the browser. */
-  output: string;
-  onRun: () => void;
+  output: React.ComponentProps<typeof ESP32OutputPanel>["output"];
+  /** Docked under that output. */
+  outputFooter?: React.ReactNode;
+  /** Omit for an app with a Run button of its own. */
+  onRun?: () => void;
   onStop: () => void;
   onClear: () => void;
   /** The shortest the editor can be dragged, in px. Default: a fifth of the height. */
@@ -23,7 +26,7 @@ const MIN_OUTPUT = 174;
 const HANDLE = 17;
 
 /** The Python editor over the Output / REPL / Flasher panel, with a handle between them. */
-export function CodeAndOutput({ device, output, onRun, onStop, onClear, minCodeHeight = 0, ...editor }: CodeAndOutputProps) {
+export function CodeAndOutput({ device, output, outputFooter, onRun, onStop, onClear, minCodeHeight = 0, ...editor }: CodeAndOutputProps) {
   const { code } = editor;
   const [boxRef, box] = useBoxSize<HTMLDivElement>();
   const min = (px: number) => minPercent(px, box.height - HANDLE, minCodeHeight + MIN_OUTPUT);
@@ -34,10 +37,13 @@ export function CodeAndOutput({ device, output, onRun, onStop, onClear, minCodeH
           <CodeEditor
             {...device.editorProps}
             {...editor}
-            onRun={() => {
-              device.runner.hide();
-              onRun();
-            }}
+            onRun={
+              onRun &&
+              (() => {
+                device.runner.hide();
+                onRun();
+              })
+            }
             onRunInESP32={() => void device.run(code)}
             onCopy={() => void copyCode(code)}
             className="h-full"
@@ -45,7 +51,7 @@ export function CodeAndOutput({ device, output, onRun, onStop, onClear, minCodeH
         </ResizablePanel>
         <ResizableHandle withHandle />
         <ResizablePanel defaultSize={38} minSize={box.height ? Math.min(80, min(MIN_OUTPUT)) : 15}>
-          <ESP32OutputPanel {...device.outputProps({ output, onStop, onClear })} className="h-full" />
+          <ESP32OutputPanel {...device.outputProps({ output, onStop, onClear })} outputFooter={!device.runner.showing && outputFooter} className="h-full" />
         </ResizablePanel>
       </ResizablePanelGroup>
     </div>

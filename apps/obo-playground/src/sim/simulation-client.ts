@@ -192,7 +192,8 @@ export class SimulationClient {
     this.command({ type: "mode", mode });
   }
 
-  run(language: "blocks" | "python", code: string) {
+  /** `libraries`: files a Python program can import, by path. */
+  run(language: "blocks" | "python", code: string, libraries?: Record<string, string>) {
     if (!code.trim()) {
       this.notify({ tone: "info", message: language === "python" ? "Write some code first!" : "Add some blocks first!" });
       return;
@@ -200,7 +201,7 @@ export class SimulationClient {
     if (language === "python" && !this.connectPython()) return;
     // Shows Stop straight away; the worker's next status confirms it.
     this.publish({ ...this.snapshot, running: true });
-    this.command({ type: "run", language, code });
+    this.command({ type: "run", language, code, libraries });
   }
 
   stop() {

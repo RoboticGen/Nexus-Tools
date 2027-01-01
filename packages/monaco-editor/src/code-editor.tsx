@@ -4,6 +4,7 @@ import { Editor, type BeforeMount } from "@monaco-editor/react";
 import { useCallback, useEffect } from "react";
 
 import { type MonacoCodeEditorProps } from "./types";
+import { useProgramHelp } from "./use-program-help";
 
 /*
   Monaco's own themes, with a thin, soft scroll slider (like the Blockly toolbox's scrollbar)
@@ -45,7 +46,9 @@ export function MonacoCodeEditor({
   theme = "vs-light",
   height = "100%",
   showMinimap = true,
+  ...help
 }: MonacoCodeEditorProps) {
+  const onMount = useProgramHelp(help);
   const handleChange = useCallback(
     (value: string | undefined) => {
       if (value !== undefined) {
@@ -91,12 +94,16 @@ export function MonacoCodeEditor({
       height={height}
       onChange={handleChange}
       beforeMount={defineThemes}
+      onMount={onMount}
+      className={help.onToggleBreakpoint && "has-breakpoints"}
       theme={THEMES[theme]?.name ?? theme}
       options={{
         minimap: { enabled: showMinimap },
         fontSize: 14,
         fontFamily: "Fira Code, Courier New",
         lineNumbers: "on",
+        glyphMargin: !!help.onToggleBreakpoint,
+        lineNumbersMinChars: help.onToggleBreakpoint ? 2 : 5, // the space for breakpoints is room enough before the numbers
         renderLineHighlight: "none",
         overviewRulerBorder: false,
         hideCursorInOverviewRuler: true,

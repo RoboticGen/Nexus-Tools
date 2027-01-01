@@ -12,11 +12,10 @@ import { useState, useMemo, useCallback, useRef, useEffect, forwardRef, useImper
 
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { FirmwareFlasher, type FlasherOption, type FlasherState } from "@nexus-tools/design-system/components/ui/firmware-flasher";
-import { OutputPanel } from "@nexus-tools/design-system/components/ui/output-panel";
+import { OutputPanel, type OutputPanelProps } from "@nexus-tools/design-system/components/ui/output-panel";
 import { ReplConsole } from "@nexus-tools/design-system/components/ui/repl-console";
 
-interface ESP32OutputPanelProps {
-  output?: string;
+interface ESP32OutputPanelProps extends Pick<OutputPanelProps, "output" | "outputFooter"> {
   onClear: () => void;
   onStop: () => void;
   onStatusUpdate?: (status: string) => void;
@@ -235,6 +234,7 @@ export const ESP32OutputPanel = forwardRef<ESP32OutputPanelHandle, ESP32OutputPa
   (
     {
       output,
+      outputFooter,
       onClear,
       onStop,
       onStatusUpdate,
@@ -292,6 +292,7 @@ export const ESP32OutputPanel = forwardRef<ESP32OutputPanelHandle, ESP32OutputPa
       activeTab={activeTab}
       onTabChange={setActiveTab}
       output={output}
+      outputFooter={outputFooter}
       outputActions={
         <>
           <Button size="sm" variant="outline" onClick={onClear}>

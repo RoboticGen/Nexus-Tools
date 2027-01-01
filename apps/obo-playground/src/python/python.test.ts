@@ -54,6 +54,17 @@ describe("PythonSession", () => {
     expect(run).toMatchObject({ status: "error", fault: { type: "ValueError", line: 3, text: "ValueError: bad 3 on line 3" } });
   });
 
+  it("imports the given libraries, a fresh copy each run, until others take their place", () => {
+    const code = "import counter\ncounter.n += 1\nassert counter.n == 1\n";
+    const libraries = { "counter.py": "n = 0\n" };
+    for (let i = 0; i < 2; i++) {
+      session.setLibraries(libraries);
+      expect(session.run(code)).toEqual({ status: "finished" });
+    }
+    session.setLibraries();
+    expect(session.run(code)).toMatchObject({ status: "error", fault: { type: "ModuleNotFoundError" } });
+  });
+
   it("finds syntax errors without running anything", () => {
     let printed = "";
     session.setOutput((text) => (printed += text));

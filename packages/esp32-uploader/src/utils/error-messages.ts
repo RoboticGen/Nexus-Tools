@@ -8,6 +8,9 @@ export function translateErrorMessage(error: unknown): string {
     return "⚠️ Serial port is currently in use by the REPL.\n\nPlease close the REPL connection first, then try uploading again.";
   }
   
+  // Open in another browser tab: already says what to do
+  if (msg.includes("in use in another tab")) return msg;
+
   // Serial port not available or not found
   if (
     msg.includes("Serial port not available") || 

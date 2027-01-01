@@ -52,12 +52,12 @@ function setTrack(id: number, track: Track) {
   trackLoad = sim.setTrack(track).catch(crash);
 }
 
-async function run(language: "blocks" | "python", code: string) {
+async function run({ language, code, libraries }: Extract<SimulationCommand, { type: "run" }>) {
   cancelPendingRun();
   const token = runToken;
   starting = true;
   try {
-    await startRun(language, code, token);
+    await startRun(language, code, libraries, token);
   } finally {
     if (token === runToken) {
       starting = false;
@@ -66,7 +66,7 @@ async function run(language: "blocks" | "python", code: string) {
   }
 }
 
-async function startRun(language: "blocks" | "python", code: string, token: number) {
+async function startRun(language: "blocks" | "python", code: string, libraries: Record<string, string> | undefined, token: number) {
   await trackLoad; // a Run pressed while MuJoCo loads starts once it's ready
   if (token !== runToken || !sim) return;
   output = "";
@@ -93,7 +93,7 @@ async function startRun(language: "blocks" | "python", code: string, token: numb
     send({ type: "notice", notice: { tone: "error", message: `Could not read your code: ${error}` } });
     return;
   }
-  sim.run(() => bridge.program(code));
+  sim.run(() => bridge.program(code, libraries));
 }
 
 function connectPython(connection: Omit<PythonConnect, "type">) {
@@ -172,7 +172,7 @@ scope.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
         sim.setMode(data.mode);
         break;
       case "run":
-        void run(data.language, data.code).catch(crash);
+        void run(data).catch(crash);
         break;
       case "stop":
         cancelPendingRun();

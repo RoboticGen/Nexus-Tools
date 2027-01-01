@@ -1,6 +1,6 @@
 import { ConnectionStatus, type ConnectionState } from "@nexus-tools/design-system/components/ui/connection-status"
 import { TabbedPanel } from "@nexus-tools/design-system/components/ui/tabbed-panel"
-import { Terminal } from "@nexus-tools/design-system/components/ui/terminal"
+import { Terminal, type TerminalLine } from "@nexus-tools/design-system/components/ui/terminal"
 
 type OutputPanelTab = {
   id: string
@@ -20,8 +20,10 @@ type OutputPanelProps = Omit<React.ComponentProps<"div">, "title" | "defaultValu
   activeTab?: string
   /** Called when a tab is selected. */
   onTabChange?: (tabId: string) => void
-  /** Terminal output text. */
-  output?: string
+  /** Terminal output. */
+  output?: string | TerminalLine[]
+  /** Docked under the output, e.g. a line to answer the program. */
+  outputFooter?: React.ReactNode
   /** Terminal placeholder when output is empty. */
   outputPlaceholder?: string
   /** Terminal label for assistive tech. */
@@ -63,6 +65,7 @@ function OutputPanel({
   activeTab = OUTPUT_TAB,
   onTabChange,
   output = "",
+  outputFooter,
   outputPlaceholder = "Run your code to see output here.",
   terminalLabel = "Program output",
   outputActions,
@@ -113,17 +116,20 @@ function OutputPanel({
     }
     if (tab.id === OUTPUT_TAB) {
       return (
-        <div className="flex-1 overflow-hidden">
-          {/* `fill` + `h-full`: the terminal takes the panel's height and scrolls inside it. */}
-          <Terminal
-            output={output}
-            placeholder={outputPlaceholder}
-            label={terminalLabel}
-            followTail
-            fill
-            className="h-full"
-          />
-        </div>
+        <>
+          <div className="flex-1 overflow-hidden">
+            {/* `fill` + `h-full`: the terminal takes the panel's height and scrolls inside it. */}
+            <Terminal
+              output={output}
+              placeholder={outputPlaceholder}
+              label={terminalLabel}
+              followTail
+              fill
+              className="h-full"
+            />
+          </div>
+          {outputFooter}
+        </>
       )
     }
     return <div className="flex-1 overflow-auto p-3">{tab.content ?? builtIn(tab)}</div>

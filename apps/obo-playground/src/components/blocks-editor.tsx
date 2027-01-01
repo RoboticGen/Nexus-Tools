@@ -1,28 +1,17 @@
 "use client";
 
-import { downloadBlocks, forgetBlocks, importBlocks, openBlocks, registerToolbox, replaceProgram, restoreBlocks, saveBlocks } from "@nexus-tools/blockly-python-generator";
+import { forgetBlocks, openBlocks, registerToolbox, replaceProgram, restoreBlocks, saveBlocks } from "@nexus-tools/blockly-python-generator";
 import { BlocklyPanel } from "@nexus-tools/design-system/components/ui/blockly-panel";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@nexus-tools/design-system/components/ui/dropdown-menu";
 import { useBlockly } from "@nexus-tools/design-system/hooks/use-blockly";
-import { pickFile } from "@nexus-tools/design-system/lib/code-files";
 import * as Blockly from "blockly";
-import { ChevronDown, Download, Eraser, FolderOpen, Upload } from "lucide-react";
+import { Eraser } from "lucide-react";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-import { toast } from "sonner";
 
 import { EXAMPLE_XML } from "@/blocks/examples";
-import { projectFile, readProjectFile } from "@/blocks/project-file";
 import { compileWorkspace, darkTheme, theme, toolbox } from "@/blocks/robot-blocks";
 import { workspaceToPython, xmlToPython } from "@/blocks/robot-python";
 
-import type { Track } from "@/sim/track";
 
 const STORAGE_KEY = "obo-playground.blocks";
 const { load, save } = Blockly.serialization.workspaces;
@@ -75,11 +64,8 @@ export function BlocksEditor({
   getCodeRef,
   getPythonRef,
   loadBlocksRef,
-  world,
-  onImportWorld,
   actions,
   title = "Blocks",
-  groupActions,
 }: {
   /** False while another editor is shown in its place. */
   visible: boolean;
@@ -92,14 +78,8 @@ export function BlocksEditor({
   getPythonRef?: RefObject<(() => string) | null>;
   /** Set once the workspace exists; replaces its blocks with the given XML. */
   loadBlocksRef: RefObject<((xml: string) => void) | null>;
-  /** The current world, saved with the blocks on Export. */
-  world: { key: string; track: Track };
-  /** Switches to the world an imported file was saved with. */
-  onImportWorld: (key: string, track: Track) => void;
   actions?: ReactNode;
   title?: ReactNode;
-  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
-  groupActions?: boolean;
 }) {
   // Blocks opened while the canvas is hidden: Blockly can't measure text there, so they are drawn once it shows.
   const waiting = useRef<object | null>(null);
@@ -179,30 +159,6 @@ export function BlocksEditor({
     return () => cancelAnimationFrame(frame);
   }, [visible, workspace]);
 
-  const onExport = () => {
-    if (!workspace) return;
-    const file = projectFile(Blockly.serialization.workspaces.save(workspace), world.key, world.track);
-    downloadBlocks(`obo-playground-${world.track.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`, file);
-  };
-
-  const onImport = async () => {
-    if (!workspace) return;
-    const file = await pickFile(".json,application/json");
-    let project;
-    try {
-      project = readProjectFile(await file.text());
-    } catch (err) {
-      toast.error((err as Error).message);
-      return;
-    }
-    if (!importBlocks(workspace, project.blocks as object)) {
-      toast.error("Those blocks couldn't be loaded. Your blocks are unchanged.");
-      return;
-    }
-    if (project.world) onImportWorld(project.world.key, project.world.track);
-    toast.success(project.world ? `Imported ${file.name} on ${project.world.track.name}.` : `Imported ${file.name}.`);
-  };
-
   const onClear = () => {
     if (!workspace) return;
     Blockly.dialog.confirm("Remove all blocks?", (ok) => {
@@ -213,36 +169,15 @@ export function BlocksEditor({
   return (
     <BlocklyPanel
       title={title}
-      groupActions={groupActions}
       className="h-full"
       workspace={workspace}
       actions={
         <>
           {actions}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="outline">
-                <FolderOpen aria-hidden="true" className="text-brand-teal" />
-                File
-                <ChevronDown aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-48">
-              <DropdownMenuItem onSelect={() => void onImport()}>
-                <Upload aria-hidden="true" />
-                Import from file…
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onExport}>
-                <Download aria-hidden="true" />
-                Export to file
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={onClear}>
-                <Eraser aria-hidden="true" />
-                Clear all blocks
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Button size="sm" variant="outline" onClick={onClear} title="Remove all blocks">
+            <Eraser aria-hidden="true" />
+            Clear
+          </Button>
         </>
       }
     >

@@ -31,7 +31,7 @@ function ThemeToggle({ className }: ThemeToggleProps) {
 
   return (
     <div className={cn("inline-flex", className)}>
-      <DropdownMenu>
+      <DropdownMenu modal={false}> {/* modal hides the page's scrollbar while it is open */}
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="relative">
             <SunIcon

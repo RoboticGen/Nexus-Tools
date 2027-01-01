@@ -1,11 +1,12 @@
 "use client";
 
-import { ChevronRight, Download, FileText, Folder, FolderOpen, Globe, Package, Pencil, Plus, Puzzle, Save, Trash2, Upload, X } from "lucide-react";
+import { ChevronRight, CircuitBoard, Download, FileText, Folder, FolderOpen, Globe, Package, Pencil, Plus, Puzzle, Save, Trash2, Upload, X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from "react-arborist";
 import { toast } from "sonner";
 
 import { Avatar } from "@nexus-tools/design-system/components/avatar";
+import { FloatingToys } from "@nexus-tools/design-system/components/floating-toys";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
 import {
@@ -25,7 +26,7 @@ type File = Project["files"][number];
 type FileFolder = { id: string; name: string; inside: File[] };
 type Item = Project | File | FileFolder;
 
-const ICONS = { blocks: Puzzle, python: FileText, world: Globe, library: Package };
+const ICONS = { blocks: Puzzle, python: FileText, world: Globe, library: Package, circuit: CircuitBoard };
 
 /** Projects take turns with these, so a list of them is easy to tell apart. */
 const TINTS = ["bg-brand-teal/20", "bg-brand-gold/25", "bg-brand-coral/20"];
@@ -181,7 +182,7 @@ export function SaveAsProjectButton({ projects: p }: { projects: ReturnType<type
 export function ProjectFileButtons({ projects: p }: { projects: ReturnType<typeof useProjects> }) {
   const [importing, setImporting] = useState<Awaited<ReturnType<typeof p.readExport>>>(null); // waits for a yes to replace unsaved work
   const importFile = async () => {
-    const project = await p.readExport(await pickFile(".zip"));
+    const project = await p.readExport(await pickFile(p.importTypes));
     if (project && p.hasUnsavedWork()) setImporting(project);
     else if (project) void p.importProject(project);
   };
@@ -216,12 +217,13 @@ export function ProjectFileButtons({ projects: p }: { projects: ReturnType<typeo
   );
 }
 
-/** The app's character, where the projects would be. */
+/** The app's character where the projects would be, with toys floating behind the pane. */
 function NoProjects({ app, children }: { app: React.ComponentProps<typeof Avatar>["tool"]; children: string }) {
   return (
-    <div className="text-muted-foreground bg-card/60 m-2 flex flex-col items-center overflow-hidden rounded-2xl pt-4 text-sm">
-      {children}
-      <Avatar backdrop tool={app} className="mt-2 w-36" />
+    <div className="text-muted-foreground bg-card/60 relative isolate m-2 flex flex-1 flex-col items-center justify-end overflow-hidden rounded-2xl pt-4 text-sm">
+      <FloatingToys behind="panel" />
+      <p className="bg-card/80 rounded-full px-3 py-1">{children}</p>
+      <Avatar backdrop tool={app} className="mt-2 w-48" />
     </div>
   );
 }
@@ -261,7 +263,7 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
       {/* A grid, so the tree's 100% height also resolves on phones, where the panel has no height of its own. */}
       <div className="grid min-h-64 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] p-2 [&_[role^=tree]]:outline-none">
         {p.projects?.length === 0 && !items.length ? (
-          <div>
+          <div className="flex">
             <NoProjects app={p.app}>No projects yet</NoProjects>
           </div>
         ) : (

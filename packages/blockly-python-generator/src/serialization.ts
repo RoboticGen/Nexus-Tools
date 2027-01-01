@@ -1,4 +1,3 @@
-import { downloadFile } from '@nexus-tools/design-system/lib/code-files';
 import * as Blockly from 'blockly/core';
 
 import { replaceProgram } from './trash';
@@ -33,7 +32,7 @@ export function restoreBlocks(workspace: Blockly.Workspace, key: string): boolea
 }
 
 /** Swaps the program for one from a file. False if it couldn't be loaded; the old program is then put back. */
-export function importBlocks(workspace: Blockly.WorkspaceSvg, blocks: object): boolean {
+function importBlocks(workspace: Blockly.WorkspaceSvg, blocks: object): boolean {
   const { load, save } = Blockly.serialization.workspaces;
   const before = save(workspace);
   let loaded = true;
@@ -55,9 +54,4 @@ export function openBlocks(workspace: Blockly.WorkspaceSvg, blocks: object = {})
   const loaded = importBlocks(workspace, blocks);
   if (loaded) workspace.clearUndo();
   return loaded;
-}
-
-/** Saves a JSON file of blocks to the user's computer. */
-export function downloadBlocks(filename: string, blocks: object) {
-  downloadFile(filename, JSON.stringify(blocks, null, 2), 'application/json');
 }

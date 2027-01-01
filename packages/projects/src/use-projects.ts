@@ -15,7 +15,7 @@ const NOTICE = "project-save"; // one notice that is replaced, not a pile of the
 const LIST_NOTICE = "project-list";
 
 export interface ProjectFile {
-  type: "blocks" | "python" | "world" | "library";
+  type: "blocks" | "python" | "world" | "library" | "circuit";
   name: string;
   content: unknown;
 }
@@ -45,7 +45,7 @@ export interface ProjectData {
 
 interface UseProjectsOptions {
   /** Names this app's place in the browser's storage. */
-  app: "obo-code" | "obo-blocks" | "obo-playground";
+  app: "obo-code" | "obo-blocks" | "obo-playground" | "obo-lab";
   /** False until the editor can be read and loaded. */
   ready: boolean;
   /** What is in the editor now, closed files of the open project included. */
@@ -59,7 +59,11 @@ interface UseProjectsOptions {
     remove: (key: string) => void;
   };
   /** Big files that the others use, e.g. a world's 3D models. Each is saved once, and never listed. */
-  models?: () => { name: string; read: () => Promise<unknown> }[];
+  models?: (exporting?: boolean) => { name: string; read: () => Promise<unknown> }[];
+  /** What Export puts in the zip besides those, e.g. work that isn't in a project. On Import, `loadFiles` gets it back. */
+  extras?: () => ProjectData["files"];
+  /** Reads what this app's Export wrote before it made a zip. Throws a message for the student. */
+  readOldExport?: (text: string) => ProjectData["files"];
 }
 
 /** The id of an imported project until it is saved. */
@@ -131,7 +135,7 @@ function takeLink() {
 }
 
 /** The student's saved projects, and the one in the editor, which saves itself. Give the result to `ProjectsPanel`. */
-export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: UseProjectsOptions) {
+export function useProjects({ app, ready, getFiles, loadFiles, tabs, models, extras, readOldExport }: UseProjectsOptions) {
   const { data: session, status } = useSession();
   const signedIn = status === "authenticated" && !session.error;
   const canSave = signedIn && canSaveProjects(session.user.roles);
@@ -415,11 +419,12 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
         showError(error);
       }
     },
-    /** Leaves the open project and goes back to the app's starting state. */
+    /** Leaves the open project and goes back to the app's starting state. False, with a message, if its latest changes couldn't be saved. */
     close: async () => {
-      if (!(await saveFirst())) return;
+      if (!(await saveFirst())) return false;
       attach(null);
       editor.current.loadFiles(null);
+      return true;
     },
     renameProject: (id: string, name: string) => {
       if (id === UNSAVED) return setUnsaved((project) => project && { ...project, name });
@@ -471,10 +476,10 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
     /** The project in the editor as a zip, or null, with a message, if it is empty. */
     exportProject: async () => {
       const name = unsaved?.name ?? projects?.find((p) => p.id === openId)?.name ?? "Untitled project";
-      const files: ProjectData["files"] = editor.current.getFiles().map(({ type, name, content }) => ({ type, name, content }));
+      const files: ProjectData["files"] = [...editor.current.getFiles(), ...(extras?.() ?? [])].map(({ type, name, content }) => ({ type, name, content }));
       if (files.every(({ content }) => content === "" || JSON.stringify(content) === "{}")) return void toast.info("There is nothing to export yet.");
       const missing = [];
-      for (const { name, read } of editor.current.models?.() ?? []) {
+      for (const { name, read } of editor.current.models?.(true) ?? []) {
         const saved = () => request<{ content: unknown }>(`/${open.current?.id}/models/${encodeURIComponent(name)}`).then(({ content }) => content);
         const content = (await read()) ?? imported.current.get(name) ?? (open.current && (await saved().catch(() => null)));
         if (content) files.push({ type: "model", name, content });
@@ -483,12 +488,15 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
       if (missing.length) toast.warning("Some 3D models couldn't be read, so they aren't in the exported project.");
       return { name, zip: writeZip(app, { name, files }) };
     },
+    /** The files that Import can read. */
+    importTypes: readOldExport ? ".zip,.json" : ".zip",
     /** Reads an exported project, without opening it. Null, with a message, if it isn't one. */
     readExport: async (file: File): Promise<ProjectData | null> => {
       try {
+        if (readOldExport && /\.json$/i.test(file.name)) return { name: file.name.slice(0, -5).slice(0, 60) || "Imported project", files: readOldExport(await file.text()) };
         return readZip(app, new Uint8Array(await file.arrayBuffer()));
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "That file couldn't be read.");
+        toast.error(error instanceof Error && !(error instanceof SyntaxError) ? error.message : "That file couldn't be read.");
         return null;
       }
     },

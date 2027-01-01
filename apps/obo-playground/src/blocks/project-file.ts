@@ -1,4 +1,4 @@
-// The file Export writes and Import reads: the blocks plus the world they were written for.
+// The world a project was made for, as Export writes it. Before Export made a zip, its file was this with the blocks.
 import { buildTrack, TRACK_PRESETS, trackFromPreset, type Point, type Track } from "../sim/track";
 
 const APP = "obo-playground";
@@ -31,7 +31,7 @@ export function readProjectFile(text: string): ProjectData {
 }
 
 // The file comes from the student's disk: only rebuild a world from values the track builder could produce.
-function readWorld(key: unknown, custom: unknown): ProjectData["world"] {
+export function readWorld(key: unknown, custom: unknown): ProjectData["world"] {
   if (typeof key === "string" && Object.prototype.hasOwnProperty.call(TRACK_PRESETS, key)) return { key, track: trackFromPreset(key) };
   if (key !== "custom" || !custom || typeof custom !== "object") return undefined;
   const { centerline, width } = custom as { centerline?: unknown; width?: unknown };

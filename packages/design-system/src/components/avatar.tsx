@@ -2,7 +2,7 @@ import { Loop } from "@nexus-tools/design-system/components/loop";
 import { cn } from "@nexus-tools/design-system/lib/utils";
 
 /** The moment of each loop that its still picture shows. */
-const STILL = { "obo-code": 1.6, "obo-blocks": 0.95, "obo-playground": 1.1 };
+const STILL = { "obo-code": 1.6, "obo-blocks": 0.95, "obo-playground": 1.1, "obo-lab": 1.17 };
 
 interface Props {
   /** Its files are in the app's public/brand/avatars. */

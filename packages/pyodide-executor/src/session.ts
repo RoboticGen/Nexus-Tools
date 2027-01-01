@@ -61,6 +61,7 @@ export class PythonSession {
   private write: (text: string) => void = () => {};
   private limit = DEFAULT_OUTPUT_LIMIT;
   private printed = 0;
+  private libraries: string[] = [];
   private compileCheck: ((source: string) => unknown) | null = null;
 
   private constructor(
@@ -89,7 +90,21 @@ export class PythonSession {
   /** Makes `import <name>` load `source`. Replaces any earlier version of the module. */
   addModule(name: string, source: string) {
     this.pyodide.FS.writeFile(`${HOME}/${name}.py`, source);
+    this.forget(name);
+  }
+
+  private forget(name: string) {
     this.pyodide.runPython(`import sys\nsys.modules.pop(${JSON.stringify(name)}, None)`);
+  }
+
+  /** Makes these files importable, by path, in place of the ones given before. */
+  setLibraries(files: Record<string, string> = {}) {
+    for (const name of this.libraries) {
+      this.pyodide.FS.unlink(`${HOME}/${name}.py`);
+      this.forget(name);
+    }
+    this.libraries = Object.keys(files).map((path) => path.replace(/\.py$/, ""));
+    for (const name of this.libraries) this.addModule(name, files[`${name}.py`]);
   }
 
   /** Makes `import <name>` return a module backed by JavaScript functions. */

@@ -1,0 +1,26 @@
+/* The lines a running program picks out. Monaco takes class names for them, not colours. */
+.line-running {
+  background: rgb(33 156 188 / 0.16);
+  box-shadow: inset 3px 0 0 #219cbc;
+}
+.line-paused {
+  background: rgb(253 183 19 / 0.22);
+  box-shadow: inset 3px 0 0 #fdb713;
+}
+.line-error {
+  background: rgb(255 69 58 / 0.14);
+  box-shadow: inset 3px 0 0 #ff453a;
+}
+.breakpoint::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff453a;
+}
+.has-breakpoints .margin {
+  cursor: pointer;
+}

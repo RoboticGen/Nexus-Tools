@@ -1,0 +1,18 @@
+[
+ {
+  "id": "circuit",
+  "topic": "led",
+  "title": "What makes a light turn on?",
+  "caption": "Electricity needs a complete loop, called a circuit, to light a lamp or an LED.",
+  "duration": 26.5,
+  "source": "RoboticGen/obo-educational-videos projects/learn-with-obo/e01-light-wont-turn-on"
+ },
+ {
+  "id": "switch",
+  "topic": "button",
+  "title": "What is a switch?",
+  "caption": "A button is a switch: a gap in the circuit that you open and close.",
+  "duration": 17.8,
+  "source": "RoboticGen/obo-educational-videos projects/learn-with-obo/e01-light-wont-turn-on"
+ }
+]

@@ -52,8 +52,8 @@ function minPercent(side: PanelSide, total: number, contentPx = 0): number {
   return Math.min(MAX_MIN_PERCENT, Math.ceil((Math.max(MIN_PX[side], contentPx) / total) * 1000) / 10);
 }
 
-/** Groups that must stay on one row: a groupActions toolbar's buttons, or any group marked data-keep-together (also tab rows). */
-const KEEP_TOGETHER = '[data-slot="toolbar-actions"], [data-keep-together]';
+/** Groups that must stay on one row, e.g. tab rows. */
+const KEEP_TOGETHER = "[data-keep-together]";
 
 /**
  * The width a panel needs so no toolbar group that must stay on one row breaks: the widest such group

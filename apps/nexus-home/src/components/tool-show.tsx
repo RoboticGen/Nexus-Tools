@@ -44,6 +44,15 @@ const SHOWS = {
       { picture: "car", still: 0.45, from: 4.6, says: "Watch it drive" },
     ],
   },
+  "obo-lab": {
+    shows: "Parts are wired on a board, and a program turns them into a traffic light",
+    still: 9.3,
+    steps: [
+      { picture: "wire", still: 1.15, from: 0, says: "Wire the parts" },
+      { picture: "run", still: 1.45, from: 3, says: "Write the code and run it" },
+      { picture: "traffic", still: 1.05, from: 6, says: "Watch it work" },
+    ],
+  },
 };
 
 /** A tool at work, over the three steps it takes. */

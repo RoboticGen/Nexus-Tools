@@ -21,7 +21,7 @@ export interface CoverageFrame {
 export type SimulationCommand =
   | { type: "track"; id: number; track: Track }
   | { type: "mode"; mode: Mode }
-  | { type: "run"; language: "blocks" | "python"; code: string }
+  | { type: "run"; language: "blocks" | "python"; code: string; libraries?: Record<string, string> }
   | { type: "stop" }
   | { type: "reset" }
   | { type: "keys"; keys: string[] }

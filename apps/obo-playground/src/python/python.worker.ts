@@ -26,6 +26,7 @@ async function start({ indexURL, clock: clockBuffer, robot: robotBuffer, port }:
     }
     current = request.id;
     modules.reset();
+    session.setLibraries(request.libraries);
     const result = session.run(request.code, { resetInterrupt: false }); // the physics worker cleared it
     robot.clearMotors();
     send(

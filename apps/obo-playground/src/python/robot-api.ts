@@ -438,7 +438,7 @@ export interface PythonConnect {
 }
 
 /** Physics worker → Python worker. `id` numbers each program. */
-export type PythonRequest = { type: "compile"; id: number; code: string } | { type: "start"; id: number; code: string };
+export type PythonRequest = { type: "compile"; id: number; code: string } | { type: "start"; id: number; code: string; libraries?: Record<string, string> };
 
 /** Python worker → physics worker. */
 export type PythonReply =

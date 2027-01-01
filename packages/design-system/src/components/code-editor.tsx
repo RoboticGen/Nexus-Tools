@@ -1,14 +1,15 @@
 "use client";
 
-import { Copy, Download, Eraser, Play, Save, Zap } from "lucide-react";
+import { Copy, Eraser, Play, Save, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, forwardRef, useImperativeHandle } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { CodeEditorPanel } from "@nexus-tools/design-system/components/ui/code-editor-panel";
-import { ToolbarSeparator } from "@nexus-tools/design-system/components/ui/toolbar";
 import { useTheme } from "@nexus-tools/design-system/hooks/use-theme";
+
+import type { ProgramHelp } from "@nexus-tools/monaco-editor";
 
 const MonacoCodeEditorComponent = dynamic(
   () => import("@nexus-tools/monaco-editor").then((mod) => ({ default: mod.MonacoCodeEditor })),
@@ -54,8 +55,6 @@ interface CodeEditorProps {
   onRun?: () => void;
   onRunInESP32?: () => void;
   onCopy: () => void;
-  /** Exports only the code shown, for an app whose projects have no Export of their own. */
-  onExport?: () => void;
   onClear?: () => void;
   /** Saves every file here to the device; the device's own files, opened here, aren't among them. */
   onSaveToDevice?: (files: { name: string; content: string }[]) => void;
@@ -75,12 +74,12 @@ interface CodeEditorProps {
   blankCode?: string;
   /** Fires when a file is added, edited, renamed or closed. */
   onFilesChange?: () => void;
-  /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. */
-  groupActions?: boolean;
   /** One buffer and no file tabs, for an app that only ever runs one program. */
   singleFile?: boolean;
   /** Docked under the editor, inside the panel. */
   footer?: React.ReactNode;
+  /** Breakpoints, the lines a running program picks out, and suggestions, for an app whose Python can do that. */
+  help?: ProgramHelp;
   className?: string;
 }
 
@@ -92,8 +91,8 @@ export interface CodeEditorHandle {
   setActiveTabCode: (code: string) => void;
   /** Every file but the device's, closed ones included. */
   getFiles: () => { key: string; name: string; content: string; untouched?: boolean }[];
-  /** Replaces every file but the device's, with a tab for only one: `show`, or the first. None: a blank main.py. */
-  setFiles: (files: { id: string; name: string; content: string }[], show?: string) => void;
+  /** Replaces every file but the device's, with a tab for only one: `show`, or the first; or for all, with `allTabs`. None: a blank main.py. */
+  setFiles: (files: { id: string; name: string; content: string }[], show?: string, allTabs?: boolean) => void;
   /** Adds a file and shows it. A name that is used gets a number. */
   addFile: (name: string, code: string) => void;
   showFile: (key: string) => void;
@@ -112,7 +111,6 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onRun,
       onRunInESP32,
       onCopy,
-      onExport,
       onClear,
       onSaveToDevice,
       onSaveDeviceFile,
@@ -125,8 +123,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       blankCode,
       onFilesChange,
       singleFile = false,
-      groupActions,
       footer,
+      help,
       className,
     },
     ref
@@ -253,9 +251,9 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       setActiveTabCode,
       getFiles: () =>
         tabs.filter((tab) => !tab.fromDevice).map((tab) => ({ key: tab.id, name: tab.name, content: tab.code, untouched: tab.untouched })),
-      setFiles: (files, show) => {
+      setFiles: (files, show, allTabs = false) => {
         const loaded = files.length
-          ? files.map(({ id, name, content }): CodeTab => ({ id, name, code: content, closed: true }))
+          ? files.map(({ id, name, content }): CodeTab => ({ id, name, code: content, closed: !allTabs }))
           : [blankTab(blankCode)];
         showTabs([...loaded, ...tabs.filter((tab) => tab.fromDevice)], loaded.find((tab) => tab.id === show) ?? loaded[0]);
       },
@@ -344,7 +342,6 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         tabActions={copyButton}
         title={title}
         main={main}
-        groupActions={groupActions}
         toolbarLabel="Editor actions"
         className={className}
         readOnly={!editable}
@@ -375,15 +372,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
                 Run in ESP32
               </Button>
             )}
-            {/* Elsewhere the buttons wrap, and it would be left at the end of a row. */}
-            {groupActions && <ToolbarSeparator />}
             {singleFile && copyButton}
-            {onExport && (
-              <Button size="sm" variant="outline" onClick={onExport} title="Export Code">
-                <Download aria-hidden="true" />
-                Export
-              </Button>
-            )}
             {onClear && (
               <Button size="sm" variant="outline" onClick={onClear} title="Clear the code">
                 <Eraser aria-hidden="true" />
@@ -414,6 +403,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
             height="100%"
             showMinimap={false}
             readOnly={!editable}
+            {...help}
           />
         </div>
         {footer}

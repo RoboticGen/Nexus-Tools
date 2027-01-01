@@ -1,6 +1,5 @@
+import { importsOf } from "@nexus-tools/design-system/lib/board-libraries";
 import { describe, expect, it } from "vitest";
-
-import { importsOf } from "./imports";
 
 describe("importsOf", () => {
   it.each([
