@@ -108,6 +108,8 @@ export function MonacoCodeEditor({
           useShadows: false,
         },
         readOnly: readOnly,
+        // Keeps the "Cannot edit in read-only editor" message inside the editor: on the first lines it goes below the cursor.
+        allowOverflow: !readOnly,
         tabSize: 2,
         insertSpaces: true,
         formatOnPaste: true,

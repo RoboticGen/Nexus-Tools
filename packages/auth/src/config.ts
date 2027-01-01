@@ -1,6 +1,6 @@
 import KeycloakProvider from "next-auth/providers/keycloak";
 
-import type { NextAuthSession } from "./types";
+import type { KeycloakToken, NextAuthSession } from "./types";
 import type { NextAuthOptions } from "next-auth";
 
 function required(name: string): string {
@@ -44,6 +44,12 @@ export function getPublicKeycloakConfig(): PublicKeycloakConfig {
   return { keycloakUrl, realm, clientId };
 }
 
+/** The realm roles in an access token. It comes straight from Keycloak, so its signature needs no check. */
+function rolesOf(accessToken: string) {
+  const claims = JSON.parse(Buffer.from(accessToken.split(".")[1], "base64url").toString()) as KeycloakToken;
+  return claims.realm_access?.roles ?? [];
+}
+
 /**
  * NextAuth configuration for the Keycloak provider.
  *
@@ -69,7 +75,6 @@ export function getAuthConfig(): NextAuthOptions {
   const clientSecret = process.env.KEYCLOAK_CLIENT_SECRET;
   const isPublicClient = !clientSecret;
   return {
-    debug: process.env.NODE_ENV === "development",
     providers: [
       KeycloakProvider({
         clientId,
@@ -94,7 +99,7 @@ export function getAuthConfig(): NextAuthOptions {
       maxAge: 60 * 60, // 1 hour
     },
     callbacks: {
-      async jwt({ token, account, profile }) {
+      async jwt({ token, account }) {
         try {
           // Initial sign in
           if (account) {
@@ -103,10 +108,6 @@ export function getAuthConfig(): NextAuthOptions {
             token.idToken = account.id_token;
             token.expiresAt = (account.expires_at || Date.now() / 1000 + 3600) as number;
             token.sub = account.providerAccountId;
-
-            // Extract realm roles from the Keycloak profile (id_token claims)
-            const p = profile as any;
-            token.roles = p?.realm_access?.roles ?? p?.roles ?? [];
           }
 
           // Refresh within 5 minutes of expiry. A missing refresh token means Keycloak rejected it.
@@ -161,6 +162,11 @@ export function getAuthConfig(): NextAuthOptions {
             }
           }
 
+          // Without an access token the roles can't be checked, so the user is signed out.
+          if (!token.accessToken) return { ...token, roles: [], error: "RefreshAccessTokenError" };
+
+          // Read every time, so a role changed in Keycloak arrives with the next refresh.
+          token.roles = rolesOf(token.accessToken as string);
           return token;
         } catch (error) {
           console.error("JWT callback error:", error);
@@ -170,18 +176,15 @@ export function getAuthConfig(): NextAuthOptions {
 
       async session({ session, token }): Promise<NextAuthSession> {
         try {
+          const roles = (token.roles as string[]) || [];
           return {
             ...session,
             user: {
               id: (token.sub as string) || "",
               email: token.email || "",
               name: token.name || "",
-              role: (token.roles as string[])?.includes("admin")
-                ? "admin"
-                : (token.roles as string[])?.includes("mentor")
-                  ? "mentor"
-                  : "student",
-              roles: (token.roles as string[]) || [],
+              role: (["admin", "mentor", "student"] as const).find((role) => roles.includes(role)),
+              roles,
               image: token.picture as string | undefined,
             },
             accessToken: token.accessToken as string,

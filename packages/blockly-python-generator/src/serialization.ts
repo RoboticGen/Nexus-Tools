@@ -12,6 +12,15 @@ export function saveBlocks(workspace: Blockly.Workspace, key: string) {
   }
 }
 
+/** Removes the program saveBlocks kept. */
+export function forgetBlocks(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage can throw; then there is nothing kept either.
+  }
+}
+
 /** Loads the program saveBlocks kept. False if there is none to load. */
 export function restoreBlocks(workspace: Blockly.Workspace, key: string): boolean {
   try {
@@ -38,6 +47,13 @@ export function importBlocks(workspace: Blockly.WorkspaceSvg, blocks: object): b
   });
   const [first] = workspace.getTopBlocks(true);
   if (loaded && first) workspace.centerOnBlock(first.id);
+  return loaded;
+}
+
+/** Opens a saved program, or an empty canvas. Undo can't go back to the blocks before it. False if it couldn't be loaded; the old program is then put back. */
+export function openBlocks(workspace: Blockly.WorkspaceSvg, blocks: object = {}): boolean {
+  const loaded = importBlocks(workspace, blocks);
+  if (loaded) workspace.clearUndo();
   return loaded;
 }
 

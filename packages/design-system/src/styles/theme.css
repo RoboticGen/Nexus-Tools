@@ -444,3 +444,14 @@
 .monaco-editor .scrollbar > .slider {
   border-radius: 9999px;
 }
+
+/* Monaco's "Cannot edit in read-only editor" message stays until the cursor moves; this fades it after 1.5s. */
+[data-readonly] .monaco-editor-overlaymessage.fadeIn:not(.fadeOut) {
+  animation: read-only-message-out 300ms ease-out 1.5s forwards;
+}
+@keyframes read-only-message-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}

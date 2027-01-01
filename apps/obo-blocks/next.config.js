@@ -8,6 +8,7 @@ const nextConfig = {
     "@nexus-tools/esp32-uploader",
     "@nexus-tools/micropython-esp32",
     "@nexus-tools/monaco-editor",
+    "@nexus-tools/projects",
     "@nexus-tools/pyodide-executor",
   ],
   // `dev`/`build` pass `--webpack` on purpose: Next 16 defaults to Turbopack, which silently ignores the hook below, and the only symptom is a ChunkLoadError mid-flash on real hardware.

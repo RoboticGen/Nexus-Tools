@@ -4,6 +4,8 @@ import { BlocklyDialogs } from "@nexus-tools/design-system/components/blockly-di
 import { CodeEditor } from "@nexus-tools/design-system/components/code-editor";
 import { DeviceFileManager } from "@nexus-tools/design-system/components/device-file-manager";
 import { ESP32OutputPanel } from "@nexus-tools/design-system/components/esp32-output-panel";
+import { ProjectsPanel, SaveAsProjectButton } from "@nexus-tools/design-system/components/projects-panel";
+import { useSnowfall } from "@nexus-tools/design-system/components/snowfall";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { Checkbox } from "@nexus-tools/design-system/components/ui/checkbox";
 import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
@@ -29,12 +31,13 @@ import { InstallSdkButton } from "@/components/install-sdk-button";
 import { ModeSwitch } from "@/components/mode-switch";
 import { PanelLayout, PanelToggles, usePanelLayout } from "@/components/panel-layout";
 import { ScreenSizeNotice } from "@/components/screen-size-notice";
-import { useSnowfall } from "@/components/snowfall";
+import { usePlaygroundProjects } from "@/components/use-playground-projects";
 import { WorldPanel } from "@/components/world-panel";
 import { SCENE_COLORS, type CameraView } from "@/scene/world-scene";
 import { SimulationClient } from "@/sim/simulation-client";
 import { TRACK_PRESETS, trackFromPreset, type Track } from "@/sim/track";
 
+import type { BlocksHandle } from "@/components/blocks-editor";
 import type { WorldSource } from "@/components/builder/track-builder-tab";
 import type { Example } from "@/components/world-menu";
 
@@ -50,6 +53,7 @@ declare global {
 }
 
 const PYTHON_START = "from obocar import OBOCar\nimport time\n\ncar = OBOCar()\n";
+const FOLDERS = { python: "python", world: "worlds" }; // in a project
 const PYTHON_KEY = "obo-playground.python";
 
 // Storage can throw (blocked site data, sandboxed iframes); the editor must still work.
@@ -96,7 +100,7 @@ export default function Home() {
   const getPythonRef = useRef<(() => string) | null>(null);
   const [askExample, setAskExample] = useState<Example | null>(null);
   const [pendingExample, setPendingExample] = useState<{ example: Example; editor: typeof editor } | null>(null);
-  const [loadWithoutAsking, setLoadWithoutAsking] = useState(false);
+  const [remembered, setRemembered] = useState<"code" | "world" | null>(null); // what to load without asking: the example's code too, or only its world
   const [rememberTicked, setRememberTicked] = useState(false); // the box in the open dialog
   const panels = usePanelLayout(); // which of the code, bottom and sensors panels are shown
   const device = useDevice({
@@ -109,15 +113,6 @@ export default function Home() {
   });
   const { editorRef } = device;
   const snowfall = useSnowfall(); // the snow, and its on/off button for the header
-
-  const onPyChange = useCallback((code: string) => {
-    setPyCode(code);
-    try {
-      localStorage.setItem(PYTHON_KEY, code);
-    } catch {
-      // not saved this time; nothing else depends on it
-    }
-  }, []);
 
   // Puts an example's program into one editor. Python is converted from the example's blocks.
   const loadIntoEditor = useCallback(
@@ -198,7 +193,7 @@ export default function Home() {
     const check = checkWorld(items);
     if (!check.ok) {
       toast.info(check.problem ?? "Your world isn't ready yet.");
-      return;
+      return false;
     }
     const world = compileWorld(name, items);
     setTrack(world);
@@ -206,6 +201,7 @@ export default function Home() {
     simulation.setTrack(world);
     builder.getState().setMode("play");
     setView((v) => ({ name: "chase", nonce: v.nonce + 1 }));
+    return true;
   }, [simulation]);
 
   const buildWorld = useCallback(() => {
@@ -222,6 +218,30 @@ export default function Home() {
     },
     [source, buildWorld, applyTrack, presetKey],
   );
+
+  const [blocks, setBlocks] = useState<BlocksHandle | null>(null);
+  const { projects, worlds, pickWorld, addExample, saving, checkWorldName, askWorld } = usePlaygroundProjects({
+    blocks,
+    editorRef,
+    blankPython: PYTHON_START,
+    showEditor: setEditor,
+    runWorld: () => {
+      setSource("custom");
+      if (!playWorld()) buildWorld();
+    },
+    buildWorld,
+    leaveWorld: () => changeSource("preset"),
+  });
+
+  // An open project is saved in the database; only other work is kept in this browser.
+  useEffect(() => {
+    try {
+      if (projects.openId) localStorage.removeItem(PYTHON_KEY);
+      else localStorage.setItem(PYTHON_KEY, pyCode);
+    } catch {
+      // not saved this time; nothing else depends on it
+    }
+  }, [projects.openId, pyCode]);
 
   const onRun = useCallback(() => {
     const { mode, running } = simulation.getSnapshot();
@@ -273,20 +293,33 @@ export default function Home() {
 
   const loadExample = async (example: Example) => {
     try {
-      await loadIntoEditor(example, editor);
+      if (projects.openId) addExample(example);
+      else await loadIntoEditor(example, editor);
     } catch {
       toast.error("Couldn't load that example. Try again.");
       return;
     }
-    setPendingExample({ example, editor: editor === "python" ? "blocks" : "python" });
+    if (!projects.openId) setPendingExample({ example, editor: editor === "python" ? "blocks" : "python" });
     applyTrack(trackFromPreset(example.track), example.track);
     toast.success(`Loaded “${example.title}” on ${TRACK_PRESETS[example.track].name}. Press Run!`);
   };
 
-  // Asks before replacing the code, unless the user ticked "Remember my choice".
+  const pickExample = (example: Example, load: "code" | "world") => {
+    if (load === "code") void loadExample(example);
+    else applyTrack(trackFromPreset(example.track), example.track);
+  };
+
+  // Asks whether to load the example's code or keep the student's, unless they ticked "Remember my choice".
   const askToLoad = (example: Example) => {
-    if (loadWithoutAsking) void loadExample(example);
+    if (remembered) pickExample(example, remembered);
     else setAskExample(example);
+  };
+
+  const answerExample = (load: "code" | "world") => {
+    if (rememberTicked) setRemembered(load);
+    setRememberTicked(false);
+    setAskExample(null);
+    if (askExample) pickExample(askExample, load);
   };
 
   const modeSwitch = (
@@ -316,6 +349,7 @@ export default function Home() {
             </>
           }
           connectionState={device.connectionState}
+          onBeforeLogout={projects.save}
         />
       }
       left={
@@ -323,6 +357,10 @@ export default function Home() {
           {/* Both stay mounted so switching keeps the Blockly workspace and the editor's undo history. */}
           <div className={editor === "blocks" ? "h-full" : "hidden"}>
             <BlocksEditor
+              visible={editor === "blocks"}
+              projectOpen={projects.openId !== null}
+              onHandle={setBlocks}
+              onChange={projects.changed}
               getCodeRef={getCodeRef}
               getPythonRef={getPythonRef}
               loadBlocksRef={loadBlocksRef}
@@ -330,7 +368,12 @@ export default function Home() {
               onImportWorld={(key, t) => applyTrack(t, key)}
               title={modeSwitch}
               groupActions
-              actions={deviceActions}
+              actions={
+                <>
+                  <SaveAsProjectButton projects={projects} />
+                  {deviceActions}
+                </>
+              }
             />
           </div>
           <CodeEditor
@@ -338,9 +381,13 @@ export default function Home() {
             className={editor === "python" ? "h-full" : "hidden"}
             title={modeSwitch}
             groupActions
+            actions={<SaveAsProjectButton projects={projects} />}
+            keepClosedFiles={projects.openId !== null}
+            onFilesChange={projects.changed}
+            blankCode={PYTHON_START}
             defaultFileName="main.py"
             code={pyCode}
-            onChange={onPyChange}
+            onChange={setPyCode}
             onCopy={() => void copyCode(pyCode)}
             // main.py is the file the car runs when it powers on.
             onExport={() => exportCode(pyCode, "main.py", "Saved main.py. Copy it to the car next to obocar.py.")}
@@ -388,6 +435,7 @@ export default function Home() {
                 </div>
               ),
             },
+            { id: "projects", label: "Projects", content: <ProjectsPanel projects={projects} folders={FOLDERS} /> },
             {
               id: "files",
               label: "Device files",
@@ -395,8 +443,7 @@ export default function Home() {
                 <>
                   <DeviceFileManager
                     {...device.filesProps}
-                    collapsible={false}
-                    className="scrollbar-thin min-h-0 w-full flex-1 overflow-y-auto border-0 bg-transparent shadow-none"
+                    className="scrollbar-thin min-h-0 flex-1 overflow-y-auto"
                   />
                   <InstallSdkButton device={device} />
                 </>
@@ -423,6 +470,10 @@ export default function Home() {
                   onSourceChange={changeSource}
                   onPlay={playWorld}
                   onBuild={buildWorld}
+                  worlds={worlds}
+                  onPickSaved={pickWorld}
+                  saving={saving}
+                  onNameBlur={checkWorldName}
                 />
               ),
             },
@@ -443,7 +494,9 @@ export default function Home() {
           setRememberTicked(false); // Cancel ignores the tick
         }}
         title={askExample ? `Load the “${askExample.title}” example?` : ""}
+        description={projects.openId ? "Your code stays saved in its own files. The example opens in new ones." : undefined}
         confirmLabel="Load example"
+        otherAction={{ label: "Keep my code", onClick: () => answerExample("world") }}
         footerStart={
           <Label htmlFor="remember-example-choice" className="font-normal whitespace-nowrap">
             <Checkbox
@@ -454,13 +507,15 @@ export default function Home() {
             Remember my choice
           </Label>
         }
-        onConfirm={() => {
-          const example = askExample;
-          if (rememberTicked) setLoadWithoutAsking(true);
-          setRememberTicked(false);
-          setAskExample(null);
-          if (example) void loadExample(example);
-        }}
+        onConfirm={() => answerExample("code")}
+      />
+      <ConfirmDialog
+        open={askWorld.open}
+        onOpenChange={(open) => !open && askWorld.onCancel()}
+        title="Replace the world you're building?"
+        description="It isn't saved."
+        confirmLabel="Replace"
+        onConfirm={askWorld.onConfirm}
       />
       <ConfirmDialog
         open={confirmClear}

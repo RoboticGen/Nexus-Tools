@@ -1,0 +1,7 @@
+{
+  "extends": "@nexus-tools/typescript-config/react-library.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["src", "../auth/src/next-auth.d.ts"]
+}

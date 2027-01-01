@@ -1,12 +1,13 @@
 "use client";
 
-import { Button } from "@nexus-tools/design-system/components/ui/button";
-import { useMediaQuery } from "@nexus-tools/design-system/hooks/use-media-query";
-import { DARK_CLASS } from "@nexus-tools/design-system/lib/theme";
 import { Snowflake } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-const STORAGE_KEY = "obo-playground.snow";
+import { Button } from "@nexus-tools/design-system/components/ui/button";
+import { useMediaQuery } from "@nexus-tools/design-system/hooks/use-media-query";
+import { DARK_CLASS } from "@nexus-tools/design-system/lib/theme";
+
+const STORAGE_KEY = "snow";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 /** One flake per this many px² of window, at most MAX_FLAKES: light snow, not a blizzard. */
 const AREA_PER_FLAKE = 14000;

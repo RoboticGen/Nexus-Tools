@@ -81,6 +81,7 @@ pnpm lint:fix      # Fix ESLint issues
 pnpm type-check    # Run TypeScript type checking
 pnpm format        # Format code with Prettier
 pnpm format:check  # Check code formatting
+pnpm db:migrate    # Set up or update the projects database in apps/obo-code/.env.local (run before deploying)
 pnpm clean         # Clean all build outputs and node_modules
 ```
 
