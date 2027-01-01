@@ -54,9 +54,13 @@ interface CodeEditorProps {
   onRun?: () => void;
   onRunInESP32?: () => void;
   onCopy: () => void;
-  onExport: () => void;
+  /** Exports only the code shown, for an app whose projects have no Export of their own. */
+  onExport?: () => void;
   onClear?: () => void;
-  onSaveToDevice?: (filename: string, content: string) => void;
+  /** Saves every file here to the device; the device's own files, opened here, aren't among them. */
+  onSaveToDevice?: (files: { name: string; content: string }[]) => void;
+  /** Saves one of the device's own files back. */
+  onSaveDeviceFile?: (filename: string, content: string) => void;
   isConnected?: boolean;
   /** Name of the tab the editor opens with. */
   defaultFileName?: string;
@@ -109,6 +113,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onExport,
       onClear,
       onSaveToDevice,
+      onSaveDeviceFile,
       isConnected = false,
       defaultFileName = "main.py",
       title = "Python Code",
@@ -319,12 +324,21 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     }, [tabs]);
 
     const handleSaveToDevice = useCallback(() => {
-      if (!activeTab.code.trim()) return;
-      onSaveToDevice?.(activeTab.name, activeTab.code);
-    }, [activeTab, onSaveToDevice]);
+      if (activeTab.fromDevice) return onSaveDeviceFile?.(activeTab.name, activeTab.code);
+      onSaveToDevice?.(tabs.filter((tab) => !tab.fromDevice).map((tab) => ({ name: tab.name, content: tab.code })));
+    }, [tabs, activeTab, onSaveToDevice, onSaveDeviceFile]);
+
+    // At the end of the row of files, or with the other buttons if there is no such row.
+    const copyButton = (
+      <Button size={singleFile ? "sm" : "xs"} variant={singleFile ? "outline" : "ghost"} onClick={onCopy} title="Copy Code to Clipboard">
+        <Copy aria-hidden="true" />
+        Copy
+      </Button>
+    );
 
     return (
       <CodeEditorPanel
+        tabActions={copyButton}
         title={title}
         groupActions={groupActions}
         toolbarLabel="Editor actions"
@@ -358,14 +372,13 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
               </Button>
             )}
             <ToolbarSeparator />
-            <Button size="sm" variant="outline" onClick={onCopy} title="Copy Code to Clipboard">
-              <Copy aria-hidden="true" />
-              Copy
-            </Button>
-            <Button size="sm" variant="outline" onClick={onExport} title="Export Code">
-              <Download aria-hidden="true" />
-              Export
-            </Button>
+            {singleFile && copyButton}
+            {onExport && (
+              <Button size="sm" variant="outline" onClick={onExport} title="Export Code">
+                <Download aria-hidden="true" />
+                Export
+              </Button>
+            )}
             {onClear && (
               <Button size="sm" variant="outline" onClick={onClear} title="Clear the code">
                 <Eraser aria-hidden="true" />
@@ -378,7 +391,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
                 variant="outline"
                 onClick={handleSaveToDevice}
                 disabled={!isConnected}
-                title={isConnected ? "Save to ESP32 Device" : "Connect device first"}
+                title={isConnected ? "Save every Python file, and the libraries they use, to the device" : "Connect device first"}
               >
                 <Save aria-hidden="true" />
                 Save Device

@@ -4,6 +4,8 @@ import { serialStreamManager, useESP32Runner, type SerialPort } from "@nexus-too
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { useSaveProject, type ProgramFile } from "@nexus-tools/design-system/hooks/use-save-project";
+
 import type { CodeEditorHandle } from "@nexus-tools/design-system/components/code-editor";
 import type { DeviceFileManagerHandle } from "@nexus-tools/design-system/components/device-file-manager";
 import type { ESP32OutputPanelHandle } from "@nexus-tools/design-system/components/esp32-output-panel";
@@ -77,6 +79,8 @@ export function useDevice({ noun = "device", initialFileName, onShowOutput, onSh
     [isConnected, noun]
   );
 
+  const { saveProject, ...saveQuestion } = useSaveProject(noun, serialPort, () => filesRef.current?.refreshFiles());
+
   /** The files on the board now, or null if they couldn't be read (the user has been told). */
   const listFiles = useCallback(async () => (await filesRef.current?.listFiles()) ?? null, []);
 
@@ -87,18 +91,21 @@ export function useDevice({ noun = "device", initialFileName, onShowOutput, onSh
     editorRef,
     run,
     save,
+    saveProject,
     listFiles,
     editorProps: {
       ref: editorRef,
       isConnected,
       onActiveTabChange: setActiveFileName,
-      onSaveToDevice: save,
+      onSaveToDevice: (files: ProgramFile[]) => saveProject(files),
+      onSaveDeviceFile: save,
     },
     filesProps: {
       ref: filesRef,
       serialPort,
       isConnected,
       activeFileName,
+      ...saveQuestion,
       onError: showError,
       onOpenFileInEditor: (filename: string, content: string) => {
         onShowEditor?.();

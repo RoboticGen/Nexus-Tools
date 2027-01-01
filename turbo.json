@@ -17,7 +17,8 @@
     "NEXT_PUBLIC_KEYCLOAK_REALM",
     "NEXT_PUBLIC_KEYCLOAK_URL",
     "REQUIRE_LOGIN",
-    "DATABASE_URL"
+    "DATABASE_URL",
+    "GITHUB_TOKEN"
   ],
   "tasks": {
     "build": {

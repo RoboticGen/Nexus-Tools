@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 
-/** Saves text to the user's computer as `filename`. */
-export function downloadFile(filename: string, content: string, type = "text/plain") {
+/** Saves text or bytes to the user's computer as `filename`. */
+export function downloadFile(filename: string, content: BlobPart, type = "text/plain") {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement("a");
   link.href = url;

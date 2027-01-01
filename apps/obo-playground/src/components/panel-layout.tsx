@@ -266,7 +266,8 @@ export function PanelLayout({
 }) {
   const { shown } = layout;
   const rightColumn = (
-    <div className="grid h-full min-h-0 grid-rows-2 gap-2">
+    // The sensors get the larger part, as long as the worlds below them have enough.
+    <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_min(50%-0.25rem,max(20.75rem,42%))] gap-2">
       {right}
       <div className="min-h-0">{rightBottom}</div>
     </div>
