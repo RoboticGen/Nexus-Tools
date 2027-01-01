@@ -16,9 +16,11 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "clean": "turbo run clean && rimraf node_modules",
     "db:migrate": "pnpm --filter @nexus-tools/projects db:migrate",
+    "dev:nexus-home": "turbo run dev --filter=nexus-home",
     "dev:obo-code": "turbo run dev --filter=obo-code",
     "dev:obo-blocks": "turbo run dev --filter=obo-blocks",
     "dev:obo-playground": "turbo run dev --filter=obo-playground",
+    "build:nexus-home": "turbo run build --filter=nexus-home",
     "build:obo-code": "turbo run build --filter=obo-code",
     "build:obo-blocks": "turbo run build --filter=obo-blocks",
     "build:obo-playground": "turbo run build --filter=obo-playground"

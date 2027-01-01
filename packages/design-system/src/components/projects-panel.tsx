@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from "react-arborist";
 import { toast } from "sonner";
 
+import { Avatar } from "@nexus-tools/design-system/components/avatar";
 import { Button } from "@nexus-tools/design-system/components/ui/button";
 import { ConfirmDialog } from "@nexus-tools/design-system/components/ui/confirm-dialog";
 import {
@@ -25,6 +26,9 @@ type FileFolder = { id: string; name: string; inside: File[] };
 type Item = Project | File | FileFolder;
 
 const ICONS = { blocks: Puzzle, python: FileText, world: Globe, library: Package };
+
+/** Projects take turns with these, so a list of them is easy to tell apart. */
+const TINTS = ["bg-brand-teal/20", "bg-brand-gold/25", "bg-brand-coral/20"];
 
 /** Folders have fixed names, and a library is imported by its name. */
 const hasFixedName = (item: Item) => "inside" in item || ("type" in item && item.type === "library");
@@ -78,13 +82,14 @@ function ProjectRow({ node, style }: NodeRendererProps<Item>) {
     <ContextMenu>
       <ContextMenuTrigger asChild disabled={"inside" in node.data}>
         <div
-          style={style}
+          // Its indent, and room for the arrow inside the rounded corner.
+          style={{ ...style, paddingLeft: Number(style.paddingLeft ?? 0) + 10 }}
           onDoubleClick={() => rename(node)}
           className={cn(
-            "group flex h-full cursor-pointer items-center gap-1.5 rounded-md pr-1 text-xs select-none",
-            "hover:bg-accent hover:text-accent-foreground",
+            "group flex h-[calc(100%-4px)] cursor-pointer items-center gap-2 rounded-lg pr-2 text-xs select-none",
+            project ? [TINTS[node.childIndex % 3], "hover:brightness-95 dark:hover:brightness-125"] : "hover:bg-accent hover:text-accent-foreground",
             isOpen && "font-medium",
-            isOpen && project && "bg-accent text-accent-foreground"
+            isOpen && project && "ring-brand-teal ring-2 ring-inset"
           )}
         >
           <ChevronRight
@@ -211,6 +216,16 @@ export function ProjectFileButtons({ projects: p }: { projects: ReturnType<typeo
   );
 }
 
+/** The app's character, where the projects would be. */
+function NoProjects({ app, children }: { app: React.ComponentProps<typeof Avatar>["tool"]; children: string }) {
+  return (
+    <div className="text-muted-foreground bg-card/60 m-2 flex flex-col items-center overflow-hidden rounded-2xl pt-4 text-sm">
+      {children}
+      <Avatar backdrop tool={app} className="mt-2 w-36" />
+    </div>
+  );
+}
+
 /** The student's projects as a folder tree. Pass the result of `useProjects`. */
 export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnType<typeof useProjects>; folders?: Folders }) {
   const tree = useRef<TreeApi<Item>>(null);
@@ -227,9 +242,7 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
     return () => cancelAnimationFrame(frame);
   }, [p.createdId]);
 
-  if (!p.canSave && !p.unsaved) {
-    return <p className="text-muted-foreground p-4 text-center text-sm">{p.signedIn ? "Projects are available for students, mentors and admins." : "Sign in to save projects."}</p>;
-  }
+  if (!p.canSave && !p.unsaved) return <NoProjects app={p.app}>{p.signedIn ? "Projects are available for students, mentors and admins." : "Sign in to save projects."}</NoProjects>;
 
   const open = (project: Project, file?: string) => {
     if (project !== p.unsaved && p.hasUnsavedWork()) setOpening({ project, file });
@@ -248,7 +261,9 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
       {/* A grid, so the tree's 100% height also resolves on phones, where the panel has no height of its own. */}
       <div className="grid min-h-64 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] p-2 [&_[role^=tree]]:outline-none">
         {p.projects?.length === 0 && !items.length ? (
-          <p className="text-muted-foreground py-6 text-center text-xs">No projects yet</p>
+          <div>
+            <NoProjects app={p.app}>No projects yet</NoProjects>
+          </div>
         ) : (
           <RowActions value={{ openId: p.openId, unsavedId: p.unsaved?.id, open, close: () => void p.close(), rename, askDelete: setDeleting }}>
             <Tree<Item>
@@ -263,7 +278,7 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
               disableMultiSelection
               width="100%"
               height="100%"
-              rowHeight={28}
+              rowHeight={34}
               indent={14}
               className="scrollbar-thin"
               rowClassName="min-w-0! w-full"
@@ -295,6 +310,14 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
           if (opening) void p.open(opening.project, opening.file);
           setOpening(null);
         }}
+      />
+      <ConfirmDialog
+        open={p.askLink !== null}
+        onOpenChange={(isOpen) => !isOpen && p.answerLink(false)}
+        title={p.askLink === "new" ? "Start a new project?" : `Open ${p.projects?.find(({ id }) => id === p.askLink)?.name ?? "this project"}?`}
+        description="Your current work isn't saved in a project. Going on replaces it."
+        confirmLabel={p.askLink === "new" ? "New project" : "Open project"}
+        onConfirm={() => p.answerLink(true)}
       />
       <ConfirmDialog
         open={deleting !== null}

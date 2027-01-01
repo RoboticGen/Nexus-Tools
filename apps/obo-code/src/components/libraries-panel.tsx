@@ -62,13 +62,13 @@ export function LibrariesPanel({ libraries, projects }: { libraries: ReturnType<
       <div className="border-border border-b p-3">
         <Input type="search" aria-label="Search libraries" placeholder="Search libraries" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
-      <ul aria-label="Libraries" className="scrollbar-thin divide-border min-h-0 flex-1 divide-y overflow-y-auto">
+      <ul aria-label="Libraries" className="scrollbar-thin min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         {found.map((library) => {
           const next = versionOf(library);
           const installed = libraries.installed.find(({ name }) => name === library.name);
           const outdated = !!installed && next.commit !== "HEAD" && next.commit !== installed.version?.commit;
           return (
-            <li key={library.name} className="flex flex-col gap-1.5 p-3 text-xs">
+            <li key={library.name} className="glass bg-card/60 flex flex-col gap-1.5 rounded-2xl p-3 text-xs shadow-none backdrop-filter-none">
               <p className="text-sm font-medium">{library.title}</p>
               <p className="text-muted-foreground">{info ? info[library.repo]?.description : "Loading from GitHub…"}</p>
               {installed && <p className="text-muted-foreground">Installed version: {dateOf(outdated ? installed.version : { ...next, ...installed.version })}</p>}

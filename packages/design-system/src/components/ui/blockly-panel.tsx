@@ -1,10 +1,10 @@
 "use client"
 
-import { ListIndentDecrease, ListIndentIncrease } from "lucide-react"
+import { ListIndentDecrease, ListIndentIncrease, Puzzle } from "lucide-react"
 import * as React from "react"
 
 import { Button } from "@nexus-tools/design-system/components/ui/button"
-import { Panel } from "@nexus-tools/design-system/components/ui/panel"
+import { Panel, PanelIcon, type PanelProps } from "@nexus-tools/design-system/components/ui/panel"
 
 /** The slice of a Blockly `WorkspaceSvg` the panel's controls use, so this package stays Blockly-free. */
 type ToolboxWorkspace = {
@@ -20,7 +20,7 @@ type ToolboxWorkspace = {
   getBlocksBoundingBox(): { top: number; bottom: number; left: number; right: number }
 }
 
-type BlocklyPanelProps = Omit<React.ComponentProps<"div">, "title"> & {
+type BlocklyPanelProps = Omit<React.ComponentProps<"div">, "title"> & Pick<PanelProps, "main"> & {
   /** Title shown in the toolbar. */
   title?: React.ReactNode
   /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. (Passed to `Panel`.) */
@@ -248,7 +248,14 @@ function ToolboxToggle({ workspace, surface }: { workspace: ToolboxWorkspace; su
 
 /** Panel wrapper for the Blockly visual editor: toolbar → workspace slot. The workspace is a slot: the design system does not depend on Blockly. */
 function BlocklyPanel({
-  title = "Visual Blocks",
+  title = (
+    <>
+      <PanelIcon className="bg-brand-gold">
+        <Puzzle />
+      </PanelIcon>
+      Visual Blocks
+    </>
+  ),
   toolbarLabel = "Block editor actions",
   actions,
   workspace,

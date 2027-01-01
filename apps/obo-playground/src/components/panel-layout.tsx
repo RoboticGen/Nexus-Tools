@@ -7,6 +7,7 @@ import {
   ResizablePanelGroup,
   type ImperativePanelHandle,
 } from "@nexus-tools/design-system/components/ui/resizable";
+import { useBoxSize } from "@nexus-tools/design-system/hooks/use-box-size";
 import { PHONE_QUERY, useMediaQuery } from "@nexus-tools/design-system/hooks/use-media-query";
 import {
   PanelBottom,
@@ -38,7 +39,9 @@ const OPEN_SIZE: Record<PanelSide, number> = { left: 33, bottom: 30, right: 22 }
  * 15rem (dashboard.tsx, a container query): 240px plus the panel's padding, border and the dashboard's
  * scrollbar, so the bars never drop under the text.
  */
-const MIN_PX: Record<PanelSide, number> = { left: 340, bottom: 170, right: 292 };
+const MIN_PX: Record<PanelSide, number> = { left: 340, bottom: 190, right: 292 };
+/** The simulation's smallest width, in px, when there is room for it. */
+const MIN_CENTER_PX = 436;
 /** A minimum never takes more than this % of the row or column, so the simulation keeps room on small screens. */
 const MAX_MIN_PERCENT = 40;
 
@@ -57,7 +60,7 @@ const KEEP_TOGETHER = '[data-slot="toolbar-actions"], [data-keep-together]';
  * shown in it (KEEP_TOGETHER), plus the toolbar's padding and the space around the toolbar. Hidden editors
  * measure 0, so switching Blocks/Python changes it. 0 while there is nothing to measure.
  */
-function useToolbarMinWidth(main: HTMLElement | null, side: "left" | "center" | "right") {
+function useToolbarMinWidth(main: HTMLElement | null, side: "left" | "right") {
   const [px, setPx] = useState(0);
   useEffect(() => {
     const panel = main?.querySelector<HTMLElement>(`[data-panel-id="${side}"]`);
@@ -110,23 +113,7 @@ function useToolbarMinWidth(main: HTMLElement | null, side: "left" | "center" | 
   return px;
 }
 
-/** The element's size, kept current with a ResizeObserver. */
-function useBoxSize<T extends HTMLElement>() {
-  const [element, setElement] = useState<T | null>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  useEffect(() => {
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      setSize((s) => (s.width === width && s.height === height ? s : { width, height }));
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return [setElement, size, element] as const;
-}
-
-const LABEL: Record<PanelSide, string> = { left: "code panel", bottom: "bottom panel", right: "sensors, track builder and device files panel" };
+const LABEL: Record<PanelSide, string> = { left: "code panel", bottom: "bottom panel", right: "sensors, worlds and device files panel" };
 const ICON = {
   left: { shown: PanelLeft, hidden: PanelLeftDashed },
   bottom: { shown: PanelBottom, hidden: PanelBottomDashed },
@@ -276,8 +263,6 @@ export function PanelLayout({
   const [mainRef, box, mainEl] = useBoxSize<HTMLElement>();
   const leftToolbarPx = useToolbarMinWidth(mainEl, "left");
   const rightToolbarPx = useToolbarMinWidth(mainEl, "right");
-  // The simulation column needs room for Run and Reset on one row.
-  const centerToolbarPx = useToolbarMinWidth(mainEl, "center");
   // Sizes are shares of the width left after the two 1px column dividers, not of all of <main>.
   const columnsWidth = Math.max(0, box.width - 2);
   const leftMin = minPercent("left", columnsWidth, leftToolbarPx);
@@ -285,8 +270,7 @@ export function PanelLayout({
   // The minimums must fit together, or the library refuses to open a side panel (on a 1024px tablet the
   // three asked for more than the full width, so the code panel's button did nothing). The side panels
   // come first: the simulation gets what's left after both side minimums, but never less than 15%.
-  const centerWanted = columnsWidth > 0 ? Math.max(25, (centerToolbarPx / columnsWidth) * 100) : 25;
-  const centerMin = Math.max(15, Math.min(centerWanted, 100 - leftMin - rightMin));
+  const centerMin = Math.max(15, Math.min(columnsWidth > 0 ? (MIN_CENTER_PX / columnsWidth) * 100 : 25, 100 - leftMin - rightMin));
   // Keep the initial column sizes valid even when a toolbar needs more than its usual share.
   const leftDefault = Math.max(leftMin, Math.min(OPEN_SIZE.left, 100 - centerMin - rightMin));
   const rightDefault = Math.max(rightMin, Math.min(OPEN_SIZE.right, 100 - centerMin - leftDefault));
@@ -326,7 +310,7 @@ export function PanelLayout({
     };
   }, [dragging]);
   return (
-    <div data-slot="panel-layout" className="bg-background text-foreground flex h-dvh flex-col overflow-hidden">
+    <div data-slot="panel-layout" className="bg-background glow text-foreground flex h-dvh flex-col overflow-hidden">
       {header}
       {layout.isPhone ? (
         // Side-by-side panels are too narrow on a phone: stack them full width and let the page scroll.

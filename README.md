@@ -1,17 +1,19 @@
 # Nexus Tools Monorepo
 
-A modern monorepo containing three Next.js frontend applications with shared packages.
+A modern monorepo containing four Next.js applications with shared packages.
 
 ## 📁 Project Structure
 
 ```
 nexus-tools/
 ├── apps/
+│   ├── nexus-home/        # Landing page that leads to the tools (port 3000)
 │   ├── obo-code/          # Next.js app (port 3001)
 │   ├── obo-blocks/        # Next.js app (port 3002)
 │   └── obo-playground/    # Next.js app (port 3003)
 ├── packages/
 │   ├── design-system/            # RoboticGen design system: components, theme, palette
+│   ├── projects/                 # Students' saved projects: database, API, useProjects
 │   ├── auth/                     # NextAuth + Keycloak: config, middleware, routes, session
 │   ├── esp32-uploader/           # Headless ESP32: serial, REPL, file manager, flashing
 │   ├── monaco-editor/            # Monaco wrapper
@@ -54,6 +56,7 @@ pnpm dev
 
 Run a specific application:
 ```bash
+pnpm dev:nexus-home      # http://localhost:3000
 pnpm dev:obo-code        # http://localhost:3001
 pnpm dev:obo-blocks      # http://localhost:3002
 pnpm dev:obo-playground  # http://localhost:3003
@@ -68,6 +71,7 @@ pnpm build
 
 Build a specific application:
 ```bash
+pnpm build:nexus-home
 pnpm build:obo-code
 pnpm build:obo-blocks
 pnpm build:obo-playground

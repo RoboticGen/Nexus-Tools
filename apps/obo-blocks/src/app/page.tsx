@@ -38,10 +38,10 @@ export default function Home() {
 
   return (
     <WorkspaceLayout
-      header={<WorkspaceNavbar title="Obo Blocks" logoSrc="/brand/obo-blocks-wordmark.webp" logoSrcDark="/brand/obo-blocks-wordmark-dark.webp" actions={snowfall.button} connectionState={device.connectionState} onBeforeLogout={projects.save} />}
+      header={<WorkspaceNavbar title="Obo Blocks" logoSrc="/brand/obo-blocks-wordmark.webp" actions={snowfall.button} connectionState={device.connectionState} onBeforeLogout={projects.save} />}
       sidebar={<WorkspaceSidebar projects={projects} filesProps={{ ...device.filesProps, onOpenFileInEditor: undefined }} />}
     >
-      <WorkspaceColumn grow={3} collapsible collapsedSize={0}>
+      <WorkspaceColumn grow={3} minWidth={471}>
         <BlocklyEditor
           actions={<SaveAsProjectButton projects={projects} />}
           projectOpen={projects.openId !== null}
@@ -53,8 +53,9 @@ export default function Home() {
         />
       </WorkspaceColumn>
 
-      <WorkspaceColumn grow={2}>
+      <WorkspaceColumn grow={2} minWidth={452}>
         <CodeAndOutput
+          minCodeHeight={218}
           device={device}
           defaultFileName="main.py"
           code={code}

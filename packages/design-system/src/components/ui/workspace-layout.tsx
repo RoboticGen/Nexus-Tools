@@ -3,6 +3,7 @@
 import { Children, cloneElement, Fragment, isValidElement, type ReactElement } from "react"
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@nexus-tools/design-system/components/ui/resizable"
+import { minPercent, useBoxSize } from "@nexus-tools/design-system/hooks/use-box-size"
 import { PHONE_QUERY, useMediaQuery } from "@nexus-tools/design-system/hooks/use-media-query"
 import { cn } from "@nexus-tools/design-system/lib/utils"
 
@@ -11,6 +12,8 @@ type WorkspaceColumnProps = Omit<React.ComponentProps<typeof ResizablePanel>, "c
   grow?: number
   /** Fixed width in `px`. Wins over `grow`; the column ignores drags on its handle. */
   width?: string
+  /** The narrowest it can be dragged, in px. */
+  minWidth?: number
   /** Panels, stacked top to bottom. They share the height evenly. */
   children: React.ReactNode
 }
@@ -19,6 +22,7 @@ type WorkspaceColumnProps = Omit<React.ComponentProps<typeof ResizablePanel>, "c
 function WorkspaceColumn({
   grow: _grow,
   width: _width,
+  minWidth: _minWidth,
   children,
   className,
   ...props
@@ -103,12 +107,14 @@ function WorkspaceLayout({
     0
   )
   const remaining = Math.max(100 - pinnedTotal, 0)
+  const [rowRef, row] = useBoxSize<HTMLElement>()
+  const minTotal = columns.reduce((sum, column) => sum + (column.props.minWidth ?? 0), 0)
 
   return (
     <div
       data-slot="workspace-layout"
       className={cn(
-        "bg-background text-foreground flex h-dvh flex-col overflow-hidden",
+        "bg-background glow text-foreground flex h-dvh flex-col overflow-hidden",
         className
       )}
       {...props}
@@ -129,14 +135,14 @@ function WorkspaceLayout({
             ))}
             {/* The rail would leave the stacked columns a sliver of width; it goes last, full width. */}
             {sidebar && (
-              <div className="shrink-0 p-2 pt-0 [&>aside]:w-full [&>aside]:rounded-xl [&>aside]:border">{sidebar}</div>
+              <div className="shrink-0 p-2 pt-0 [&>aside]:m-0 [&>aside]:w-full">{sidebar}</div>
             )}
           </main>
         ) : (
-          <main className="flex min-w-0 flex-1 overflow-hidden">
+          <main ref={rowRef} className="flex min-w-0 flex-1 overflow-hidden">
             <ResizablePanelGroup direction="horizontal">
               {columns.map((column, index) => {
-                const { width, grow = 1 } = column.props
+                const { width, minWidth, grow = 1 } = column.props
                 const size = width ? pxToPercent(width) : (remaining * grow) / (growTotal || 1)
 
                 return (
@@ -144,7 +150,7 @@ function WorkspaceLayout({
                     {index > 0 && <ResizableHandle withHandle />}
                     {cloneElement(column, {
                       defaultSize: size,
-                      minSize: width ? size : 10,
+                      minSize: width ? size : minWidth && row.width ? minPercent(minWidth, row.width, minTotal) : 10,
                       maxSize: width ? size : undefined,
                     })}
                   </Fragment>

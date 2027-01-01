@@ -26,12 +26,16 @@ export const BRAND_DEEP = {
   violet: "#5b3f8f",
 } as const;
 
+/** Light-mode surfaces, from `:root` in theme.css. */
+export const SURFACE_LIGHT = { paper: "#fdfaf4", muted: "#eae3d5" } as const;
+
 /** Dark-mode surfaces, from `.dark` in theme.css. `--background` there is BRAND.ink. */
 export const SURFACE_DARK = {
+  paper: "#1b2329",
   card: "#2a2c2e",
   accent: "#2f3437",
   border: "#383b3e",
-  mutedForeground: "#a9abae",
+  mutedForeground: "#c6c9cc",
 } as const;
 
 /** Semantic tones that are not brand hues. `--tone-danger*` in theme.css. */

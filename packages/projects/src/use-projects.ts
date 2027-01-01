@@ -45,7 +45,7 @@ export interface ProjectData {
 
 interface UseProjectsOptions {
   /** Names this app's place in the browser's storage. */
-  app: string;
+  app: "obo-code" | "obo-blocks" | "obo-playground";
   /** False until the editor can be read and loaded. */
   ready: boolean;
   /** What is in the editor now, closed files of the open project included. */
@@ -118,6 +118,18 @@ function remembered(key: string) {
   }
 }
 
+const LINK = /^(new|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+
+/** Takes `?project=` out of the address, so a reload doesn't follow the link again. Anything but "new" or a project's id is ignored. */
+function takeLink() {
+  const url = new URL(window.location.href);
+  const link = url.searchParams.get("project");
+  if (link === null) return null;
+  url.searchParams.delete("project");
+  window.history.replaceState(window.history.state, "", url);
+  return LINK.test(link) ? link : null;
+}
+
 /** The student's saved projects, and the one in the editor, which saves itself. Give the result to `ProjectsPanel`. */
 export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: UseProjectsOptions) {
   const { data: session, status } = useSession();
@@ -127,6 +139,7 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
   const [openId, setOpenId] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [askLink, setAskLink] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState<Project | null>(null); // an imported project that isn't saved yet
   const imported = useRef(new Map<string, unknown>()); // its models
   const open = useRef<OpenProject | null>(null);
@@ -282,12 +295,29 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
     if (canSave) void loadList();
   }, [canSave, loadList]);
 
-  // On a new visit, reopen the last project. If its student signed out, or another signed in, clear it from the editor.
+  /** Follows a link to a project, or to a "new" one. */
+  const followLink = useCallback(
+    (link: string) => {
+      if (link !== "new") return openProject({ id: link }).catch(showError);
+      attach(null);
+      editor.current.loadFiles(null);
+    },
+    [attach, openProject]
+  );
+
+  // On a new visit, follow the link it came with, or reopen the last project. If its student signed out, or another signed in, clear it from the editor.
   const visited = useRef(false);
   useEffect(() => {
     if (!ready || status === "loading" || visited.current) return;
     visited.current = true;
+    const link = takeLink();
     const id = remembered(storageKey);
+    if (link && canSave) {
+      // Work in the editor that is in no project would be lost, so the student is asked first.
+      if (!id && editor.current.getFiles().some((file) => !isEmpty(file))) setAskLink(link);
+      else void followLink(link);
+      return;
+    }
     if (!id) return;
     const clear = () => {
       editor.current.loadFiles(null);
@@ -299,7 +329,7 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
       attach(null);
       showError(error);
     });
-  }, [ready, status, canSave, storageKey, openProject, attach]);
+  }, [ready, status, canSave, storageKey, openProject, followLink, attach]);
 
   const signInLost = !!session?.error;
   useEffect(() => {
@@ -334,6 +364,7 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
   };
 
   return {
+    app,
     signedIn,
     canSave,
     ready,
@@ -347,6 +378,12 @@ export function useProjects({ app, ready, getFiles, loadFiles, tabs, models }: U
     createdId,
     /** True if opening a project would lose work that is in no project. */
     hasUnsavedWork: () => !open.current && getFiles().some((file) => !isEmpty(file)),
+    /** The project ("new" or an id) a link leads to, waiting for a yes to replace unsaved work. */
+    askLink,
+    answerLink: (yes: boolean) => {
+      if (yes && askLink) void followLink(askLink);
+      setAskLink(null);
+    },
     save,
     changed,
     /** Opens a project, showing one of its files; if it is already open, only shows the file. */

@@ -341,7 +341,6 @@ export default function Home() {
         <WorkspaceNavbar
           title="Obo Playground"
           logoSrc="/brand/obo-playground-wordmark.webp"
-          logoSrcDark="/brand/obo-playground-wordmark-dark.webp"
           actions={
             <>
               {snowfall.button}
@@ -430,7 +429,7 @@ export default function Home() {
               id: "sensors",
               label: "Sensors",
               content: (
-                <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-2 [container-type:size]">
+                <div className="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto p-2 [container-type:size]">
                   <Dashboard simulation={simulation} track={track} />
                 </div>
               ),
@@ -453,31 +452,19 @@ export default function Home() {
         />
       }
       rightBottom={
-        <TabbedPanel
-          className="h-full"
-          defaultValue="builder"
-          tabs={[
-            {
-              id: "builder",
-              label: "Track builder",
-              content: (
-                <TrackBuilderTab
-                  source={source}
-                  trackKey={trackKey}
-                  onPickWorld={askToLoad}
-                  building={building}
-                  colors={pieceColors}
-                  onSourceChange={changeSource}
-                  onPlay={playWorld}
-                  onBuild={buildWorld}
-                  worlds={worlds}
-                  onPickSaved={pickWorld}
-                  saving={saving}
-                  onNameBlur={checkWorldName}
-                />
-              ),
-            },
-          ]}
+        <TrackBuilderTab
+          source={source}
+          trackKey={trackKey}
+          onPickWorld={askToLoad}
+          building={building}
+          colors={pieceColors}
+          onSourceChange={changeSource}
+          onPlay={playWorld}
+          onBuild={buildWorld}
+          worlds={worlds}
+          onPickSaved={pickWorld}
+          saving={saving}
+          onNameBlur={checkWorldName}
         />
       }
     >

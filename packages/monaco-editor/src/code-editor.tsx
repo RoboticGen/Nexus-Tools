@@ -7,12 +7,12 @@ import { type MonacoCodeEditorProps } from "./types";
 
 /*
   Monaco's own themes, with a thin, soft scroll slider (like the Blockly toolbox's scrollbar)
-  instead of the default wide grey block. The slider's rounded ends come from the design
+  instead of the default wide grey block, on the design system's `--paper`. The slider's rounded ends come from the design
   system's theme.css, since Monaco has no option for them.
 */
 const SLIDER = {
-  light: { rest: "#0000001f", hover: "#00000038", active: "#00000052" },
-  dark: { rest: "#ffffff24", hover: "#ffffff3d", active: "#ffffff57" },
+  light: { paper: "#fdfaf4", rest: "#0000001f", hover: "#00000038", active: "#00000052" },
+  dark: { paper: "#1b2329", rest: "#ffffff24", hover: "#ffffff3d", active: "#ffffff57" },
 };
 const THEMES: Record<string, { name: string; base: "vs" | "vs-dark"; slider: typeof SLIDER.light }> = {
   "vs-light": { name: "nexus-light", base: "vs", slider: SLIDER.light },
@@ -27,6 +27,7 @@ const defineThemes: BeforeMount = (monaco) => {
       inherit: true,
       rules: [],
       colors: {
+        "editor.background": slider.paper,
         "scrollbar.shadow": "#00000000",
         "scrollbarSlider.background": slider.rest,
         "scrollbarSlider.hoverBackground": slider.hover,
@@ -96,6 +97,9 @@ export function MonacoCodeEditor({
         fontSize: 14,
         fontFamily: "Fira Code, Courier New",
         lineNumbers: "on",
+        renderLineHighlight: "none",
+        overviewRulerBorder: false,
+        hideCursorInOverviewRuler: true,
         scrollBeyondLastLine: false,
         wordWrap: "on",
         automaticLayout: true,

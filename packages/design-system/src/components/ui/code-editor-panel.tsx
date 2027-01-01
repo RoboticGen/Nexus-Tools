@@ -1,9 +1,9 @@
-import { Plus, X } from "lucide-react"
+import { Code, Plus, X } from "lucide-react"
 import { useState } from "react"
 
 import { Badge } from "@nexus-tools/design-system/components/ui/badge"
 import { Button } from "@nexus-tools/design-system/components/ui/button"
-import { Panel } from "@nexus-tools/design-system/components/ui/panel"
+import { Panel, PanelIcon, type PanelProps } from "@nexus-tools/design-system/components/ui/panel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nexus-tools/design-system/components/ui/tabs"
 import { cn } from "@nexus-tools/design-system/lib/utils"
 
@@ -14,7 +14,7 @@ type CodeEditorTab = {
   closable?: boolean
 }
 
-type CodeEditorPanelProps = Omit<React.ComponentProps<"div">, "title"> & {
+type CodeEditorPanelProps = Omit<React.ComponentProps<"div">, "title"> & Pick<PanelProps, "main"> & {
   /** Title shown in the toolbar. */
   title?: React.ReactNode
   /** Buttons kept together as one group right after the title: on the title's row when they fit, on the next row when they don't. (Passed to `Panel`.) */
@@ -45,7 +45,14 @@ type CodeEditorPanelProps = Omit<React.ComponentProps<"div">, "title"> & {
 
 /** Panel wrapper for a code editor: toolbar → file tabs → editor slot. The editor is a `children` slot rather than a built-in Monaco mount, because the design system does not depend on `@monaco-editor/react` — the consumer brings their own editor and drops it in. The only job here is the *chrome*: a named toolbar, real file tabs, and the tokens. Tabs can close, rename and add. */
 function CodeEditorPanel({
-  title = "Python Code",
+  title = (
+    <>
+      <PanelIcon className="bg-brand-teal">
+        <Code />
+      </PanelIcon>
+      Python Code
+    </>
+  ),
   toolbarLabel = "Editor actions",
   actions,
   tabs,
@@ -95,12 +102,12 @@ function CodeEditorPanel({
       toolbarLabel={toolbarLabel}
       title={
         readOnly ? (
-          <span className="flex items-center gap-2">
+          <span>
             {title}
             {/* The obo-blocks story spelled this as an absolutely-positioned
                 `bg-[#333] text-[#888]` chip floating over the editor: 3.56:1,
                 a real AA failure, and invisible in light mode. */}
-            <Badge tone="neutral" appearance="soft">
+            <Badge tone="neutral" appearance="soft" className="ml-2">
               Read only
             </Badge>
           </span>
@@ -117,7 +124,7 @@ function CodeEditorPanel({
           onValueChange={onTabChange}
           className="flex flex-1 flex-col overflow-hidden"
         >
-          <div className="border-border bg-muted/40 flex shrink-0 items-center border-b px-1">
+          <div className="border-border bg-muted/40 flex shrink-0 items-center border-b px-2 py-1">
             {/*
               `TabsList` is `role="tablist"`, which axe's aria-required-children
               rule only allows `role="tab"` descendants under — a close
@@ -142,8 +149,7 @@ function CodeEditorPanel({
                       value={tab.id}
                       style={{ order: index * 2 }}
                       className={cn(
-                        // The underline sits on the bar's bottom edge; the default -5px overflows the h-8 row into a scrollbar.
-                        "px-3 text-xs group-data-[orientation=horizontal]/tabs:after:bottom-0",
+                        "flex-none px-3 text-xs",
                         canClose && "pr-6",
                         // A hairline between adjacent tabs — `variant="line"`'s 4px
                         // gap alone doesn't read as a boundary between two files.

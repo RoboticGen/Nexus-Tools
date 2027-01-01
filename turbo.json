@@ -18,6 +18,9 @@
     "NEXT_PUBLIC_KEYCLOAK_URL",
     "REQUIRE_LOGIN",
     "DATABASE_URL",
+    "OBO_CODE_URL",
+    "OBO_BLOCKS_URL",
+    "OBO_PLAYGROUND_URL",
     "GITHUB_TOKEN"
   ],
   "tasks": {

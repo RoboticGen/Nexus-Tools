@@ -33,7 +33,7 @@ export function WorldList({
                 variant="ghost"
                 aria-current={selected ? "true" : undefined}
                 title={`Example: ${example.title}`}
-                className="flex h-auto w-full justify-between px-3 py-0.5 text-left whitespace-normal aria-current:bg-muted focus-visible:ring-inset"
+                className="flex h-auto w-full justify-between px-3 py-0.5 text-left whitespace-normal aria-current:bg-brand-gold/30 focus-visible:ring-inset"
                 onClick={() => onPick(example)}
               >
                 {TRACK_PRESETS[example.track].name}
@@ -56,7 +56,7 @@ export function WorldList({
           </li>
         ))}
         {trackKey === "custom" && (
-          <li className="bg-muted flex max-h-10 min-h-6 flex-1 items-center justify-between rounded-lg px-3 py-0.5 text-sm font-medium" aria-current="true">
+          <li className="bg-brand-gold/30 flex max-h-10 min-h-6 flex-1 items-center justify-between rounded-lg px-3 py-0.5 text-sm font-medium" aria-current="true">
             Custom track <Check aria-hidden="true" className="text-brand-teal size-4" strokeWidth={3} />
           </li>
         )}

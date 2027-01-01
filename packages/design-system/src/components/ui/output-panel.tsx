@@ -1,7 +1,6 @@
 import { ConnectionStatus, type ConnectionState } from "@nexus-tools/design-system/components/ui/connection-status"
 import { TabbedPanel } from "@nexus-tools/design-system/components/ui/tabbed-panel"
 import { Terminal } from "@nexus-tools/design-system/components/ui/terminal"
-import { Toolbar } from "@nexus-tools/design-system/components/ui/toolbar"
 
 type OutputPanelTab = {
   id: string
@@ -114,24 +113,17 @@ function OutputPanel({
     }
     if (tab.id === OUTPUT_TAB) {
       return (
-        <>
-          {outputActions && (
-            <Toolbar label="Output actions" size="sm">
-              {outputActions}
-            </Toolbar>
-          )}
-          <div className="flex-1 overflow-hidden p-2">
-            {/* `fill` + `h-full`: the terminal takes the panel's height and scrolls inside it. */}
-            <Terminal
-              output={output}
-              placeholder={outputPlaceholder}
-              label={terminalLabel}
-              followTail
-              fill
-              className="h-full"
-            />
-          </div>
-        </>
+        <div className="flex-1 overflow-hidden">
+          {/* `fill` + `h-full`: the terminal takes the panel's height and scrolls inside it. */}
+          <Terminal
+            output={output}
+            placeholder={outputPlaceholder}
+            label={terminalLabel}
+            followTail
+            fill
+            className="h-full"
+          />
+        </div>
       )
     }
     return <div className="flex-1 overflow-auto p-3">{tab.content ?? builtIn(tab)}</div>
@@ -140,6 +132,9 @@ function OutputPanel({
   return (
     <TabbedPanel
       data-slot="output-panel"
+      main
+      toolbarLabel="Output actions"
+      actions={activeTab === OUTPUT_TAB ? outputActions : undefined}
       value={activeTab}
       onValueChange={onTabChange}
       tabs={tabs.map((tab) => ({ id: tab.id, label: tab.label, disabled: tab.disabled, content: content(tab) }))}

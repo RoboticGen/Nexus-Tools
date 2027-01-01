@@ -1,4 +1,6 @@
-import { Panel } from "@nexus-tools/design-system/components/ui/panel"
+import { Turtle } from "lucide-react"
+
+import { Panel, PanelIcon } from "@nexus-tools/design-system/components/ui/panel"
 import {
   Select,
   SelectContent,
@@ -44,7 +46,14 @@ function TurtlePanel({
     <Panel
       data-slot="turtle-panel"
       toolbarLabel={toolbarLabel}
-      title={title}
+      title={
+        <>
+          <PanelIcon className="bg-brand-coral">
+            <Turtle />
+          </PanelIcon>
+          {title}
+        </>
+      }
       actions={
         <>
           <Select value={activeBackground} onValueChange={onBackgroundChange}>
