@@ -136,7 +136,7 @@ function ProjectRow({ node, style }: NodeRendererProps<Item>) {
   );
 }
 
-/** Saves the editor's work as a new project. While a project is open, which saves itself, it starts a new one instead. Only for students. */
+/** Saves the editor's work as a new project. While a project is open, which saves itself, it starts a new one instead. Only for students, mentors and admins. */
 export function SaveAsProjectButton({ projects: p }: { projects: ReturnType<typeof useProjects> }) {
   const [saving, setSaving] = useState(false);
   if (!p.canSave) return null;
@@ -180,7 +180,7 @@ export function ProjectsPanel({ projects: p, folders = {} }: { projects: ReturnT
   }, [p.createdId]);
 
   if (!p.canSave) {
-    return <p className="text-muted-foreground p-4 text-center text-sm">{p.signedIn ? "Projects are available for students." : "Sign in to save projects."}</p>;
+    return <p className="text-muted-foreground p-4 text-center text-sm">{p.signedIn ? "Projects are available for students, mentors and admins." : "Sign in to save projects."}</p>;
   }
 
   const open = (project: Project, file?: string) => {

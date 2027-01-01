@@ -1,6 +1,6 @@
--- The projects database. Run once on a new Postgres database.
+-- The projects database. Also safe on one that already has these tables.
 
-create table projects (
+create table if not exists projects (
   id uuid primary key default gen_random_uuid(),
   owner text not null, -- Keycloak user id
   app text not null, -- which app the project belongs to, e.g. obo-blocks
@@ -9,9 +9,9 @@ create table projects (
 );
 
 -- A student can't have two projects with the same name in one app.
-create unique index projects_name on projects (owner, app, lower(name));
+create unique index if not exists projects_name on projects (owner, app, lower(name));
 
-create table project_files (
+create table if not exists project_files (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references projects (id) on delete cascade,
   type text not null, -- e.g. blocks

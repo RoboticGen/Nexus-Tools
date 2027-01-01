@@ -162,6 +162,9 @@ export function getAuthConfig(): NextAuthOptions {
             }
           }
 
+          // Without an access token the roles can't be checked, so the user is signed out.
+          if (!token.accessToken) return { ...token, roles: [], error: "RefreshAccessTokenError" };
+
           // Read every time, so a role changed in Keycloak arrives with the next refresh.
           token.roles = rolesOf(token.accessToken as string);
           return token;

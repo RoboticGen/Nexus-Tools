@@ -15,6 +15,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "clean": "turbo run clean && rimraf node_modules",
+    "db:migrate": "pnpm --filter @nexus-tools/projects db:migrate",
     "dev:obo-code": "turbo run dev --filter=obo-code",
     "dev:obo-blocks": "turbo run dev --filter=obo-blocks",
     "dev:obo-playground": "turbo run dev --filter=obo-playground",

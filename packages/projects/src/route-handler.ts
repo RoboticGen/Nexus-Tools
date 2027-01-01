@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { Pool } from "pg";
 
-import { isStudent } from "./is-student";
+import { canSaveProjects } from "./can-save";
 
 const MAX_NAME = 60;
 const MAX_BODY = 2_000_000; // characters
@@ -52,7 +52,7 @@ export function projectRoutes(app: string, types: string[]) {
       if (![null, "same-origin"].includes(req.headers.get("sec-fetch-site"))) return fail(403, "Not allowed.");
       const token = await getToken({ req });
       if (!token?.sub || token.error) return fail(401, "You're signed out. Sign in again to save your projects.");
-      if (!isStudent(token.roles)) return fail(403, "Only students can save projects.");
+      if (!canSaveProjects(token.roles)) return fail(403, "Only students, mentors and admins can save projects.");
       if (!process.env.DATABASE_URL) return fail(503, "Projects aren't set up on this server.");
       try {
         const text = await req.text();

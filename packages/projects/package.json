@@ -10,7 +10,8 @@
   "scripts": {
     "type-check": "tsc --noEmit",
     "lint": "eslint src",
-    "lint:fix": "eslint src --fix"
+    "lint:fix": "eslint src --fix",
+    "db:migrate": "node --env-file-if-exists=../../apps/obo-code/.env.local node_modules/node-pg-migrate/bin/node-pg-migrate.js up --no-lock --no-verbose"
   },
   "dependencies": {
     "pg": "^8.23.1"
@@ -22,6 +23,7 @@
     "@types/react": "^19.2.18",
     "next": "^16.3.1",
     "next-auth": "^4.24.15",
+    "node-pg-migrate": "^9.0.1",
     "react": "^19.2.8",
     "sonner": "^2.0.8",
     "typescript": "~6.0.2"
